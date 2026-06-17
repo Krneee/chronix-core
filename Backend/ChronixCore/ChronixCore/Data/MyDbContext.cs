@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using ChronixCore.Model;
+using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Data;
 
@@ -8,4 +9,7 @@ public class MyDbContext : DbContext
     {
         
     }
+    
+    public DbSet<users> Users { get; set; }
+    
 }
