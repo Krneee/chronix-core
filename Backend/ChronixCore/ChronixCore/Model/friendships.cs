@@ -1,21 +1,33 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ChronixCore.Model;
 
-public class friendships
+// Lifecycle of a friend request
+public enum FriendshipStatus
 {
-    public int id  { get; set; }
-    public int senderId { get; set; }
-    public int receiverId { get; set; }
-    public Enum status { get; set; }
-    public DateTime createdAt { get; set; }
-    public DateTime updatedAt { get; set; }
-    
-    [ForeignKey("senderId")]
-    public users sender { get; set; }
-    
-    [ForeignKey("receiverId")]
-    public users receiver { get; set; }
-    
-    
+    Pending,   // request sent, not yet accepted
+    Accepted,  // both users are friends
+    Blocked    // one user has blocked the other
+}
+
+public class Friendship
+{
+    public int Id { get; set; }
+
+    // The user who initiated the friend request
+    public int SenderId { get; set; }
+
+    // The user who received the friend request
+    public int ReceiverId { get; set; }
+
+    public FriendshipStatus Status { get; set; } = FriendshipStatus.Pending;
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+
+    [ForeignKey("SenderId")]
+    public User Sender { get; set; } = null!;
+
+    [ForeignKey("ReceiverId")]
+    public User Receiver { get; set; } = null!;
 }
