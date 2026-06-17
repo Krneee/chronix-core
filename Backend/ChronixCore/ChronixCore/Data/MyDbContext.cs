@@ -121,6 +121,12 @@ public class MyDbContext : DbContext
             .Where(s => s.OwnerId == ownerId)
             .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
             .ToListAsync();
+    
+    public Task<ServerDto?> GetServerByIdAsync(int id) =>
+        Servers
+            .Where(s => s.Id == id)
+            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
+            .FirstOrDefaultAsync();
 
     // ── Invite ────────────────────────────────────────────────────────────────
 
