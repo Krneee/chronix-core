@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ChronixCore")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7b1a1aac19d0f17f9bdb8f0dcbbd4715a5be8025")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3ac2e4af61e0ffa9021b518fe39a2890c0eda050")]
 [assembly: System.Reflection.AssemblyProductAttribute("ChronixCore")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ChronixCore")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -50,6 +50,10 @@ public class MyDbContext : DbContext
         modelBuilder.Entity<User>()
             .Property(u => u.Status)
             .HasConversion<string>();
+
+        modelBuilder.Entity<Friendship>()
+            .Property(f => f.Status)
+            .HasConversion<string>();
     }
 
     // ── User ──────────────────────────────────────────────────────────────────
