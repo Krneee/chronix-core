@@ -33,13 +33,12 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 ### Frontend
 
 - React
-- TypeScript
-- Tailwind CSS oder Material UI
+- JavaScript
+- 
 
 ### Datenbank
 
 - MySQL (primär)
-- Unterstützung für PostgreSQL und SQL Server
 
 ## Funktionale Anforderungen (User Stories)
 
