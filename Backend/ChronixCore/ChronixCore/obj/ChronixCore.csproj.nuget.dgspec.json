@@ -60,6 +60,10 @@
               "target": "Package",
               "version": "[11.0.0-preview.5.26302.115, )"
             },
+            "Microsoft.OpenApi": {
+              "target": "Package",
+              "version": "[2.7.5, )"
+            },
             "Pomelo.EntityFrameworkCore.MySql": {
               "target": "Package",
               "version": "[9.0.0, )"

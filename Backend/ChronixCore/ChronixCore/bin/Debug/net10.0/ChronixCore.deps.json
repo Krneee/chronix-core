@@ -11,6 +11,7 @@
           "Microsoft.AspNetCore.Authentication.JwtBearer": "10.0.9",
           "Microsoft.AspNetCore.OpenApi": "10.0.8",
           "Microsoft.EntityFrameworkCore.Tools": "11.0.0-preview.5.26302.115",
+          "Microsoft.OpenApi": "2.7.5",
           "Pomelo.EntityFrameworkCore.MySql": "9.0.0",
           "Swashbuckle.AspNetCore.Swagger": "10.2.1",
           "Swashbuckle.AspNetCore.SwaggerGen": "10.2.1",

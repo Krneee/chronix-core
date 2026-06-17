@@ -1,3 +1,11 @@
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.csproj.AssemblyReference.cache
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\rpswa.dswa.cache.json
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.GeneratedMSBuildEditorConfig.editorconfig
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.AssemblyInfoInputs.cache
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.AssemblyInfo.cs
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.csproj.CoreCompileInputs.cache
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.MvcApplicationPartsAssemblyInfo.cs
+C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.MvcApplicationPartsAssemblyInfo.cache
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\bin\Debug\net10.0\appsettings.Development.json
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\bin\Debug\net10.0\appsettings.json
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\bin\Debug\net10.0\ChronixCore.staticwebassets.endpoints.json
@@ -26,14 +34,6 @@ C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\bin\De
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\bin\Debug\net10.0\Swashbuckle.AspNetCore.SwaggerGen.dll
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\bin\Debug\net10.0\Swashbuckle.AspNetCore.SwaggerUI.dll
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\bin\Debug\net10.0\System.IdentityModel.Tokens.Jwt.dll
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.csproj.AssemblyReference.cache
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\rpswa.dswa.cache.json
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.GeneratedMSBuildEditorConfig.editorconfig
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.AssemblyInfoInputs.cache
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.AssemblyInfo.cs
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.csproj.CoreCompileInputs.cache
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.MvcApplicationPartsAssemblyInfo.cs
-C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\ChronixCore.MvcApplicationPartsAssemblyInfo.cache
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\rjimswa.dswa.cache.json
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\rjsmrazor.dswa.cache.json
 C:\dev\chronix-core-community-at-the-core\Backend\ChronixCore\ChronixCore\obj\Debug\net10.0\rjsmcshtml.dswa.cache.json
