@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Data;
 
+// Record is a special type used to store data.
+// Unlike a regular class, records compare objects by their values instead of their memory reference.
 // ── DTOs — defined here, no separate files needed ─────────────────────────────
 
 // Never expose PasswordHash — only return what the client actually needs
@@ -44,6 +46,10 @@ public class MyDbContext : DbContext
         // RolePermission has no single-column PK; use a composite key instead
         modelBuilder.Entity<RolePermission>()
             .HasKey(rp => new { rp.RoleId, rp.PermissionId });
+
+        modelBuilder.Entity<User>()
+            .Property(u => u.Status)
+            .HasConversion<string>();
     }
 
     // ── User ──────────────────────────────────────────────────────────────────
