@@ -218,6 +218,10 @@ chatInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendMessage();
 });
 
+document.getElementById("open-settings-btn").addEventListener("click", () => {
+    window.location.href = "html/settings.html";
+});
+
 renderMembers();
 renderDirectMessages();
 renderMessages(activeChannel);

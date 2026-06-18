@@ -1,0 +1,390 @@
+.settings-body {
+    background: #121218;
+}
+
+.settings-page {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+    position: relative;
+}
+
+.settings-nav {
+    width: 240px;
+    background: #181820;
+    border-right: 1px solid #232330;
+    padding: 24px 12px;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-nav-group {
+    margin-bottom: 20px;
+}
+
+.settings-nav-bottom {
+    margin-top: auto;
+    border-top: 1px solid #232330;
+    padding-top: 12px;
+}
+
+.settings-nav-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: #6f7080;
+    letter-spacing: 0.04em;
+    padding: 4px 10px;
+}
+
+.settings-nav-item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    color: #9a9bab;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.settings-nav-item:hover {
+    background: #1f1f2a;
+    color: #d9dae3;
+}
+
+.settings-nav-item.active {
+    background: #2a2740;
+    color: white;
+}
+
+.settings-nav-item.danger {
+    color: #ff5c5c;
+}
+
+.settings-nav-item.danger:hover {
+    background: rgba(255, 92, 92, 0.1);
+}
+
+.settings-content {
+    flex: 1;
+    padding: 48px 80px;
+    overflow-y: auto;
+}
+
+.settings-content h1 {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 24px;
+}
+
+.settings-panel {
+    display: none;
+    max-width: 660px;
+}
+
+.settings-panel.active {
+    display: block;
+}
+
+.account-card {
+    background: #181820;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 28px;
+}
+
+.account-banner {
+    height: 80px;
+    background: linear-gradient(135deg, #3a1f5c, #ff7a59 60%, #ffd479);
+}
+
+.account-card-body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 20px 16px;
+    margin-top: -28px;
+}
+
+.account-avatar {
+    width: 72px;
+    height: 72px;
+    font-size: 24px;
+    border: 4px solid #181820;
+}
+
+.account-card-info {
+    flex: 1;
+}
+
+.account-name {
+    font-weight: 700;
+    font-size: 16px;
+}
+
+.account-tag {
+    font-size: 12px;
+    color: #6f7080;
+}
+
+.settings-field-group {
+    background: #181820;
+    border-radius: 10px;
+    padding: 4px 16px;
+}
+
+.settings-field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid #232330;
+}
+
+.settings-field:last-child {
+    border-bottom: none;
+}
+
+.settings-field-label {
+    font-size: 12px;
+    color: #6f7080;
+    text-transform: uppercase;
+    width: 140px;
+    flex-shrink: 0;
+}
+
+.settings-field-value {
+    flex: 1;
+    font-size: 14px;
+}
+
+.settings-field-sub {
+    flex: 1;
+    font-size: 12px;
+    color: #6f7080;
+}
+
+.danger-zone {
+    margin-top: 28px;
+    border: 1px solid rgba(255, 92, 92, 0.3);
+    border-radius: 10px;
+    padding: 4px 16px;
+}
+
+.danger-zone-title {
+    color: #ff5c5c;
+    font-size: 12px;
+    text-transform: uppercase;
+    font-weight: 700;
+    padding: 12px 0 4px;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #7c5cff, #a06bff);
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-secondary {
+    background: #2a2b38;
+    color: #d9dae3;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-danger {
+    background: #ff5c5c;
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-danger-outline {
+    background: transparent;
+    color: #ff5c5c;
+    border: 1px solid #ff5c5c;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.settings-label {
+    display: block;
+    font-size: 12px;
+    text-transform: uppercase;
+    color: #6f7080;
+    margin: 20px 0 8px;
+}
+
+.settings-input,
+.settings-textarea,
+.settings-select {
+    width: 100%;
+    background: #1c1c26;
+    border: 1px solid #232330;
+    color: #d9dae3;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+}
+
+.settings-textarea {
+    min-height: 90px;
+    resize: vertical;
+    font-family: inherit;
+}
+
+.theme-options {
+    display: flex;
+    gap: 16px;
+}
+
+.theme-card {
+    text-align: center;
+    font-size: 13px;
+    color: #9a9bab;
+    cursor: pointer;
+}
+
+.theme-preview {
+    width: 100px;
+    height: 64px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    margin-bottom: 6px;
+}
+
+.theme-preview.dark {
+    background: #181820;
+}
+
+.theme-preview.light {
+    background: #e9e9f0;
+}
+
+.theme-card.active .theme-preview {
+    border-color: #7c5cff;
+}
+
+.theme-card.active {
+    color: #d9dae3;
+}
+
+.radio-row {
+    display: flex;
+    gap: 24px;
+}
+
+.radio-option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: #d9dae3;
+    cursor: pointer;
+}
+
+.toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 0;
+    border-bottom: 1px solid #232330;
+}
+
+.toggle-row:last-child {
+    border-bottom: none;
+}
+
+.toggle-label {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.toggle-sub {
+    font-size: 12px;
+    color: #6f7080;
+    margin-top: 2px;
+}
+
+.switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    flex-shrink: 0;
+}
+
+.switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.slider {
+    position: absolute;
+    inset: 0;
+    background: #2a2b38;
+    border-radius: 22px;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.slider::before {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 2px;
+    top: 2px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.15s;
+}
+
+.switch input:checked + .slider {
+    background: #7c5cff;
+}
+
+.switch input:checked + .slider::before {
+    transform: translateX(18px);
+}
+
+.settings-close {
+    position: absolute;
+    top: 24px;
+    right: 48px;
+    background: transparent;
+    border: 2px solid #2a2b38;
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    color: #9a9bab;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+}
+
+.settings-close span {
+    font-size: 9px;
+}
+
+.settings-close:hover {
+    border-color: #d9dae3;
+    color: #d9dae3;
+}
