@@ -527,6 +527,178 @@ body {
     font-size: 16px;
 }
 
+.friends-panel {
+    flex: 1;
+    display: none;
+    flex-direction: column;
+    background: #121218;
+    min-width: 0;
+    padding: 20px 28px;
+    overflow-y: auto;
+}
+
+.friends-panel.active {
+    display: flex;
+}
+
+.friends-header {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    border-bottom: 1px solid #232330;
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+}
+
+.friends-header h2 {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.friends-tabs {
+    display: flex;
+    gap: 6px;
+}
+
+.friends-tab {
+    background: transparent;
+    border: none;
+    color: #9a9bab;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.friends-tab:hover {
+    background: #1c1c26;
+    color: #d9dae3;
+}
+
+.friends-tab.active {
+    background: #2a2740;
+    color: white;
+}
+
+.friends-tab-content {
+    display: none;
+}
+
+.friends-tab-content.active {
+    display: block;
+}
+
+.friends-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.friend-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 8px;
+    border-radius: 8px;
+}
+
+.friend-row:hover {
+    background: #181820;
+}
+
+.friend-row .name {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.friend-row .sub {
+    font-size: 12px;
+    color: #6f7080;
+}
+
+.friend-row-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.friend-action-btn {
+    background: #1c1c26;
+    border: none;
+    color: #d9dae3;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.friend-action-btn:hover {
+    background: #2a2b38;
+}
+
+.friend-action-btn.accept:hover {
+    background: #3fc66e;
+}
+
+.friend-action-btn.decline:hover {
+    background: #ff5c5c;
+}
+
+.friends-empty {
+    color: #6f7080;
+    font-size: 13px;
+    padding: 12px 8px;
+}
+
+.add-friend-form {
+    max-width: 360px;
+}
+
+.settings-label {
+    display: block;
+    font-size: 12px;
+    text-transform: uppercase;
+    color: #6f7080;
+    margin-bottom: 8px;
+}
+
+.settings-input {
+    background: #1c1c26;
+    border: 1px solid #232330;
+    color: #d9dae3;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+}
+
+.add-friend-row {
+    display: flex;
+    gap: 10px;
+}
+
+.add-friend-row .settings-input {
+    flex: 1;
+}
+
+.add-friend-submit {
+    background: linear-gradient(135deg, #7c5cff, #a06bff);
+    border: none;
+    color: white;
+    padding: 0 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.add-friend-status {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #6f7080;
+}
+
 .right-sidebar {
     width: 260px;
     background: #181820;

@@ -270,12 +270,14 @@ CREATE TABLE Notifications (
 
 -- Benutzereinstellungen für Benachrichtigungen
 CREATE TABLE NotificationSettings (
+    Id                  INT     NOT NULL AUTO_INCREMENT,
     UserId              INT     NOT NULL,
     ServerId            INT         NULL,  -- NULL = globale Einstellung
     MuteAll             BOOLEAN NOT NULL DEFAULT FALSE,
     MuteMentions        BOOLEAN NOT NULL DEFAULT FALSE,
     MuteDirectMessages  BOOLEAN NOT NULL DEFAULT FALSE,
-    PRIMARY KEY (UserId, ServerId),
+    PRIMARY KEY (Id),
+    UNIQUE (UserId, ServerId),
     FOREIGN KEY (UserId)   REFERENCES Users(Id)   ON DELETE CASCADE,
     FOREIGN KEY (ServerId) REFERENCES Servers(Id) ON DELETE CASCADE
 );
