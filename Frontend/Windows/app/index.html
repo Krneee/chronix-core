@@ -2,71 +2,178 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8" />
-    <title>Chatter</title>
+    <title>Chronix Core</title>
     <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-<div class="app">
+<div class="window">
 
-    <div class="server-bar">
-        <div class="server-icon active" title="Phoenix Hub">C</div>
-        <div class="server-icon" title="Server 2">S2</div>
-        <div class="server-icon" title="Server 3">S3</div>
-        <div class="server-icon add" title="Server hinzufügen">+</div>
-    </div>
-
-    <div class="channel-bar">
-        <div class="server-header">
-            Phoenix Hub
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-logo">C</span>
+            <span class="brand-name">Chronix Core</span>
+            <span class="caret">▾</span>
         </div>
 
-        <div class="channel-group">
-            <div class="channel-group-title">Kanäle</div>
-            <div class="channel active" data-channel="allgemein"># allgemein</div>
-            <div class="channel" data-channel="ankuendigungen"># ankündigungen</div>
-            <div class="channel" data-channel="projekte"># projekte</div>
-            <div class="channel" data-channel="design"># design</div>
-            <div class="channel" data-channel="feedback"># feedback</div>
-            <div class="channel" data-channel="support"># support</div>
+        <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="search" type="text" placeholder="Suche..." />
+            <span class="search-kbd">Ctrl K</span>
         </div>
 
-        <div class="channel-group">
-            <div class="channel-group-title">Sprach-Kanäle</div>
-            <div class="channel voice">🔊 Lounge</div>
-            <div class="channel voice">🎙 Gaming</div>
-        </div>
-
-        <div class="user-bar">
-            <div class="avatar">M</div>
-            <div class="user-info">
-                <div class="user-name">MaxMustermann</div>
-                <div class="user-status">Online</div>
+        <div class="topbar-actions">
+            <button class="icon-btn" title="Benachrichtigungen">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+            </button>
+            <button class="icon-btn" title="Freundschaftsanfragen">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <line x1="19" y1="8" x2="19" y2="14" />
+                    <line x1="22" y1="11" x2="16" y2="11" />
+                </svg>
+            </button>
+            <div class="profile">
+                <div class="avatar" data-color="1">M</div>
+                <div class="profile-info">
+                    <div class="profile-name">MaxMustermann <span class="caret">▾</span></div>
+                    <div class="profile-status online">Online</div>
+                </div>
             </div>
         </div>
+    </header>
+
+    <div class="main">
+
+        <nav class="icon-rail">
+            <div class="rail-icon active" title="Direktnachrichten">💬</div>
+            <div class="rail-icon" style="background:#27293a" title="Phoenix Hub">⬡</div>
+            <div class="rail-icon" style="background:#2f3142" title="Gaming Server">🎮</div>
+            <div class="rail-icon" style="background:#7a3b3b" title="Dev Server">&lt;/&gt;</div>
+            <div class="rail-icon" style="background:#7a5a2e" title="Bücherclub">📖</div>
+            <div class="rail-icon" style="background:#2e6b4f" title="Nature Hub">🍃</div>
+            <div class="rail-spacer"></div>
+            <div class="rail-icon add" title="Server hinzufügen">+</div>
+        </nav>
+
+        <aside class="channel-sidebar">
+            <div class="server-name">Phoenix Hub <span class="caret">▾</span></div>
+
+            <div class="channel-section">
+                <div class="section-label"><span>Kanäle</span><span class="add-btn">+</span></div>
+                <div class="channel-list" id="channel-list">
+                    <div class="channel active" data-channel="allgemein"><span class="hash">#</span> allgemein</div>
+                    <div class="channel" data-channel="ankuendigungen"><span class="hash">#</span> ankündigungen</div>
+                    <div class="channel" data-channel="projekte"><span class="hash">#</span> projekte</div>
+                    <div class="channel" data-channel="design"><span class="hash">#</span> design</div>
+                    <div class="channel" data-channel="feedback"><span class="hash">#</span> feedback</div>
+                    <div class="channel" data-channel="support"><span class="hash">#</span> support</div>
+                </div>
+            </div>
+
+            <div class="channel-section">
+                <div class="section-label"><span>Sprach-Kanäle</span><span class="add-btn">+</span></div>
+                <div class="channel-list">
+                    <div class="channel voice">🔊 Lounge</div>
+                    <div class="channel voice">🎙 Gaming</div>
+                    <div class="channel voice locked">🔒 Meeting</div>
+                </div>
+            </div>
+
+            <div class="user-bar">
+                <div class="avatar" data-color="1">M</div>
+                <div class="user-info">
+                    <div class="user-status online">Online</div>
+                </div>
+                <div class="user-bar-actions">
+                    <button class="icon-btn" title="Mikrofon">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                            <line x1="12" y1="19" x2="12" y2="23" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" title="Kopfhörer">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 14v-2a9 9 0 0 1 18 0v2" />
+                            <rect x="1" y="14" width="6" height="8" rx="2" />
+                            <rect x="17" y="14" width="6" height="8" rx="2" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" title="Einstellungen">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3" />
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <main class="chat-area">
+            <div class="chat-header">
+                <div>
+                    <div class="chat-title" id="chat-title"># allgemein</div>
+                    <div class="chat-subtitle" id="chat-subtitle">Hier ist der zentrale Ort für alles Wichtige.</div>
+                </div>
+                <div class="chat-header-actions">
+                    <button class="icon-btn" title="Angepinnte Nachrichten">
+                        <svg class="pin-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                            <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" title="Mitgliederliste">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn">⋯</button>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages"></div>
+
+            <div class="chat-input-bar">
+                <button class="round-btn">+</button>
+                <input type="text" id="chat-input" placeholder="Nachricht an #allgemein" />
+                <button class="pill-btn">GIF</button>
+                <button class="round-btn">🙂</button>
+                <button class="send-btn" id="send-btn">➤</button>
+            </div>
+        </main>
+
+        <aside class="right-sidebar">
+            <div class="about-title">Über diesen Server</div>
+            <div class="server-banner"></div>
+            <div class="server-card-name">Phoenix Hub <span class="badge" title="Verifiziert">💎</span></div>
+            <div class="server-desc">Ein Ort für Zusammenarbeit, kreative Projekte und gute Gespräche.</div>
+
+            <div class="server-stats">
+                <div class="stat"><div class="stat-num">124</div><div class="stat-label">Mitglieder</div></div>
+                <div class="stat"><div class="stat-num online">37</div><div class="stat-label">Online</div></div>
+                <div class="stat"><div class="stat-num">26</div><div class="stat-label">Kanäle</div></div>
+            </div>
+
+            <div class="members-title">Mitglieder Online — <span id="online-count">0</span></div>
+            <div class="member-list" id="member-list"></div>
+        </aside>
     </div>
 
-    <div class="chat-area">
-        <div class="chat-header">
-            <span class="chat-title" id="chat-title"># allgemein</span>
-        </div>
-
-        <div class="chat-messages" id="chat-messages">
-        </div>
-
-        <div class="chat-input-bar">
-            <input type="text" id="chat-input" placeholder="Nachricht an #allgemein" />
-            <button id="send-btn">➤</button>
-        </div>
-    </div>
-
-    <div class="members-bar">
-        <div class="members-title">Mitglieder Online — <span id="online-count">0</span></div>
-        <div class="member-list" id="member-list"></div>
-    </div>
+    <footer class="dm-bar">
+        <div class="dm-label">Direktnachrichten</div>
+        <div class="dm-list" id="dm-list"></div>
+        <button class="dm-show-all">Alle anzeigen ›</button>
+    </footer>
 
 </div>
 
-<script src="renderer.js"></script>
+<script src="./js/renderer.js"></script>
 </body>
 </html>
