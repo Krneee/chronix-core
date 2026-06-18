@@ -1,11 +1,14 @@
 using ChronixCore.Data;
 using ChronixCore.Model;
+using ChronixCore.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/friendships")]
 public class FriendshipController : ControllerBase
 {
@@ -16,55 +19,48 @@ public class FriendshipController : ControllerBase
         _dbContext = dbContext;
     }
 
-    // GET /api/friendships/{userId}/friends
-    // Returns all accepted friends of a user
-    [HttpGet("{userId:int}/friends")]
-    public async Task<IActionResult> GetFriends(int userId)
+    // GET /api/friendships
+    // Returns all accepted friends of the current user
+    [HttpGet]
+    public async Task<IActionResult> GetFriends()
     {
-        var userExists = await _dbContext.Users.AnyAsync(u => u.Id == userId);
-        if (!userExists) return NotFound("User not found.");
-
-        var friends = await _dbContext.GetFriendsAsync(userId);
+        var friends = await _dbContext.GetFriendsAsync(User.GetUserId());
         return Ok(friends);
     }
 
-    // GET /api/friendships/{userId}/pending
-    // Returns all incoming pending friend requests
-    [HttpGet("{userId:int}/pending")]
-    public async Task<IActionResult> GetPendingRequests(int userId)
+    // GET /api/friendships/pending
+    // Returns all incoming pending friend requests for the current user
+    [HttpGet("pending")]
+    public async Task<IActionResult> GetPendingRequests()
     {
-        var userExists = await _dbContext.Users.AnyAsync(u => u.Id == userId);
-        if (!userExists) return NotFound("User not found.");
-
-        var pending = await _dbContext.GetPendingRequestsAsync(userId);
+        var pending = await _dbContext.GetPendingRequestsAsync(User.GetUserId());
         return Ok(pending);
     }
 
     // POST /api/friendships
-    // Send a friend request from SenderId to ReceiverId
+    // Send a friend request from the current user to ReceiverId
     [HttpPost]
     public async Task<IActionResult> SendFriendRequest([FromBody] SendFriendRequestDto request)
     {
-        if (request.SenderId == request.ReceiverId)
+        var senderId = User.GetUserId();
+
+        if (senderId == request.ReceiverId)
             return BadRequest("You cannot send a friend request to yourself.");
 
-        var senderExists   = await _dbContext.Users.AnyAsync(u => u.Id == request.SenderId);
         var receiverExists = await _dbContext.Users.AnyAsync(u => u.Id == request.ReceiverId);
-
-        if (!senderExists)   return NotFound("Sender not found.");
         if (!receiverExists) return NotFound("Receiver not found.");
 
         // Block duplicate or existing relationships between the two users
         var alreadyExists = await _dbContext.Friendships.AnyAsync(f =>
-            (f.SenderId == request.SenderId && f.ReceiverId == request.ReceiverId) ||
-            (f.SenderId == request.ReceiverId && f.ReceiverId == request.SenderId));
+            (f.SenderId == senderId && f.ReceiverId == request.ReceiverId) ||
+            (f.SenderId == request.ReceiverId && f.ReceiverId == senderId));
 
         if (alreadyExists)
             return Conflict("A friendship or pending request already exists between these users.");
 
         var friendship = new Friendship
         {
-            SenderId   = request.SenderId,
+            SenderId   = senderId,
             ReceiverId = request.ReceiverId,
             Status     = FriendshipStatus.Pending,
             CreatedAt  = DateTime.UtcNow,
@@ -80,12 +76,12 @@ public class FriendshipController : ControllerBase
     // PATCH /api/friendships/{id}/accept
     // Accept a pending friend request — only the receiver may accept
     [HttpPatch("{id:int}/accept")]
-    public async Task<IActionResult> AcceptFriendRequest(int id, [FromBody] RespondToRequestDto request)
+    public async Task<IActionResult> AcceptFriendRequest(int id)
     {
         var friendship = await _dbContext.Friendships.FindAsync(id);
         if (friendship is null) return NotFound();
 
-        if (friendship.ReceiverId != request.UserId)
+        if (friendship.ReceiverId != User.GetUserId())
             return Forbid();
 
         if (friendship.Status != FriendshipStatus.Pending)
@@ -101,14 +97,13 @@ public class FriendshipController : ControllerBase
     // PATCH /api/friendships/{id}/block
     // Block the other party — either user in the relationship may block
     [HttpPatch("{id:int}/block")]
-    public async Task<IActionResult> BlockUser(int id, [FromBody] RespondToRequestDto request)
+    public async Task<IActionResult> BlockUser(int id)
     {
         var friendship = await _dbContext.Friendships.FindAsync(id);
         if (friendship is null) return NotFound();
 
-        var isParticipant = friendship.SenderId   == request.UserId ||
-                            friendship.ReceiverId == request.UserId;
-
+        var userId = User.GetUserId();
+        var isParticipant = friendship.SenderId == userId || friendship.ReceiverId == userId;
         if (!isParticipant) return Forbid();
 
         friendship.Status    = FriendshipStatus.Blocked;
@@ -122,14 +117,13 @@ public class FriendshipController : ControllerBase
     // Decline a pending request or remove an existing friendship
     // The requesting user must be a participant
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> RemoveFriendship(int id, [FromBody] RespondToRequestDto request)
+    public async Task<IActionResult> RemoveFriendship(int id)
     {
         var friendship = await _dbContext.Friendships.FindAsync(id);
         if (friendship is null) return NotFound();
 
-        var isParticipant = friendship.SenderId   == request.UserId ||
-                            friendship.ReceiverId == request.UserId;
-
+        var userId = User.GetUserId();
+        var isParticipant = friendship.SenderId == userId || friendship.ReceiverId == userId;
         if (!isParticipant) return Forbid();
 
         _dbContext.Friendships.Remove(friendship);
@@ -139,7 +133,4 @@ public class FriendshipController : ControllerBase
     }
 }
 
-public record SendFriendRequestDto(int SenderId, int ReceiverId);
-
-// UserId identifies who is performing the action (sender or receiver)
-public record RespondToRequestDto(int UserId);
+public record SendFriendRequestDto(int ReceiverId);

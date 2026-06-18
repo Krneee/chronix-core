@@ -1,29 +1,36 @@
 {
   "format": 1,
   "restore": {
-    "C:\\dev\\chronix-core-community-at-the-core\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj": {}
+    "C:\\dev\\Projektarbeit\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj": {}
   },
   "projects": {
-    "C:\\dev\\chronix-core-community-at-the-core\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj": {
+    "C:\\dev\\Projektarbeit\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\dev\\chronix-core-community-at-the-core\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj",
+        "projectUniqueName": "C:\\dev\\Projektarbeit\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj",
         "projectName": "ChronixCore",
-        "projectPath": "C:\\dev\\chronix-core-community-at-the-core\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj",
-        "packagesPath": "C:\\Users\\tyron\\.nuget\\packages\\",
-        "outputPath": "C:\\dev\\chronix-core-community-at-the-core\\Backend\\ChronixCore\\ChronixCore\\obj\\",
+        "projectPath": "C:\\dev\\Projektarbeit\\Backend\\ChronixCore\\ChronixCore\\ChronixCore.csproj",
+        "packagesPath": "C:\\Users\\skrned\\.nuget\\packages\\",
+        "outputPath": "C:\\dev\\Projektarbeit\\Backend\\ChronixCore\\ChronixCore\\obj\\",
         "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
         "configFilePaths": [
-          "C:\\Users\\tyron\\AppData\\Roaming\\NuGet\\NuGet.Config"
+          "C:\\Users\\skrned\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
           "net10.0": {
+            "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {}
           }
@@ -42,8 +49,13 @@
       },
       "frameworks": {
         "net10.0": {
+          "framework": "net10.0",
           "targetAlias": "net10.0",
           "dependencies": {
+            "BCrypt.Net-Next": {
+              "target": "Package",
+              "version": "[4.2.0, )"
+            },
             "Microsoft.AspNetCore.Authentication.JwtBearer": {
               "target": "Package",
               "version": "[10.0.9, )"
@@ -52,11 +64,17 @@
               "target": "Package",
               "version": "[10.0.8, )"
             },
+            "Microsoft.EntityFrameworkCore.Design": {
+              "include": "Runtime, Build, Native, ContentFiles, Analyzers, BuildTransitive",
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[9.0.0, )"
+            },
             "Microsoft.EntityFrameworkCore.Tools": {
               "include": "Runtime, Build, Native, ContentFiles, Analyzers, BuildTransitive",
               "suppressParent": "All",
               "target": "Package",
-              "version": "[11.0.0-preview.5.26302.115, )"
+              "version": "[9.0.0, )"
             },
             "Microsoft.OpenApi": {
               "target": "Package",
@@ -102,7 +120,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.300/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.301/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.AspNetCore": "(,10.0.32767]",
             "Microsoft.AspNetCore.Antiforgery": "(,10.0.32767]",

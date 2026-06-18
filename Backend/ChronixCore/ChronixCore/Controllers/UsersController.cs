@@ -1,11 +1,14 @@
 ﻿using ChronixCore.Data;
 using ChronixCore.Model;
+using ChronixCore.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/users")]
 public class UsersController : ControllerBase
 {
@@ -35,32 +38,16 @@ public class UsersController : ControllerBase
         return Ok(user);
     }
 
-    // POST /users
-    [HttpPost]
-    public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
-    {
-        var user = new User
-        {
-            Username    = request.Username,
-            DisplayName = request.DisplayName,
-            Email       = request.Email,
-            PasswordHash = request.PasswordHash,
-            AvatarUrl   = request.AvatarUrl,
-            Status      = UserStatus.Offline,
-            CreatedAt   = DateTime.UtcNow
-        };
-
-        _dbContext.Users.Add(user);
-        await _dbContext.SaveChangesAsync();
-
-        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status);
-        return CreatedAtAction(nameof(GetUser), new { id = user.Id }, dto);
-    }
+    // User creation happens through POST /api/auth/register, where the password
+    // is hashed server-side — so there is intentionally no POST /api/users here.
 
     // PATCH /users/{id}
     [HttpPatch("{id}")]
     public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateUserRequest request)
     {
+        // A user may only modify their own account
+        if (id != User.GetUserId()) return Forbid();
+
         var user = await _dbContext.Users.FindAsync(id);
         if (user is null) return NotFound();
 
@@ -78,6 +65,9 @@ public class UsersController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteUser(int id)
     {
+        // A user may only delete their own account
+        if (id != User.GetUserId()) return Forbid();
+
         var user = await _dbContext.Users.FindAsync(id);
         if (user is null) return NotFound();
 
@@ -87,14 +77,6 @@ public class UsersController : ControllerBase
         return NoContent();
     }
 }
-
-public record CreateUserRequest(
-    string  Username,
-    string  DisplayName,
-    string  Email,
-    string  PasswordHash,
-    string? AvatarUrl
-);
 
 public record UpdateUserRequest(
     string?     DisplayName,
