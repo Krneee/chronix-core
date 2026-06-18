@@ -1,0 +1,227 @@
+const channelInfo = {
+    allgemein: { subtitle: "Hier ist der zentrale Ort für alles Wichtige." },
+    ankuendigungen: { subtitle: "Wichtige Neuigkeiten rund um den Server." },
+    projekte: { subtitle: "Alles zu laufenden Projekten." },
+    design: { subtitle: "Design-Ideen und Feedback." },
+    feedback: { subtitle: "Sag uns, was wir besser machen können." },
+    support: { subtitle: "Hier helfen wir uns gegenseitig." },
+};
+
+const channels = {
+    allgemein: [
+        {
+            author: "Chronix Bot",
+            bot: true,
+            color: 1,
+            time: "09:15",
+            dateLabel: "Dienstag, 14. Mai 2024",
+            html: "Willkommen auf unserem Server! 👋<br>Schön, dass du hier bist. Bitte lies dir unsere <span class=\"mention\">#regeln</span> durch und stell dich gerne in <span class=\"mention\">#vorstellung</span> vor.",
+        },
+        {
+            author: "Lena",
+            color: 2,
+            time: "09:32",
+            html: "Hi zusammen! Ich bin neu hier 🙂",
+        },
+        {
+            author: "MaxMustermann",
+            color: 1,
+            time: "09:34",
+            html: "Willkommen <span class=\"mention\">@Lena</span>! Viel Spaß in der Community!",
+        },
+        {
+            author: "DevJonas",
+            color: 3,
+            time: "09:40",
+            html: "Falls ihr Fragen habt, gerne melden!",
+            code: {
+                lang: "JS",
+                lines: [
+                    "<span class=\"kw\">function</span> <span class=\"fn\">greet</span>(name) {",
+                    "    <span class=\"kw\">return</span> <span class=\"str\">`Hallo ${name}!`</span>;",
+                    "}",
+                    "",
+                    "console.log(<span class=\"fn\">greet</span>(<span class=\"str\">'Community'</span>));",
+                ],
+            },
+            reactions: [{ emoji: "❤", count: 12 }],
+        },
+        {
+            author: "Lena",
+            color: 2,
+            time: "09:42",
+            html: "Danke dir! Bin gespannt auf den Austausch hier :)",
+            reactions: [{ emoji: "❤", count: 5 }],
+        },
+    ],
+    ankuendigungen: [
+        { author: "Chronix Bot", bot: true, color: 1, time: "08:00", html: "Heute ab 18 Uhr: Community-Update." },
+    ],
+    projekte: [
+        { author: "DevJonas", color: 3, time: "10:12", html: "Neues Projekt-Board ist online." },
+    ],
+    design: [],
+    feedback: [],
+    support: [],
+};
+
+const members = [
+    { name: "Lena", color: 2, status: "away", sub: "Schreibt gerade...", crown: true },
+    { name: "DevJonas", color: 3, status: "online", sub: "Online" },
+    { name: "TechSarah", color: 5, status: "away", sub: "Im Meeting" },
+    { name: "Alex", color: 4, status: "online", sub: "Online" },
+    { name: "Mia", color: 6, status: "online", sub: "Online" },
+    { name: "Chris", color: 3, status: "online", sub: "Online" },
+];
+
+const directMessages = [
+    { name: "Lena", color: 2, status: "away", sub: "Schreibt..." },
+    { name: "DevJonas", color: 3, status: "online", sub: "Online" },
+    { name: "TechSarah", color: 5, status: "away", sub: "Im Meeting" },
+    { name: "Mia", color: 6, status: "online", sub: "Online" },
+    { name: "Chris", color: 3, status: "online", sub: "Online" },
+    { name: "Tommy", color: 7, status: "offline", sub: "Offline" },
+];
+
+const messagesEl = document.getElementById("chat-messages");
+const chatTitleEl = document.getElementById("chat-title");
+const chatSubtitleEl = document.getElementById("chat-subtitle");
+const chatInputEl = document.getElementById("chat-input");
+const sendBtn = document.getElementById("send-btn");
+const memberListEl = document.getElementById("member-list");
+const onlineCountEl = document.getElementById("online-count");
+const dmListEl = document.getElementById("dm-list");
+
+let activeChannel = "allgemein";
+
+function initials(name) {
+    return name.slice(0, 1).toUpperCase();
+}
+
+function renderMessages(channel) {
+    messagesEl.innerHTML = "";
+    let lastDate = null;
+
+    (channels[channel] || []).forEach((msg) => {
+        if (msg.dateLabel && msg.dateLabel !== lastDate) {
+            lastDate = msg.dateLabel;
+            const divider = document.createElement("div");
+            divider.className = "date-divider";
+            divider.textContent = msg.dateLabel;
+            messagesEl.appendChild(divider);
+        }
+
+        const el = document.createElement("div");
+        el.className = "message";
+
+        let codeHtml = "";
+        if (msg.code) {
+            codeHtml = `
+                <div class="code-block">
+                    <span class="code-lang">${msg.code.lang}</span>
+                    ${msg.code.lines.map((l) => l || "&nbsp;").join("<br>")}
+                </div>
+            `;
+        }
+
+        let reactionsHtml = "";
+        if (msg.reactions && msg.reactions.length) {
+            reactionsHtml = `
+                <div class="reactions">
+                    ${msg.reactions.map((r) => `<span class="reaction">${r.emoji} ${r.count}</span>`).join("")}
+                </div>
+            `;
+        }
+
+        el.innerHTML = `
+            <div class="avatar" data-color="${msg.color}">${initials(msg.author)}</div>
+            <div class="message-content">
+                <div class="message-header">
+                    <span class="author">${msg.author}</span>
+                    ${msg.bot ? '<span class="bot-badge">BOT</span>' : ""}
+                    <span class="time">${msg.time}</span>
+                </div>
+                <div class="text">${msg.html}</div>
+                ${codeHtml}
+                ${reactionsHtml}
+            </div>
+        `;
+        messagesEl.appendChild(el);
+    });
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function renderMembers() {
+    memberListEl.innerHTML = "";
+    members.forEach((m) => {
+        const el = document.createElement("div");
+        el.className = "member";
+        el.innerHTML = `
+            <div class="avatar" data-color="${m.color}">${initials(m.name)}</div>
+            <div class="member-info">
+                <div class="name">${m.name} ${m.crown ? "👑" : ""}</div>
+                <div class="sub"><span class="status-dot ${m.status}"></span> ${m.sub}</div>
+            </div>
+        `;
+        memberListEl.appendChild(el);
+    });
+    onlineCountEl.textContent = members.length;
+}
+
+function renderDirectMessages() {
+    dmListEl.innerHTML = "";
+    directMessages.forEach((d) => {
+        const el = document.createElement("div");
+        el.className = "dm-item";
+        el.innerHTML = `
+            <div class="avatar" data-color="${d.color}">${initials(d.name)}</div>
+            <div class="dm-info">
+                <div class="name">${d.name}</div>
+                <div class="sub"><span class="status-dot ${d.status}"></span> ${d.sub}</div>
+            </div>
+        `;
+        dmListEl.appendChild(el);
+    });
+}
+
+function switchChannel(channel) {
+    activeChannel = channel;
+    document.querySelectorAll(".channel[data-channel]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.channel === channel);
+    });
+    chatTitleEl.textContent = `# ${channel}`;
+    chatSubtitleEl.textContent = (channelInfo[channel] && channelInfo[channel].subtitle) || "";
+    chatInputEl.placeholder = `Nachricht an #${channel}`;
+    renderMessages(channel);
+}
+
+function sendMessage() {
+    const text = chatInputEl.value.trim();
+    if (!text) return;
+    if (!channels[activeChannel]) channels[activeChannel] = [];
+    channels[activeChannel].push({
+        author: "MaxMustermann",
+        color: 1,
+        time: new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+        html: text,
+    });
+    chatInputEl.value = "";
+    renderMessages(activeChannel);
+}
+
+document.querySelectorAll(".channel[data-channel]").forEach((el) => {
+    el.addEventListener("click", () => switchChannel(el.dataset.channel));
+});
+
+sendBtn.addEventListener("click", sendMessage);
+chatInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendMessage();
+});
+
+document.getElementById("open-settings-btn").addEventListener("click", () => {
+    window.location.href = "html/settings.html";
+});
+
+renderMembers();
+renderDirectMessages();
+renderMessages(activeChannel);

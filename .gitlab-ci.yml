@@ -1,0 +1,50 @@
+stages:
+  - build
+  - test
+
+variables:
+  DOTNET_PROJECT_PATH: Backend/ChronixCore/ChronixCore/ChronixCore.csproj
+  FRONTEND_PATH: Frontend/Windows/app
+
+backend-build:
+  stage: build
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  rules:
+    - changes:
+        - Backend/**/*
+  script:
+    - dotnet restore "$DOTNET_PROJECT_PATH"
+    - dotnet build "$DOTNET_PROJECT_PATH" --no-restore -c Release
+
+backend-test:
+  stage: test
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  rules:
+    - changes:
+        - Backend/**/*
+  allow_failure: true
+  script:
+    - dotnet test "$DOTNET_PROJECT_PATH"
+
+frontend-build:
+  stage: build
+  image: node:20
+  rules:
+    - changes:
+        - Frontend/**/*
+  script:
+    - cd "$FRONTEND_PATH"
+    - npm ci
+    - npx electron-builder install-app-deps || true
+
+frontend-test:
+  stage: test
+  image: node:20
+  rules:
+    - changes:
+        - Frontend/**/*
+  allow_failure: true
+  script:
+    - cd "$FRONTEND_PATH"
+    - npm ci
+    - npm test
