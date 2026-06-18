@@ -1,11 +1,14 @@
 ﻿using ChronixCore.Data;
 using ChronixCore.Model;
+using ChronixCore.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/servers")]
 public class ServersController : ControllerBase
 {
@@ -40,7 +43,10 @@ public class ServersController : ControllerBase
         var server = new Server
         {
             Name = request.Name,
-            Description = request.Description
+            Description = request.Description,
+            // The creator becomes the server owner
+            OwnerId = User.GetUserId(),
+            CreatedAt = DateTime.UtcNow
         };
         _dbContext.Servers.Add(server);
         await _dbContext.SaveChangesAsync();
@@ -57,6 +63,9 @@ public class ServersController : ControllerBase
         var server = await _dbContext.Servers.FindAsync(id);
         if (server is null) return NotFound();
 
+        // Only the owner may modify the server
+        if (server.OwnerId != User.GetUserId()) return Forbid();
+
         if (request.Name is not null) server.Name = request.Name;
         if (request.Description is not null) server.Description = request.Description;
 
@@ -72,7 +81,10 @@ public class ServersController : ControllerBase
     {
         var server = await _dbContext.Servers.FindAsync(id);
         if (server is null) return NotFound();
-        
+
+        // Only the owner may delete the server
+        if (server.OwnerId != User.GetUserId()) return Forbid();
+
         _dbContext.Servers.Remove(server);
         await _dbContext.SaveChangesAsync();
         

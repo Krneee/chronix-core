@@ -1,5 +1,7 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using ChronixCore.Data;
+using ChronixCore.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -22,6 +24,12 @@ public class Program
 
         // ── JWT Authentication ────────────────────────────────────────────────
         var jwtKey = builder.Configuration["Jwt:Key"]!;
+
+        // Keep claim types as-is (e.g. "sub") instead of remapping them to long URIs,
+        // so reading the user id back from the token is predictable.
+        JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
+
+        builder.Services.AddScoped<ITokenService, TokenService>();
 
         builder.Services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -86,7 +94,10 @@ public class Program
             app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "ChronixCore v1"));
         }
 
-        app.UseHttpsRedirection();
+        // In Development we skip HTTPS redirection so the API is reachable over plain
+        // HTTP without trusting the dev certificate. In production HTTPS is enforced.
+        if (!app.Environment.IsDevelopment())
+            app.UseHttpsRedirection();
 
         app.UseCors("FrontendDev");
 
