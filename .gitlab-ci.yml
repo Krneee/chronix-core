@@ -43,7 +43,6 @@ frontend-test:
   rules:
     - changes:
         - Frontend/**/*
-  allow_failure: true
   script:
     - cd "$FRONTEND_PATH"
     - npm install

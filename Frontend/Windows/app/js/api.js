@@ -25,3 +25,7 @@ const api = {
     patch: (path, body) => apiRequest(path, { method: "PATCH", body: JSON.stringify(body) }),
     delete: (path, body) => apiRequest(path, { method: "DELETE", body: JSON.stringify(body) }),
 };
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { API_BASE_URL, apiRequest, api };
+}

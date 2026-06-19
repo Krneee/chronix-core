@@ -93,14 +93,14 @@ async function respondToRequest(id, action) {
 }
 
 async function sendFriendRequest() {
-    const receiverId = parseInt(addFriendInput.value, 10);
-    if (!receiverId) {
-        addFriendStatus.textContent = "Please enter a valid user ID.";
+    const username = addFriendInput.value.trim();
+    if (!username) {
+        addFriendStatus.textContent = "Please enter a username.";
         return;
     }
 
     try {
-        await api.post("/friendships", { receiverId });
+        await api.post("/friendships/by-username", { username });
         addFriendStatus.textContent = "Request sent!";
         addFriendInput.value = "";
     } catch (err) {
@@ -126,3 +126,7 @@ document.getElementById("open-friends-btn").addEventListener("click", () => {
 });
 
 addFriendBtn.addEventListener("click", sendFriendRequest);
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { openFriendsPanel, closeFriendsPanel, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest };
+}
