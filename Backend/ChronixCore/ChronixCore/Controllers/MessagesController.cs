@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
 using ChronixCore.Hubs;
 using ChronixCore.Model;
@@ -53,7 +54,6 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
     }
 
     // ── POST /api/messages ────────────────────────────────────────────────────
-    public record SendMessageRequest(int ChannelId, string Content, long? ReplyToId);
 
     [HttpPost]
     public async Task<IActionResult> SendMessage(SendMessageRequest req)
@@ -88,7 +88,6 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
     }
 
     // ── PUT /api/messages/{id} ────────────────────────────────────────────────
-    public record EditMessageRequest(string Content);
 
     [HttpPut("{id:long}")]
     public async Task<IActionResult> EditMessage(long id, EditMessageRequest req)
@@ -137,4 +136,15 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
 
         return NoContent();
     }
+    
+    public record SendMessageRequest(                                                                          
+        [Required]                              int    ChannelId,                                              
+        [Required, MinLength(1), MaxLength(4000)] string Content,                                              
+        long?  ReplyToId                                               
+    );                                                                                                         
+                                                                                                             
+    public record EditMessageRequest(                                                                          
+        [Required, MinLength(1), MaxLength(4000)] string Content                                               
+    );                                                                                                         
+
 }

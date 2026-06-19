@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
 using ChronixCore.Model;
 using ChronixCore.Services;
@@ -68,15 +69,15 @@ public class AuthController : ControllerBase
 }
 
 public record RegisterRequest(
-    string Username,
-    string DisplayName,
-    string Email,
-    string Password
+    [Required, MinLength(3), MaxLength(45)] string Username,
+    [Required, MinLength(2), MaxLength(45)] string DisplayName,
+    [Required, EmailAddress, MaxLength(250)] string Email,
+    [Required, MinLength(5), MaxLength(100)] string Password
 );
 
 public record LoginRequest(
-    string Email,
-    string Password
+    [Required, MinLength(3), MaxLength(250)] string Email,
+    [Required]                               string Password 
 );
 
 public record AuthResponse(string Token, UserDto User);

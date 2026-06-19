@@ -3,6 +3,7 @@ using ChronixCore.Data;
 using ChronixCore.Hubs;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -64,7 +65,20 @@ public class Program
         });
 
         // ── Controllers & Swagger ─────────────────────────────────────────────
-        builder.Services.AddControllers();
+        builder.Services.AddControllers()
+            .ConfigureApiBehaviorOptions(options =>
+            {
+                options.InvalidModelStateResponseFactory = context =>
+                {
+                    var errors = context.ModelState
+                        .Where(e => e.Value?.Errors.Count > 0)
+                        .ToDictionary(
+                            e => e.Key,
+                            e => e.Value!.Errors.Select(x => x.ErrorMessage).ToArray()
+                        );
+                    return new BadRequestObjectResult(new { errors });
+                };
+            });
         builder.Services.AddSignalR();
 
         builder.Services.AddSwaggerGen(options =>
