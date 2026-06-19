@@ -22,7 +22,6 @@ backend-test:
   rules:
     - changes:
         - Backend/**/*
-  allow_failure: true
   script:
     - dotnet test "$DOTNET_PROJECT_PATH"
 
