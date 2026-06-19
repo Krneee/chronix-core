@@ -1,0 +1,140 @@
+using ChronixCore.Data;
+using ChronixCore.Hubs;
+using ChronixCore.Model;
+using ChronixCore.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+
+namespace ChronixCore.Controllers;
+
+[ApiController]
+[Route("api/messages")]
+[Authorize]
+public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : ControllerBase
+{
+    // ── GET /api/messages/channel/{channelId} ─────────────────────────────────
+    [HttpGet("channel/{channelId:int}")]
+    public async Task<IActionResult> GetChannelMessages(int channelId, [FromQuery] long? before)
+    {
+        var query = db.Messages
+            .Where(m => m.ChannelId == channelId);
+
+        if (before.HasValue)
+            query = query.Where(m => m.Id < before.Value);
+
+        var messages = await query
+            .OrderByDescending(m => m.CreatedAt)
+            .Take(50)
+            .Select(m => new MessageDto(
+                m.Id, m.ChannelId, m.AuthorId, m.Author.DisplayName,
+                m.Content, m.IsEdited, m.IsPinned, m.ReplyToId,
+                m.CreatedAt, m.UpdatedAt))
+            .ToListAsync();
+
+        return Ok(messages);
+    }
+
+    // ── GET /api/messages/{id} ────────────────────────────────────────────────
+    [HttpGet("{id:long}")]
+    public async Task<IActionResult> GetMessage(long id)
+    {
+        var message = await db.Messages
+            .Where(m => m.Id == id)
+            .Select(m => new MessageDto(
+                m.Id, m.ChannelId, m.AuthorId, m.Author.DisplayName,
+                m.Content, m.IsEdited, m.IsPinned, m.ReplyToId,
+                m.CreatedAt, m.UpdatedAt))
+            .FirstOrDefaultAsync();
+
+        if (message is null) return NotFound();
+        return Ok(message);
+    }
+
+    // ── POST /api/messages ────────────────────────────────────────────────────
+    public record SendMessageRequest(int ChannelId, string Content, long? ReplyToId);
+
+    [HttpPost]
+    public async Task<IActionResult> SendMessage(SendMessageRequest req)
+    {
+        var userId = User.GetUserId();
+        var now = DateTime.UtcNow;
+
+        var message = new Message
+        {
+            ChannelId = req.ChannelId,
+            AuthorId  = userId,
+            Content   = req.Content,
+            ReplyToId = req.ReplyToId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        db.Messages.Add(message);
+        await db.SaveChangesAsync();
+
+        await db.Entry(message).Reference(m => m.Author).LoadAsync();
+
+        var dto = new MessageDto(
+            message.Id, message.ChannelId, message.AuthorId, message.Author.DisplayName,
+            message.Content, message.IsEdited, message.IsPinned, message.ReplyToId,
+            message.CreatedAt, message.UpdatedAt);
+
+        await hub.Clients.Group(req.ChannelId.ToString())
+                 .SendAsync("ReceiveMessage", dto);
+
+        return CreatedAtAction(nameof(GetMessage), new { id = message.Id }, dto);
+    }
+
+    // ── PUT /api/messages/{id} ────────────────────────────────────────────────
+    public record EditMessageRequest(string Content);
+
+    [HttpPut("{id:long}")]
+    public async Task<IActionResult> EditMessage(long id, EditMessageRequest req)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.Messages.FindAsync(id);
+
+        if (message is null)            return NotFound();
+        if (message.AuthorId != userId) return Forbid();
+
+        message.Content   = req.Content;
+        message.IsEdited  = true;
+        message.UpdatedAt = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+        await db.Entry(message).Reference(m => m.Author).LoadAsync();
+
+        var dto = new MessageDto(
+            message.Id, message.ChannelId, message.AuthorId, message.Author.DisplayName,
+            message.Content, message.IsEdited, message.IsPinned, message.ReplyToId,
+            message.CreatedAt, message.UpdatedAt);
+
+        await hub.Clients.Group(message.ChannelId.ToString())
+                 .SendAsync("MessageEdited", dto);
+
+        return Ok(dto);
+    }
+
+    // ── DELETE /api/messages/{id} ─────────────────────────────────────────────
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> DeleteMessage(long id)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.Messages.FindAsync(id);
+
+        if (message is null)            return NotFound();
+        if (message.AuthorId != userId) return Forbid();
+
+        var channelId = message.ChannelId;
+
+        db.Messages.Remove(message);
+        await db.SaveChangesAsync();
+
+        await hub.Clients.Group(channelId.ToString())
+                 .SendAsync("MessageDeleted", new { id, channelId });
+
+        return NoContent();
+    }
+}
