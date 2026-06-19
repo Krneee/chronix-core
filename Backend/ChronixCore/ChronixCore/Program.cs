@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using ChronixCore.Data;
 using ChronixCore.Services;
@@ -25,16 +24,19 @@ public class Program
         // ── JWT Authentication ────────────────────────────────────────────────
         var jwtKey = builder.Configuration["Jwt:Key"]!;
 
-        // Keep claim types as-is (e.g. "sub") instead of remapping them to long URIs,
-        // so reading the user id back from the token is predictable.
-        JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
-
         builder.Services.AddScoped<ITokenService, TokenService>();
 
         builder.Services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
+                // Keep claim types as-is (e.g. "sub") instead of remapping them to long
+                // URIs. The default JsonWebTokenHandler ignores the old
+                // JwtSecurityTokenHandler.DefaultInboundClaimTypeMap, so this switch is
+                // the handler-agnostic way to stop "sub" becoming NameIdentifier —
+                // otherwise GetUserId() reads "sub" as null and every authed call 500s.
+                options.MapInboundClaims = false;
+
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer           = true,
@@ -77,10 +79,13 @@ public class Program
                 In           = ParameterLocation.Header,
             });
 
-            // Apply the Bearer scheme to all endpoints globally
-            options.AddSecurityRequirement(_ => new OpenApiSecurityRequirement
+            // Apply the Bearer scheme to all endpoints globally.
+            // The reference must be tied to the document so it resolves to
+            // components/securitySchemes/Bearer — otherwise it serializes empty
+            // and Swagger UI never attaches the token (every call returns 401).
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
-                { new OpenApiSecuritySchemeReference("Bearer"), [] }
+                { new OpenApiSecuritySchemeReference("Bearer", document), [] }
             });
         });
 
