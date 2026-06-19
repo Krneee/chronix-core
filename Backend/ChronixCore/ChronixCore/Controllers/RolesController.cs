@@ -1,6 +1,5 @@
 ﻿using ChronixCore.Data;
 using ChronixCore.Model;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +16,7 @@ public class RolesController : ControllerBase
         _dbContext = dbContext;
     }
 
-    // Get /roles
+    // Returns all roles as DTOs
     [HttpGet]
     public async Task<IActionResult> GetRoles()
     {
@@ -26,7 +25,8 @@ public class RolesController : ControllerBase
             .ToListAsync();
         return Ok(roles);
     }
-    
+
+    // Returns a single role by ID
     [HttpGet("{id}")]
     public async Task<IActionResult> GetRole(int id)
     {
@@ -34,7 +34,8 @@ public class RolesController : ControllerBase
         if (role is null) return NotFound();
         return Ok(role);
     }
-    
+
+    // Creates a new role and returns its location
     [HttpPost]
     public async Task<IActionResult> CreateRole([FromBody] CreateRoleRequest request)
     {
@@ -54,24 +55,26 @@ public class RolesController : ControllerBase
         var dto = new RoleDto(role.Id, role.Name, role.Color, role.Position, role.IsDefault, role.CreatedAt);
         return CreatedAtAction(nameof(GetRole), new { id = role.Id }, dto);
     }
-    
+
+    // Fully replaces all fields of an existing role
     [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateRole(int id, [FromBody] UpdateRoleRequest request)
+    public async Task<IActionResult> UpdateRole(int id, [FromBody] CreateRoleRequest request)
     {
         var role = await _dbContext.Roles.FindAsync(id);
         if (role is null) return NotFound();
 
-        role.Name = request.Name ?? role.Name;
-        role.Color = request.Color ?? role.Color;
-        role.Position = request.Position ?? role.Position;
-        role.IsDefault = request.IsDefault ?? role.IsDefault;
+        role.Name = request.Name;
+        role.Color = request.Color;
+        role.Position = request.Position;
+        role.IsDefault = request.IsDefault;
 
         await _dbContext.SaveChangesAsync();
 
         var dto = new RoleDto(role.Id, role.Name, role.Color, role.Position, role.IsDefault, role.CreatedAt);
         return Ok(dto);
     }
-    
+
+    // Partially updates only the provided fields
     [HttpPatch("{id}")]
     public async Task<IActionResult> PatchRole(int id, [FromBody] UpdateRoleRequest request)
     {
@@ -88,31 +91,33 @@ public class RolesController : ControllerBase
         var dto = new RoleDto(role.Id, role.Name, role.Color, role.Position, role.IsDefault, role.CreatedAt);
         return Ok(dto);
     }
-    
+
+    // Deletes a role by ID
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteRole(int id)
     {
         var role = await _dbContext.Roles.FindAsync(id);
-        
         if (role is null) return NotFound();
+
         _dbContext.Roles.Remove(role);
         await _dbContext.SaveChangesAsync();
         return NoContent();
     }
 }
 
+// Used for partial updates — all fields optional
 public record UpdateRoleRequest(
     string? Name,
     string? Color,
     int? Position,
     bool? IsDefault
-
 );
 
+// Used for creation and full replacement — all fields required
 public record CreateRoleRequest(
-    int ServerId, 
-    string Name, 
-    string Color, 
-    int Position, 
+    int ServerId,
+    string Name,
+    string Color,
+    int Position,
     bool IsDefault
 );
