@@ -1,38 +1,41 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ChronixCore.Model;
 
-public enum ChannelType{
+public enum ChannelType
+{
     Text,
     Voice
 }
 
 public class Channels
 {
-    public int id { get; set; }
+    public int Id { get; set; }
     public int ServerId { get; set; }
-    public string Name { get; set; }
+    public required string Name { get; set; }
     public ChannelType Type { get; set; }
-    public int position { get; set; }
-    public string topic { get; set; }
-    public Boolean isPrivate { get; set; }
+    public int Position { get; set; }
+    public string? Topic { get; set; }
+    public bool IsPrivate { get; set; }
     public DateTime CreatedAt { get; set; }
-    
+
     [ForeignKey("ServerId")]
-    public Server Server { get; set; }
+    public Server Server { get; set; } = null!;
 }
 
-public class ChannelsPermissionOverride
+public class ChannelPermissionOverride
 {
-    public int id { get; set; }
+    public int Id { get; set; }
     public int ChannelId { get; set; }
     public int RoleId { get; set; }
-    public int Permission { get; set; }
+    // Bitmask of permissions that are explicitly allowed
     public int Allow { get; set; }
+    // Bitmask of permissions that are explicitly denied
+    public int Deny { get; set; }
 
     [ForeignKey("ChannelId")]
-    public Channels Channel { get; set; }
+    public Channels Channel { get; set; } = null!;
 
     [ForeignKey("RoleId")]
-    public Role Role { get; set; }
+    public Role Role { get; set; } = null!;
 }

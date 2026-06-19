@@ -1,47 +1,49 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
-using System.Runtime.InteropServices.JavaScript;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ChronixCore.Model;
 
-public class DirectConversations
+public class DirectConversation
 {
     public int Id { get; set; }
-    public Boolean IsGroup { get; set; }
-    public string GroupName { get; set; }
+    public bool IsGroup { get; set; }
+    // Only set when IsGroup is true
+    public string? GroupName { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    public ICollection<DirectConversationMember> Members { get; set; } = [];
 }
 
-public class DirectConversationMembers
+public class DirectConversationMember
 {
     public int ConversationId { get; set; }
     public int UserId { get; set; }
     public DateTime JoinedAt { get; set; }
-    
+
     [ForeignKey("ConversationId")]
-    public DirectConversations Conversation { get; set; }
-    
+    public DirectConversation Conversation { get; set; } = null!;
+
     [ForeignKey("UserId")]
-    public User User { get; set; }
+    public User User { get; set; } = null!;
 }
 
-public class DirectMessages
+public class DirectMessage
 {
-    public JSType.BigInt Id { get; set; } // BigInt for higher Volume
+    public long Id { get; set; }
     public int ConversationId { get; set; }
     public int AuthorId { get; set; }
-    public string Content { get; set; }
-    public Boolean IsEdited { get; set; }
-    public JSType.BigInt ReplyToId { get; set; } // Answer to another message
+    public required string Content { get; set; }
+    public bool IsEdited { get; set; }
+    // Null when this message is not a reply
+    public long? ReplyToId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
-    
-    
+
     [ForeignKey("ConversationId")]
-    public DirectConversations Conversation { get; set; }
-    
+    public DirectConversation Conversation { get; set; } = null!;
+
     [ForeignKey("ReplyToId")]
-    public DirectMessages ReplyTo { get; set; }
-    
+    public DirectMessage? ReplyTo { get; set; }
+
     [ForeignKey("AuthorId")]
-    public User Author { get; set; }
+    public User Author { get; set; } = null!;
 }

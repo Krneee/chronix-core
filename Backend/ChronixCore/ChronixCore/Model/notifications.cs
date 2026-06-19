@@ -1,50 +1,43 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
-using System.Runtime.InteropServices.JavaScript;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ChronixCore.Model;
 
 public enum NotificationType
 {
-    // Nachrichten
-    MESSAGE,
-
-    // Freundschaften
-    FRIEND_REQUEST,
-    FRIEND_REQUEST_ACCEPTED,
-
-    // Interaktionen
-    MENTION,
-    REACTION,
-
-    // System
-    SYSTEM
+    Message,
+    FriendRequest,
+    FriendRequestAccepted,
+    Mention,
+    Reaction,
+    System
 }
 
-public class Notifications
+public class Notification
 {
-    public JSType.BigInt Id { get; set; }
+    public long Id { get; set; }
     public int UserId { get; set; }
     public NotificationType Type { get; set; }
-    public JSType.BigInt ReferenceId { get; set; } // Reference to the object that triggered the notification (e.g., message ID, friend request ID)
-    public Boolean IsRead { get; set; }
+    // ID of the object that triggered this notification (e.g. message ID, friend request ID)
+    public long ReferenceId { get; set; }
+    public bool IsRead { get; set; }
     public DateTime CreatedAt { get; set; }
-    
+
     [ForeignKey("UserId")]
-    public User User { get; set; }
+    public User User { get; set; } = null!;
 }
 
-public class NotificationsSettings
+public class NotificationSettings
 {
     public int Id { get; set; }
     public int UserId { get; set; }
     public int ServerId { get; set; }
-    public Boolean MuteAll { get; set; }
-    public Boolean MuteMentions { get; set; }
-    public Boolean MuteDirectMessages { get; set; }
-    
+    public bool MuteAll { get; set; }
+    public bool MuteMentions { get; set; }
+    public bool MuteDirectMessages { get; set; }
+
     [ForeignKey("UserId")]
-    public User User { get; set; }
-    
+    public User User { get; set; } = null!;
+
     [ForeignKey("ServerId")]
-    public Server Server { get; set; }
+    public Server Server { get; set; } = null!;
 }

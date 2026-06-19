@@ -1,52 +1,51 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
-using System.Runtime.InteropServices.JavaScript;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ChronixCore.Model;
 
 public class Message
 {
-    public JSType.BigInt Id { get; set; } // BigInt for higher Volume
+    public long Id { get; set; }
     public int ChannelId { get; set; }
     public int AuthorId { get; set; }
-    public string Content { get; set; }
-    public Boolean IsEdited { get; set; }
-    public Boolean IsPinned { get; set; }
-    public JSType.BigInt ReplyToId { get; set; } // Answer to another message
+    public required string Content { get; set; }
+    public bool IsEdited { get; set; }
+    public bool IsPinned { get; set; }
+    // Null when this message is not a reply
+    public long? ReplyToId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
-    
+
     [ForeignKey("ChannelId")]
-    public Channels Channel { get; set; }
-    
+    public Channels Channel { get; set; } = null!;
+
     [ForeignKey("AuthorId")]
-    public User Author { get; set; }
+    public User Author { get; set; } = null!;
 }
 
-public class MessageAttachement
+public class MessageAttachment
 {
     public int Id { get; set; }
-    public JSType.BigInt MessageId { get; set; }
-    public string FileName { get; set; }
-    public string FileUrl {  get; set; }
+    public long MessageId { get; set; }
+    public required string FileName { get; set; }
+    public required string FileUrl { get; set; }
     public int FileSize { get; set; }
-    public string MimeType { get; set; }
-    
+    public required string MimeType { get; set; }
+
     [ForeignKey("MessageId")]
-    public Message Message { get; set; }
-    
+    public Message Message { get; set; } = null!;
 }
 
 public class MessageReaction
 {
     public int Id { get; set; }
-    public JSType.BigInt MessageId { get; set; }
+    public long MessageId { get; set; }
     public int UserId { get; set; }
-    public string Emoji { get; set; }
+    public required string Emoji { get; set; }
     public DateTime CreatedAt { get; set; }
-    
+
     [ForeignKey("UserId")]
-    public User User { get; set; }
-    
+    public User User { get; set; } = null!;
+
     [ForeignKey("MessageId")]
-    public Message Message { get; set; }
+    public Message Message { get; set; } = null!;
 }
