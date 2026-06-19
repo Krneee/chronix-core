@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Chronix Core – Login</title>
+    <link rel="stylesheet" href="../../style.css" />
+    <link rel="stylesheet" href="../settings/settings.css" />
+    <link rel="stylesheet" href="login.css" />
+</head>
+<body class="auth-body">
+
+<div class="auth-card">
+    <div class="auth-brand">
+        <span class="brand-logo">C</span>
+        <span class="brand-name">Chronix Core</span>
+    </div>
+
+    <h1 class="auth-title">Welcome back</h1>
+    <p class="auth-sub">Log in to continue to your servers.</p>
+
+    <form id="login-form" class="auth-form">
+        <label class="settings-label">Email</label>
+        <input class="settings-input" type="email" id="login-email" placeholder="you@example.com" required />
+
+        <label class="settings-label">Password</label>
+        <input class="settings-input" type="password" id="login-password" placeholder="••••••••" required />
+
+        <button class="btn-primary auth-submit" type="submit">Log In</button>
+        <div class="auth-status" id="login-status"></div>
+    </form>
+
+    <div class="auth-switch">Don't have an account? <a href="../register/register.html">Sign up</a></div>
+</div>
+
+<script src="../../js/api.js"></script>
+<script src="../../js/auth.js"></script>
+</body>
+</html>

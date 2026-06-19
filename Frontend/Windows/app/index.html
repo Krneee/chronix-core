@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
     <meta charset="UTF-8" />
     <title>Chronix Core</title>
@@ -18,18 +18,18 @@
 
         <div class="search-wrap">
             <span class="search-icon">🔍</span>
-            <input class="search" type="text" placeholder="Suche..." />
+            <input class="search" type="text" placeholder="Search..." />
             <span class="search-kbd">Ctrl K</span>
         </div>
 
         <div class="topbar-actions">
-            <button class="icon-btn" title="Benachrichtigungen">
+            <button class="icon-btn" title="Notifications">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </svg>
             </button>
-            <button class="icon-btn" id="open-friends-btn" title="Freundschaftsanfragen">
+            <button class="icon-btn" id="open-friends-btn" title="Friend requests">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                     <circle cx="9" cy="7" r="4" />
@@ -50,25 +50,25 @@
     <div class="main">
 
         <nav class="icon-rail">
-            <div class="rail-icon active" title="Direktnachrichten">💬</div>
+            <div class="rail-icon active" id="open-dm-btn" title="Direct messages">💬</div>
             <div class="rail-icon" style="background:#27293a" title="Phoenix Hub">⬡</div>
             <div class="rail-icon" style="background:#2f3142" title="Gaming Server">🎮</div>
             <div class="rail-icon" style="background:#7a3b3b" title="Dev Server">&lt;/&gt;</div>
-            <div class="rail-icon" style="background:#7a5a2e" title="Bücherclub">📖</div>
+            <div class="rail-icon" style="background:#7a5a2e" title="Book Club">📖</div>
             <div class="rail-icon" style="background:#2e6b4f" title="Nature Hub">🍃</div>
             <div class="rail-spacer"></div>
-            <div class="rail-icon add" title="Server hinzufügen">+</div>
+            <div class="rail-icon add" title="Add server">+</div>
         </nav>
 
         <aside class="channel-sidebar">
             <div class="server-name">Phoenix Hub <span class="caret">▾</span></div>
 
             <div class="channel-section">
-                <div class="section-label"><span>Kanäle</span><span class="add-btn">+</span></div>
+                <div class="section-label"><span>Channels</span><span class="add-btn">+</span></div>
                 <div class="channel-list" id="channel-list">
-                    <div class="channel active" data-channel="allgemein"><span class="hash">#</span> allgemein</div>
-                    <div class="channel" data-channel="ankuendigungen"><span class="hash">#</span> ankündigungen</div>
-                    <div class="channel" data-channel="projekte"><span class="hash">#</span> projekte</div>
+                    <div class="channel active" data-channel="general"><span class="hash">#</span> general</div>
+                    <div class="channel" data-channel="announcements"><span class="hash">#</span> announcements</div>
+                    <div class="channel" data-channel="projects"><span class="hash">#</span> projects</div>
                     <div class="channel" data-channel="design"><span class="hash">#</span> design</div>
                     <div class="channel" data-channel="feedback"><span class="hash">#</span> feedback</div>
                     <div class="channel" data-channel="support"><span class="hash">#</span> support</div>
@@ -76,11 +76,52 @@
             </div>
 
             <div class="channel-section">
-                <div class="section-label"><span>Sprach-Kanäle</span><span class="add-btn">+</span></div>
+                <div class="section-label"><span>Voice Channels</span><span class="add-btn">+</span></div>
                 <div class="channel-list">
-                    <div class="channel voice">🔊 Lounge</div>
-                    <div class="channel voice">🎙 Gaming</div>
-                    <div class="channel voice locked">🔒 Meeting</div>
+                    <div class="voice-channel-group" data-voice-channel="lounge">
+                        <div class="channel voice">🔊 Lounge</div>
+                        <div class="voice-participants"></div>
+                    </div>
+                    <div class="voice-channel-group" data-voice-channel="gaming">
+                        <div class="channel voice">🎙 Gaming</div>
+                        <div class="voice-participants"></div>
+                    </div>
+                    <div class="voice-channel-group" data-voice-channel="meeting">
+                        <div class="channel voice locked">🔒 Meeting</div>
+                        <div class="voice-participants"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="voice-status-bar" id="voice-status-bar">
+                <div class="voice-status-info">
+                    <span class="voice-status-icon">🔊</span>
+                    <div>
+                        <div class="voice-status-title">Voice Connected</div>
+                        <div class="voice-status-channel" id="voice-status-channel">Lounge</div>
+                    </div>
+                </div>
+                <div class="voice-status-actions">
+                    <button class="icon-btn" id="voice-mute-btn" title="Mute">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                            <line x1="12" y1="19" x2="12" y2="23" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="voice-deafen-btn" title="Deafen">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 14v-2a9 9 0 0 1 18 0v2" />
+                            <rect x="1" y="14" width="6" height="8" rx="2" />
+                            <rect x="17" y="14" width="6" height="8" rx="2" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="voice-disconnect-btn" title="Disconnect">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
+                            <line x1="2" y1="2" x2="22" y2="22" />
+                        </svg>
+                    </button>
                 </div>
             </div>
 
@@ -90,21 +131,21 @@
                     <div class="user-status online">Online</div>
                 </div>
                 <div class="user-bar-actions">
-                    <button class="icon-btn" title="Mikrofon">
+                    <button class="icon-btn" title="Microphone">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
                             <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                             <line x1="12" y1="19" x2="12" y2="23" />
                         </svg>
                     </button>
-                    <button class="icon-btn" title="Kopfhörer">
+                    <button class="icon-btn" title="Headphones">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M3 14v-2a9 9 0 0 1 18 0v2" />
                             <rect x="1" y="14" width="6" height="8" rx="2" />
                             <rect x="17" y="14" width="6" height="8" rx="2" />
                         </svg>
                     </button>
-                    <button class="icon-btn" id="open-settings-btn" title="Einstellungen">
+                    <button class="icon-btn" id="open-settings-btn" title="Settings">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="3" />
                             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -117,16 +158,16 @@
         <main class="chat-area">
             <div class="chat-header">
                 <div>
-                    <div class="chat-title" id="chat-title"># allgemein</div>
-                    <div class="chat-subtitle" id="chat-subtitle">Hier ist der zentrale Ort für alles Wichtige.</div>
+                    <div class="chat-title" id="chat-title"># general</div>
+                    <div class="chat-subtitle" id="chat-subtitle">This is the central place for everything important.</div>
                 </div>
                 <div class="chat-header-actions">
-                    <button class="icon-btn" title="Angepinnte Nachrichten">
+                    <button class="icon-btn" title="Pinned messages">
                         <svg class="pin-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
                             <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
                         </svg>
                     </button>
-                    <button class="icon-btn" title="Mitgliederliste">
+                    <button class="icon-btn" title="Member list">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                             <circle cx="9" cy="7" r="4" />
@@ -142,20 +183,28 @@
 
             <div class="chat-input-bar">
                 <button class="round-btn">+</button>
-                <input type="text" id="chat-input" placeholder="Nachricht an #allgemein" />
+                <input type="text" id="chat-input" placeholder="Message #general" />
                 <button class="pill-btn">GIF</button>
                 <button class="round-btn">🙂</button>
                 <button class="send-btn" id="send-btn">➤</button>
             </div>
         </main>
 
+        <section class="voice-call-area" id="voice-call-area">
+            <div class="voice-call-header">
+                <div class="voice-call-title" id="voice-call-title">🔊 Lounge</div>
+                <div class="voice-call-sub">Voice Connected</div>
+            </div>
+            <div class="voice-call-grid" id="voice-call-grid"></div>
+        </section>
+
         <section class="friends-panel" id="friends-panel">
             <div class="friends-header">
-                <h2>Freunde</h2>
+                <h2>Friends</h2>
                 <div class="friends-tabs">
-                    <button class="friends-tab active" data-tab="friends">Alle</button>
-                    <button class="friends-tab" data-tab="pending">Ausstehend</button>
-                    <button class="friends-tab" data-tab="add">Hinzufügen</button>
+                    <button class="friends-tab active" data-tab="friends">All</button>
+                    <button class="friends-tab" data-tab="pending">Pending</button>
+                    <button class="friends-tab" data-tab="add">Add</button>
                 </div>
             </div>
 
@@ -169,10 +218,10 @@
 
             <div class="friends-tab-content" data-tab="add">
                 <div class="add-friend-form">
-                    <label class="settings-label">Benutzer-ID des Empfängers</label>
+                    <label class="settings-label">Username</label>
                     <div class="add-friend-row">
-                        <input type="number" id="add-friend-input" class="settings-input" placeholder="z. B. 2" />
-                        <button class="add-friend-submit" id="add-friend-btn">Anfrage senden</button>
+                        <input type="text" id="add-friend-input" class="settings-input" placeholder="e.g. maxmustermann" />
+                        <button class="add-friend-submit" id="add-friend-btn">Send request</button>
                     </div>
                     <div class="add-friend-status" id="add-friend-status"></div>
                 </div>
@@ -180,31 +229,38 @@
         </section>
 
         <aside class="right-sidebar">
-            <div class="about-title">Über diesen Server</div>
+            <div class="about-title">About this server</div>
             <div class="server-banner"></div>
-            <div class="server-card-name">Phoenix Hub <span class="badge" title="Verifiziert">💎</span></div>
-            <div class="server-desc">Ein Ort für Zusammenarbeit, kreative Projekte und gute Gespräche.</div>
+            <div class="server-card-name">Phoenix Hub <span class="badge" title="Verified">💎</span></div>
+            <div class="server-desc">A place for collaboration, creative projects, and good conversations.</div>
 
             <div class="server-stats">
-                <div class="stat"><div class="stat-num">124</div><div class="stat-label">Mitglieder</div></div>
+                <div class="stat"><div class="stat-num">124</div><div class="stat-label">Members</div></div>
                 <div class="stat"><div class="stat-num online">37</div><div class="stat-label">Online</div></div>
-                <div class="stat"><div class="stat-num">26</div><div class="stat-label">Kanäle</div></div>
+                <div class="stat"><div class="stat-num">26</div><div class="stat-label">Channels</div></div>
             </div>
 
-            <div class="members-title">Mitglieder Online — <span id="online-count">0</span></div>
+            <div class="members-title">Members Online — <span id="online-count">0</span></div>
             <div class="member-list" id="member-list"></div>
         </aside>
     </div>
 
     <footer class="dm-bar">
-        <div class="dm-label">Direktnachrichten</div>
+        <div class="dm-label">Direct Messages</div>
         <div class="dm-list" id="dm-list"></div>
-        <button class="dm-show-all">Alle anzeigen ›</button>
+        <button class="dm-show-all">Show all ›</button>
     </footer>
 
 </div>
 
+<script>
+    if (!localStorage.getItem("chronix_token")) {
+        window.location.href = "html/login/login.html";
+    }
+</script>
 <script src="./js/api.js"></script>
+<script src="./node_modules/@microsoft/signalr/dist/browser/signalr.min.js"></script>
+<script src="./js/voice.js"></script>
 <script src="./js/friends.js"></script>
 <script src="./js/renderer.js"></script>
 </body>

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <title>Chronix Core – Einstellungen</title>
-    <link rel="stylesheet" href="../style.css" />
+    <title>Chronix Core – Settings</title>
+    <link rel="stylesheet" href="../../style.css" />
     <link rel="stylesheet" href="settings.css" />
 </head>
 <body class="settings-body">
@@ -12,28 +12,28 @@
 
     <nav class="settings-nav">
         <div class="settings-nav-group">
-            <div class="settings-nav-title">Benutzereinstellungen</div>
-            <div class="settings-nav-item active" data-panel="account">Mein Konto</div>
-            <div class="settings-nav-item" data-panel="profile">Profil</div>
-            <div class="settings-nav-item" data-panel="privacy">Datenschutz &amp; Sicherheit</div>
+            <div class="settings-nav-title">User Settings</div>
+            <div class="settings-nav-item active" data-panel="account">My Account</div>
+            <div class="settings-nav-item" data-panel="profile">Profile</div>
+            <div class="settings-nav-item" data-panel="privacy">Privacy &amp; Safety</div>
         </div>
 
         <div class="settings-nav-group">
-            <div class="settings-nav-title">App-Einstellungen</div>
-            <div class="settings-nav-item" data-panel="appearance">Erscheinungsbild</div>
-            <div class="settings-nav-item" data-panel="notifications">Benachrichtigungen</div>
-            <div class="settings-nav-item" data-panel="language">Sprache</div>
+            <div class="settings-nav-title">App Settings</div>
+            <div class="settings-nav-item" data-panel="appearance">Appearance</div>
+            <div class="settings-nav-item" data-panel="notifications">Notifications</div>
+            <div class="settings-nav-item" data-panel="language">Language</div>
         </div>
 
         <div class="settings-nav-group settings-nav-bottom">
-            <div class="settings-nav-item danger" id="logout-btn">Abmelden</div>
+            <div class="settings-nav-item danger" id="logout-btn">Log Out</div>
         </div>
     </nav>
 
     <main class="settings-content">
 
         <section class="settings-panel active" data-panel="account">
-            <h1>Mein Konto</h1>
+            <h1>My Account</h1>
 
             <div class="account-card">
                 <div class="account-banner"></div>
@@ -43,137 +43,137 @@
                         <div class="account-name">MaxMustermann</div>
                         <div class="account-tag">#0001</div>
                     </div>
-                    <button class="btn-primary">Profil bearbeiten</button>
+                    <button class="btn-primary">Edit Profile</button>
                 </div>
             </div>
 
             <div class="settings-field-group">
                 <div class="settings-field">
-                    <div class="settings-field-label">Benutzername</div>
+                    <div class="settings-field-label">Username</div>
                     <div class="settings-field-value">MaxMustermann</div>
-                    <button class="btn-secondary">Bearbeiten</button>
+                    <button class="btn-secondary">Edit</button>
                 </div>
                 <div class="settings-field">
-                    <div class="settings-field-label">E-Mail</div>
+                    <div class="settings-field-label">Email</div>
                     <div class="settings-field-value">m••••••••••@gmail.com</div>
-                    <button class="btn-secondary">Bearbeiten</button>
+                    <button class="btn-secondary">Edit</button>
                 </div>
                 <div class="settings-field">
-                    <div class="settings-field-label">Passwort</div>
+                    <div class="settings-field-label">Password</div>
                     <div class="settings-field-value">••••••••</div>
-                    <button class="btn-secondary">Ändern</button>
+                    <button class="btn-secondary">Change</button>
                 </div>
             </div>
 
             <div class="danger-zone">
-                <div class="danger-zone-title">Gefahrenzone</div>
+                <div class="danger-zone-title">Danger Zone</div>
                 <div class="settings-field">
-                    <div class="settings-field-label">Konto deaktivieren</div>
-                    <div class="settings-field-sub">Dein Konto wird vorübergehend ausgeblendet.</div>
-                    <button class="btn-danger-outline">Deaktivieren</button>
+                    <div class="settings-field-label">Disable Account</div>
+                    <div class="settings-field-sub">Your account will be temporarily hidden.</div>
+                    <button class="btn-danger-outline">Disable</button>
                 </div>
                 <div class="settings-field">
-                    <div class="settings-field-label">Konto löschen</div>
-                    <div class="settings-field-sub">Diese Aktion kann nicht rückgängig gemacht werden.</div>
-                    <button class="btn-danger">Löschen</button>
+                    <div class="settings-field-label">Delete Account</div>
+                    <div class="settings-field-sub">This action cannot be undone.</div>
+                    <button class="btn-danger">Delete</button>
                 </div>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="profile">
-            <h1>Profil</h1>
+            <h1>Profile</h1>
 
             <div class="settings-field-group">
-                <label class="settings-label">Anzeigename</label>
+                <label class="settings-label">Display Name</label>
                 <input class="settings-input" type="text" value="MaxMustermann" />
 
-                <label class="settings-label">Pronomen</label>
-                <input class="settings-input" type="text" placeholder="z. B. er/ihm" />
+                <label class="settings-label">Pronouns</label>
+                <input class="settings-input" type="text" placeholder="e.g. he/him" />
 
-                <label class="settings-label">Über mich</label>
-                <textarea class="settings-textarea" placeholder="Erzähl etwas über dich..."></textarea>
+                <label class="settings-label">About Me</label>
+                <textarea class="settings-textarea" placeholder="Tell us about yourself..."></textarea>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="privacy">
-            <h1>Datenschutz &amp; Sicherheit</h1>
+            <h1>Privacy &amp; Safety</h1>
 
             <div class="toggle-row">
                 <div>
-                    <div class="toggle-label">Freundschaftsanfragen von jedem erlauben</div>
-                    <div class="toggle-sub">Auch von Nutzern, die nicht auf deinen Servern sind.</div>
+                    <div class="toggle-label">Allow friend requests from anyone</div>
+                    <div class="toggle-sub">Even from users who aren't on any of your servers.</div>
                 </div>
                 <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
             </div>
 
             <div class="toggle-row">
                 <div>
-                    <div class="toggle-label">Direktnachrichten von Servermitgliedern</div>
-                    <div class="toggle-sub">Erlaubt DMs von Mitgliedern gemeinsamer Server.</div>
+                    <div class="toggle-label">Direct messages from server members</div>
+                    <div class="toggle-sub">Allows DMs from members of shared servers.</div>
                 </div>
                 <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
             </div>
 
             <div class="toggle-row">
                 <div>
-                    <div class="toggle-label">Zwei-Faktor-Authentifizierung</div>
-                    <div class="toggle-sub">Zusätzlicher Schutz für dein Konto.</div>
+                    <div class="toggle-label">Two-Factor Authentication</div>
+                    <div class="toggle-sub">Extra protection for your account.</div>
                 </div>
-                <button class="btn-primary">Aktivieren</button>
+                <button class="btn-primary">Enable</button>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="appearance">
-            <h1>Erscheinungsbild</h1>
+            <h1>Appearance</h1>
 
-            <label class="settings-label">Design</label>
+            <label class="settings-label">Theme</label>
             <div class="theme-options">
                 <div class="theme-card active">
                     <div class="theme-preview dark"></div>
-                    Dunkel
+                    Dark
                 </div>
                 <div class="theme-card">
                     <div class="theme-preview light"></div>
-                    Hell
+                    Light
                 </div>
             </div>
 
-            <label class="settings-label">Nachrichtenanzeige</label>
+            <label class="settings-label">Message Display</label>
             <div class="radio-row">
                 <label class="radio-option"><input type="radio" name="density" checked /> Standard</label>
-                <label class="radio-option"><input type="radio" name="density" /> Kompakt</label>
+                <label class="radio-option"><input type="radio" name="density" /> Compact</label>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="notifications">
-            <h1>Benachrichtigungen</h1>
+            <h1>Notifications</h1>
 
             <div class="toggle-row">
-                <div class="toggle-label">Desktop-Benachrichtigungen</div>
+                <div class="toggle-label">Desktop Notifications</div>
                 <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
-                <div class="toggle-label">Benachrichtigungstöne</div>
+                <div class="toggle-label">Notification Sounds</div>
                 <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
-                <div class="toggle-label">Nur bei Erwähnungen benachrichtigen</div>
+                <div class="toggle-label">Only notify on mentions</div>
                 <label class="switch"><input type="checkbox" /><span class="slider"></span></label>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="language">
-            <h1>Sprache</h1>
-            <label class="settings-label">App-Sprache</label>
+            <h1>Language</h1>
+            <label class="settings-label">App Language</label>
             <select class="settings-select">
-                <option selected>Deutsch</option>
-                <option>English</option>
+                <option selected>English</option>
+                <option>Deutsch</option>
             </select>
         </section>
 
     </main>
 
-    <button class="settings-close" id="close-settings" title="Schließen (ESC)">
+    <button class="settings-close" id="close-settings" title="Close (ESC)">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
@@ -183,6 +183,6 @@
 
 </div>
 
-<script src="../js/settings.js"></script>
+<script src="../../js/settings.js"></script>
 </body>
 </html>

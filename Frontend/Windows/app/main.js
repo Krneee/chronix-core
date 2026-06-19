@@ -7,7 +7,7 @@ function createWindow() {
         height: 800,
     });
 
-    win.loadFile("index.html");
+    win.loadFile("html/login/login.html");
 }
 
 app.whenReady().then(createWindow);
