@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
 using ChronixCore.Model;
 using ChronixCore.Services;
@@ -169,5 +170,10 @@ public class FriendshipController : ControllerBase
     
 }
 
-public record SendFriendRequestDto(int ReceiverId);
-public record SendFriendRequestByUsernameDto(string Username);
+public record SendFriendRequestDto(                                                                        
+    [Required] int ReceiverId                                                                              
+);                                                                                                         
+                                                                                                             
+public record SendFriendRequestByUsernameDto(                                                              
+    [Required, MinLength(3), MaxLength(32)] string Username                                                
+);     

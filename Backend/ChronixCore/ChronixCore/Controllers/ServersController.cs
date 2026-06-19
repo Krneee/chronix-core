@@ -1,4 +1,5 @@
-﻿using ChronixCore.Data;
+﻿using System.ComponentModel.DataAnnotations;
+using ChronixCore.Data;
 using ChronixCore.Model;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -184,12 +185,12 @@ public class ServersController : ControllerBase
     }
 }
 public record CreateServer(
-    string Name,
-    string Description,
+    [Required, MinLength(2), MaxLength(100)] string? Name,
+    [MaxLength(1024)] string? Description,
     bool IsPublic = false
 );
 
 public record UpdateServer(
-    string? Name,
-    string? Description
+    [Required, MaxLength(100)] string? Name,
+    [MaxLength(1024)] string? Description
 );
