@@ -24,4 +24,7 @@ public class Server
 
     [ForeignKey("OwnerId")]
     public User Owner { get; set; } = null!;
+
+    // All members of this server, including the owner
+    public ICollection<ServerMember> Members { get; set; } = new List<ServerMember>();
 }

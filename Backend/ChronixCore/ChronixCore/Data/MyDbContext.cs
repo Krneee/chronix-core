@@ -14,6 +14,9 @@ public record FriendshipDto(int Id, FriendshipStatus Status, UserDto Friend, Dat
 
 public record ServerDto(int Id, string Name, string? Description, string? IconUrl, bool IsPublic);
 
+// A member of a server, paired with the user info needed to render the member list
+public record ServerMemberDto(int Id, int ServerId, string? Nickname, DateTime JoinedAt, UserDto User);
+
 // Only expose which providers are linked — never the tokens themselves
 public record OAuthProviderDto(int Id, string Provider, DateTime LinkedAt, DateTime TokenExpiresAt);
 
@@ -37,6 +40,7 @@ public class MyDbContext : DbContext
     public DbSet<OAuthProvider> OAuthProviders { get; set; }
     public DbSet<Friendship> Friendships { get; set; }
     public DbSet<Server> Servers { get; set; }
+    public DbSet<ServerMember> ServerMembers { get; set; }
     public DbSet<Invite> Invites { get; set; }
     public DbSet<Role> Roles { get; set; }
     public DbSet<RolePermission> RolePermissions { get; set; }
@@ -54,6 +58,11 @@ public class MyDbContext : DbContext
         modelBuilder.Entity<Friendship>()
             .Property(f => f.Status)
             .HasConversion<string>();
+
+        // A user can only be a member of any given server once
+        modelBuilder.Entity<ServerMember>()
+            .HasIndex(m => new { m.ServerId, m.UserId })
+            .IsUnique();
     }
 
     // ── User ──────────────────────────────────────────────────────────────────
@@ -131,6 +140,34 @@ public class MyDbContext : DbContext
             .Where(s => s.Id == id)
             .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
             .FirstOrDefaultAsync();
+
+    // ── ServerMember ──────────────────────────────────────────────────────────
+
+    // Returns all members of a server, ordered by when they joined
+    public Task<List<ServerMemberDto>> GetServerMembersAsync(int serverId) =>
+        ServerMembers
+            .Where(m => m.ServerId == serverId)
+            .OrderBy(m => m.JoinedAt)
+            .Select(m => new ServerMemberDto(
+                m.Id,
+                m.ServerId,
+                m.Nickname,
+                m.JoinedAt,
+                new UserDto(m.User.Id, m.User.Username, m.User.DisplayName, m.User.AvatarUrl, m.User.Status)
+            ))
+            .ToListAsync();
+
+    // Returns all servers a user belongs to
+    public Task<List<ServerDto>> GetServersByMemberAsync(int userId) =>
+        ServerMembers
+            .Where(m => m.UserId == userId)
+            .Select(m => new ServerDto(m.Server.Id, m.Server.Name, m.Server.Description, m.Server.IconUrl,
+                m.Server.IsPublic))
+            .ToListAsync();
+
+    // True if the user is already a member of the server
+    public Task<bool> IsServerMemberAsync(int serverId, int userId) =>
+        ServerMembers.AnyAsync(m => m.ServerId == serverId && m.UserId == userId);
 
     // ── Invite ────────────────────────────────────────────────────────────────
 
