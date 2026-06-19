@@ -8,7 +8,7 @@ variables:
 
 backend-build:
   stage: build
-  image: mcr.microsoft.com/dotnet/sdk:8.0
+  image: mcr.microsoft.com/dotnet/sdk:10.0
   rules:
     - changes:
         - Backend/**/*
@@ -18,7 +18,7 @@ backend-build:
 
 backend-test:
   stage: test
-  image: mcr.microsoft.com/dotnet/sdk:8.0
+  image: mcr.microsoft.com/dotnet/sdk:10.0
   rules:
     - changes:
         - Backend/**/*
@@ -34,7 +34,7 @@ frontend-build:
         - Frontend/**/*
   script:
     - cd "$FRONTEND_PATH"
-    - npm ci
+    - npm install
     - npx electron-builder install-app-deps || true
 
 frontend-test:
@@ -46,5 +46,5 @@ frontend-test:
   allow_failure: true
   script:
     - cd "$FRONTEND_PATH"
-    - npm ci
+    - npm install
     - npm test
