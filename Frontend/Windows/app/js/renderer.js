@@ -1,44 +1,44 @@
 const channelInfo = {
-    allgemein: { subtitle: "Hier ist der zentrale Ort für alles Wichtige." },
-    ankuendigungen: { subtitle: "Wichtige Neuigkeiten rund um den Server." },
-    projekte: { subtitle: "Alles zu laufenden Projekten." },
-    design: { subtitle: "Design-Ideen und Feedback." },
-    feedback: { subtitle: "Sag uns, was wir besser machen können." },
-    support: { subtitle: "Hier helfen wir uns gegenseitig." },
+    general: { subtitle: "This is the central place for everything important." },
+    announcements: { subtitle: "Important news about the server." },
+    projects: { subtitle: "Everything about ongoing projects." },
+    design: { subtitle: "Design ideas and feedback." },
+    feedback: { subtitle: "Tell us what we can do better." },
+    support: { subtitle: "We help each other out here." },
 };
 
 const channels = {
-    allgemein: [
+    general: [
         {
             author: "Chronix Bot",
             bot: true,
             color: 1,
             time: "09:15",
-            dateLabel: "Dienstag, 14. Mai 2024",
-            html: "Willkommen auf unserem Server! 👋<br>Schön, dass du hier bist. Bitte lies dir unsere <span class=\"mention\">#regeln</span> durch und stell dich gerne in <span class=\"mention\">#vorstellung</span> vor.",
+            dateLabel: "Tuesday, May 14, 2024",
+            html: "Welcome to our server! 👋<br>Glad to have you here. Please read our <span class=\"mention\">#rules</span> and feel free to introduce yourself in <span class=\"mention\">#introductions</span>.",
         },
         {
             author: "Lena",
             color: 2,
             time: "09:32",
-            html: "Hi zusammen! Ich bin neu hier 🙂",
+            html: "Hi everyone! I'm new here 🙂",
         },
         {
             author: "MaxMustermann",
             color: 1,
             time: "09:34",
-            html: "Willkommen <span class=\"mention\">@Lena</span>! Viel Spaß in der Community!",
+            html: "Welcome <span class=\"mention\">@Lena</span>! Have fun in the community!",
         },
         {
             author: "DevJonas",
             color: 3,
             time: "09:40",
-            html: "Falls ihr Fragen habt, gerne melden!",
+            html: "Feel free to reach out if you have any questions!",
             code: {
                 lang: "JS",
                 lines: [
                     "<span class=\"kw\">function</span> <span class=\"fn\">greet</span>(name) {",
-                    "    <span class=\"kw\">return</span> <span class=\"str\">`Hallo ${name}!`</span>;",
+                    "    <span class=\"kw\">return</span> <span class=\"str\">`Hello ${name}!`</span>;",
                     "}",
                     "",
                     "console.log(<span class=\"fn\">greet</span>(<span class=\"str\">'Community'</span>));",
@@ -50,15 +50,15 @@ const channels = {
             author: "Lena",
             color: 2,
             time: "09:42",
-            html: "Danke dir! Bin gespannt auf den Austausch hier :)",
+            html: "Thanks! Looking forward to chatting here :)",
             reactions: [{ emoji: "❤", count: 5 }],
         },
     ],
-    ankuendigungen: [
-        { author: "Chronix Bot", bot: true, color: 1, time: "08:00", html: "Heute ab 18 Uhr: Community-Update." },
+    announcements: [
+        { author: "Chronix Bot", bot: true, color: 1, time: "08:00", html: "Today from 6 PM: Community update." },
     ],
-    projekte: [
-        { author: "DevJonas", color: 3, time: "10:12", html: "Neues Projekt-Board ist online." },
+    projects: [
+        { author: "DevJonas", color: 3, time: "10:12", html: "New project board is live." },
     ],
     design: [],
     feedback: [],
@@ -66,18 +66,18 @@ const channels = {
 };
 
 const members = [
-    { name: "Lena", color: 2, status: "away", sub: "Schreibt gerade...", crown: true },
+    { name: "Lena", color: 2, status: "away", sub: "Typing...", crown: true },
     { name: "DevJonas", color: 3, status: "online", sub: "Online" },
-    { name: "TechSarah", color: 5, status: "away", sub: "Im Meeting" },
+    { name: "TechSarah", color: 5, status: "away", sub: "In a meeting" },
     { name: "Alex", color: 4, status: "online", sub: "Online" },
     { name: "Mia", color: 6, status: "online", sub: "Online" },
     { name: "Chris", color: 3, status: "online", sub: "Online" },
 ];
 
 const directMessages = [
-    { name: "Lena", color: 2, status: "away", sub: "Schreibt..." },
+    { name: "Lena", color: 2, status: "away", sub: "Typing..." },
     { name: "DevJonas", color: 3, status: "online", sub: "Online" },
-    { name: "TechSarah", color: 5, status: "away", sub: "Im Meeting" },
+    { name: "TechSarah", color: 5, status: "away", sub: "In a meeting" },
     { name: "Mia", color: 6, status: "online", sub: "Online" },
     { name: "Chris", color: 3, status: "online", sub: "Online" },
     { name: "Tommy", color: 7, status: "offline", sub: "Offline" },
@@ -92,7 +92,7 @@ const memberListEl = document.getElementById("member-list");
 const onlineCountEl = document.getElementById("online-count");
 const dmListEl = document.getElementById("dm-list");
 
-let activeChannel = "allgemein";
+let activeChannel = "general";
 
 function initials(name) {
     return name.slice(0, 1).toUpperCase();
@@ -191,7 +191,7 @@ function switchChannel(channel) {
     });
     chatTitleEl.textContent = `# ${channel}`;
     chatSubtitleEl.textContent = (channelInfo[channel] && channelInfo[channel].subtitle) || "";
-    chatInputEl.placeholder = `Nachricht an #${channel}`;
+    chatInputEl.placeholder = `Message #${channel}`;
     renderMessages(channel);
 }
 
@@ -202,7 +202,7 @@ function sendMessage() {
     channels[activeChannel].push({
         author: "MaxMustermann",
         color: 1,
-        time: new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+        time: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
         html: text,
     });
     chatInputEl.value = "";
@@ -219,7 +219,7 @@ chatInputEl.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
-    window.location.href = "html/settings.html";
+    window.location.href = "html/settings/settings.html";
 });
 
 renderMembers();

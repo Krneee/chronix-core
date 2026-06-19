@@ -1,8 +1,12 @@
 const API_BASE_URL = "http://localhost:5278/api";
 
 async function apiRequest(path, options = {}) {
+    const token = localStorage.getItem("chronix_token");
     const res = await fetch(`${API_BASE_URL}${path}`, {
-        headers: { "Content-Type": "application/json" },
+        headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         ...options,
     });
 
