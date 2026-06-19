@@ -77,10 +77,13 @@ public class Program
                 In           = ParameterLocation.Header,
             });
 
-            // Apply the Bearer scheme to all endpoints globally
-            options.AddSecurityRequirement(_ => new OpenApiSecurityRequirement
+            // Apply the Bearer scheme to all endpoints globally.
+            // The reference must be tied to the document so it resolves to
+            // components/securitySchemes/Bearer — otherwise it serializes empty
+            // and Swagger UI never attaches the token (every call returns 401).
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
-                { new OpenApiSecuritySchemeReference("Bearer"), [] }
+                { new OpenApiSecuritySchemeReference("Bearer", document), [] }
             });
         });
 
