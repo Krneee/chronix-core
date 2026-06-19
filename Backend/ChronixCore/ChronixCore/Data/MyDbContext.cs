@@ -22,6 +22,9 @@ public record OAuthProviderDto(int Id, string Provider, DateTime LinkedAt, DateT
 // Invite link info the client needs to display or share
 public record InviteDto(int Id, string Code, int MaxUses, int UsesCount, DateTime ExpiresAt, string CreatorName);
 
+// Direct invite sent to a specific user
+public record DirectInviteDto(int Id, int ServerId, string ServerName, string CreatorName, InviteStatus Status, DateTime CreatedAt, DateTime ExpiresAt);
+
 public record RoleDto(int Id, string Name, string Color, int Position, bool IsDefault, DateTime CreatedAt);
 
 // Which permission flags are assigned to a role
@@ -95,6 +98,10 @@ public class MyDbContext : DbContext
 
         modelBuilder.Entity<Notification>()
             .Property(n => n.Type)
+            .HasConversion<string>();
+
+        modelBuilder.Entity<Invite>()
+            .Property(i => i.Status)
             .HasConversion<string>();
 
         // A user can only be a member of any given server once
@@ -214,6 +221,13 @@ public class MyDbContext : DbContext
     // Looks up an invite by its short code â€” used when someone clicks an invite link
     public Task<Invite?> FindInviteByCodeAsync(string code) =>
         Invites.FirstOrDefaultAsync(i => i.Code == code);
+
+    // Returns all pending direct invites received by a user
+    public Task<List<DirectInviteDto>> GetReceivedInvitesAsync(int userId) =>
+        Invites
+            .Where(i => i.TargetUserId == userId && i.Status == InviteStatus.Pending && i.ExpiresAt > DateTime.UtcNow)
+            .Select(i => new DirectInviteDto(i.Id, i.ServerId, i.Server.Name, i.Creator.Username, i.Status, i.CreatedAt, i.ExpiresAt))
+            .ToListAsync();
 
 
     // Returns all roles for a server, ordered by hierarchy position
