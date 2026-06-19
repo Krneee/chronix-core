@@ -1,4 +1,5 @@
-﻿using ChronixCore.Data;
+﻿using System.ComponentModel.DataAnnotations;
+using ChronixCore.Data;
 using ChronixCore.Model;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -78,8 +79,8 @@ public class UsersController : ControllerBase
     }
 }
 
-public record UpdateUserRequest(
-    string?     DisplayName,
-    string?     AvatarUrl,
-    UserStatus? Status
-);
+public record UpdateUserRequest(                                                                           
+    [MaxLength(64)]   string?     DisplayName,                                                             
+    [Url, MaxLength(512)] string? AvatarUrl,                                                               
+    UserStatus? Status                                                                   
+);   

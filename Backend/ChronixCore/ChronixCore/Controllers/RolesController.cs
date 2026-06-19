@@ -1,4 +1,5 @@
-﻿using ChronixCore.Data;
+﻿using System.ComponentModel.DataAnnotations;
+using ChronixCore.Data;
 using ChronixCore.Model;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -105,19 +106,17 @@ public class RolesController : ControllerBase
     }
 }
 
-// Used for partial updates — all fields optional
-public record UpdateRoleRequest(
-    string? Name,
-    string? Color,
-    int? Position,
-    bool? IsDefault
-);
-
-// Used for creation and full replacement — all fields required
-public record CreateRoleRequest(
-    int ServerId,
-    string Name,
-    string Color,
-    int Position,
-    bool IsDefault
-);
+public record CreateRoleRequest(                                                                           
+    [Required]                               int    ServerId,                                              
+    [Required, MinLength(1), MaxLength(64)]  string Name,                                                  
+    [Required, RegularExpression(@"^#[0-9A-Fa-f]{6}$")] string Color,                                      
+    [Required, Range(0, 1000)]               int    Position,                                              
+    bool   IsDefault                                              
+);                                                                                                         
+                                                                                                             
+public record UpdateRoleRequest(                                                                           
+    [MinLength(1), MaxLength(64)]                        string? Name,                                     
+    [RegularExpression(@"^#[0-9A-Fa-f]{6}$")]            string? Color,                                    
+    [Range(0, 1000)]                                     int?    Position,                                 
+    bool?   IsDefault                                 
+);  
