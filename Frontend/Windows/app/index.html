@@ -204,6 +204,11 @@
 
 </div>
 
+<script>
+    if (!localStorage.getItem("chronix_token")) {
+        window.location.href = "html/login/login.html";
+    }
+</script>
 <script src="./js/api.js"></script>
 <script src="./js/friends.js"></script>
 <script src="./js/renderer.js"></script>

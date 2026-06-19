@@ -98,6 +98,22 @@ function initials(name) {
     return name.slice(0, 1).toUpperCase();
 }
 
+function renderCurrentUser() {
+    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (!user) return;
+
+    const displayName = user.displayName || user.username;
+
+    document.querySelectorAll(".profile .avatar, .user-bar .avatar").forEach((el) => {
+        el.textContent = initials(displayName);
+    });
+
+    const profileNameEl = document.querySelector(".profile-name");
+    if (profileNameEl) {
+        profileNameEl.innerHTML = `${displayName} <span class="caret">▾</span>`;
+    }
+}
+
 function renderMessages(channel) {
     messagesEl.innerHTML = "";
     let lastDate = null;
@@ -198,9 +214,10 @@ function switchChannel(channel) {
 function sendMessage() {
     const text = chatInputEl.value.trim();
     if (!text) return;
+    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
     if (!channels[activeChannel]) channels[activeChannel] = [];
     channels[activeChannel].push({
-        author: "MaxMustermann",
+        author: user ? (user.displayName || user.username) : "You",
         color: 1,
         time: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
         html: text,
@@ -222,6 +239,7 @@ document.getElementById("open-settings-btn").addEventListener("click", () => {
     window.location.href = "html/settings/settings.html";
 });
 
+renderCurrentUser();
 renderMembers();
 renderDirectMessages();
 renderMessages(activeChannel);

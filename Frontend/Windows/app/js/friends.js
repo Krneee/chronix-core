@@ -1,6 +1,3 @@
-const storedUser = JSON.parse(localStorage.getItem("chronix_user") || "null");
-const CURRENT_USER_ID = storedUser ? storedUser.id : 1;
-
 const chatArea = document.querySelector(".chat-area");
 const friendsPanel = document.getElementById("friends-panel");
 const friendsList = document.getElementById("friends-list");
@@ -23,7 +20,7 @@ function closeFriendsPanel() {
 
 async function loadFriends() {
     try {
-        const friends = await api.get(`/friendships/${CURRENT_USER_ID}/friends`);
+        const friends = await api.get("/friendships");
         friendsList.innerHTML = "";
 
         if (!friends.length) {
@@ -35,9 +32,9 @@ async function loadFriends() {
             const row = document.createElement("div");
             row.className = "friend-row";
             row.innerHTML = `
-                <div class="avatar" data-color="1">${(f.displayName || f.username || "?").slice(0, 1).toUpperCase()}</div>
-                <div class="name">${f.displayName || f.username}</div>
-                <div class="sub">${f.status === 1 ? "Online" : "Offline"}</div>
+                <div class="avatar" data-color="1">${(f.friend.displayName || f.friend.username || "?").slice(0, 1).toUpperCase()}</div>
+                <div class="name">${f.friend.displayName || f.friend.username}</div>
+                <div class="sub">${f.friend.status === 1 ? "Online" : "Offline"}</div>
             `;
             friendsList.appendChild(row);
         });
@@ -48,7 +45,7 @@ async function loadFriends() {
 
 async function loadPendingRequests() {
     try {
-        const pending = await api.get(`/friendships/${CURRENT_USER_ID}/pending`);
+        const pending = await api.get("/friendships/pending");
         pendingList.innerHTML = "";
 
         if (!pending.length) {
@@ -60,8 +57,8 @@ async function loadPendingRequests() {
             const row = document.createElement("div");
             row.className = "friend-row";
             row.innerHTML = `
-                <div class="avatar" data-color="2">${(p.displayName || p.username || "?").slice(0, 1).toUpperCase()}</div>
-                <div class="name">${p.displayName || p.username}</div>
+                <div class="avatar" data-color="2">${(p.friend.displayName || p.friend.username || "?").slice(0, 1).toUpperCase()}</div>
+                <div class="name">${p.friend.displayName || p.friend.username}</div>
                 <div class="friend-row-actions">
                     <button class="friend-action-btn accept" data-id="${p.id}" title="Accept">✓</button>
                     <button class="friend-action-btn decline" data-id="${p.id}" title="Decline">✕</button>
@@ -84,9 +81,9 @@ async function loadPendingRequests() {
 async function respondToRequest(id, action) {
     try {
         if (action === "accept") {
-            await api.patch(`/friendships/${id}/accept`, { userId: CURRENT_USER_ID });
+            await api.patch(`/friendships/${id}/accept`);
         } else {
-            await api.delete(`/friendships/${id}`, { userId: CURRENT_USER_ID });
+            await api.delete(`/friendships/${id}`);
         }
         loadPendingRequests();
         loadFriends();
@@ -103,7 +100,7 @@ async function sendFriendRequest() {
     }
 
     try {
-        await api.post("/friendships", { senderId: CURRENT_USER_ID, receiverId });
+        await api.post("/friendships", { receiverId });
         addFriendStatus.textContent = "Request sent!";
         addFriendInput.value = "";
     } catch (err) {
