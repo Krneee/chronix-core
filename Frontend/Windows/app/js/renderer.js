@@ -74,15 +74,6 @@ const members = [
     { name: "Chris", color: 3, status: "online", sub: "Online" },
 ];
 
-const directMessages = [
-    { name: "Lena", color: 2, status: "away", sub: "Typing..." },
-    { name: "DevJonas", color: 3, status: "online", sub: "Online" },
-    { name: "TechSarah", color: 5, status: "away", sub: "In a meeting" },
-    { name: "Mia", color: 6, status: "online", sub: "Online" },
-    { name: "Chris", color: 3, status: "online", sub: "Online" },
-    { name: "Tommy", color: 7, status: "offline", sub: "Offline" },
-];
-
 const messagesEl = document.getElementById("chat-messages");
 const chatTitleEl = document.getElementById("chat-title");
 const chatSubtitleEl = document.getElementById("chat-subtitle");
@@ -184,20 +175,28 @@ function renderMembers() {
     onlineCountEl.textContent = members.length;
 }
 
-function renderDirectMessages() {
-    dmListEl.innerHTML = "";
-    directMessages.forEach((d) => {
-        const el = document.createElement("div");
-        el.className = "dm-item";
-        el.innerHTML = `
-            <div class="avatar" data-color="${d.color}">${initials(d.name)}</div>
-            <div class="dm-info">
-                <div class="name">${d.name}</div>
-                <div class="sub"><span class="status-dot ${d.status}"></span> ${d.sub}</div>
-            </div>
-        `;
-        dmListEl.appendChild(el);
-    });
+async function renderDirectMessages() {
+    try {
+        const friends = await api.get("/friendships");
+        dmListEl.innerHTML = "";
+
+        friends.forEach((f) => {
+            const name = f.friend.displayName || f.friend.username;
+            const isOnline = f.friend.status === 1;
+            const el = document.createElement("div");
+            el.className = "dm-item";
+            el.innerHTML = `
+                <div class="avatar" data-color="1">${initials(name)}</div>
+                <div class="dm-info">
+                    <div class="name">${name}</div>
+                    <div class="sub"><span class="status-dot ${isOnline ? "online" : "offline"}"></span> ${isOnline ? "Online" : "Offline"}</div>
+                </div>
+            `;
+            dmListEl.appendChild(el);
+        });
+    } catch (err) {
+        dmListEl.innerHTML = `<div class="dm-item">Error loading friends: ${err.message}</div>`;
+    }
 }
 
 function switchChannel(channel) {
