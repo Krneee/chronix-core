@@ -29,6 +29,16 @@ public class ServersController : ControllerBase
         return Ok(servers);
     }
 
+    // GET /api/servers/mine
+    // All servers the authenticated user is a member of.
+    // The literal "mine" never collides with the {id:int} route below.
+    [HttpGet("mine")]
+    public async Task<IActionResult> GetMyServers()
+    {
+        var servers = await _dbContext.GetServersByMemberAsync(User.GetUserId());
+        return Ok(servers);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetServer(int id)
     {
@@ -46,6 +56,7 @@ public class ServersController : ControllerBase
             Description = request.Description,
             // The creator becomes the server owner
             OwnerId = User.GetUserId(),
+            IsPublic = request.IsPublic,
             CreatedAt = DateTime.UtcNow
         };
         // The owner is also a regular member, so they appear in the member list.
@@ -100,6 +111,38 @@ public class ServersController : ControllerBase
         return NoContent();
     }
 
+    // POST /api/servers/{id}/members
+    // Lets the authenticated user join a server themselves.
+    [HttpPost("{id:int}/members")]
+    public async Task<IActionResult> JoinServer(int id)
+    {
+        var server = await _dbContext.Servers.FindAsync(id);
+        if (server is null) return NotFound();
+
+        // Until invites exist, only public servers can be joined freely.
+        // Private servers will require an invite code later.
+        if (!server.IsPublic) return Forbid();
+
+        var userId = User.GetUserId();
+
+        // The unique index already guards duplicates; check first for a clean 409.
+        if (await _dbContext.IsServerMemberAsync(id, userId))
+            return Conflict("You are already a member of this server.");
+
+        var member = new ServerMember
+        {
+            ServerId = id,
+            UserId   = userId,
+            JoinedAt = DateTime.UtcNow
+        };
+        _dbContext.ServerMembers.Add(member);
+        await _dbContext.SaveChangesAsync();
+
+        var user = await _dbContext.GetUserByIdAsync(userId);
+        var dto = new ServerMemberDto(member.Id, member.ServerId, member.Nickname, member.JoinedAt, user!);
+        return CreatedAtAction(nameof(GetMembers), new { id }, dto);
+    }
+
     // GET /api/servers/{id}/members
     [HttpGet("{id:int}/members")]
     public async Task<IActionResult> GetMembers(int id)
@@ -142,7 +185,8 @@ public class ServersController : ControllerBase
 }
 public record CreateServer(
     string Name,
-    string Description
+    string Description,
+    bool IsPublic = false
 );
 
 public record UpdateServer(
