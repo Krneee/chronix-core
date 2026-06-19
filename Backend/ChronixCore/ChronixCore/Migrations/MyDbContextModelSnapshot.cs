@@ -230,6 +230,13 @@ namespace ChronixCore.Migrations
                     b.Property<int>("ServerId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("TargetUserId")
+                        .HasColumnType("int");
+
                     b.Property<int>("UsesCount")
                         .HasColumnType("int");
 
@@ -238,6 +245,8 @@ namespace ChronixCore.Migrations
                     b.HasIndex("CreatorId");
 
                     b.HasIndex("ServerId");
+
+                    b.HasIndex("TargetUserId");
 
                     b.ToTable("Invites");
                 });
@@ -713,9 +722,15 @@ namespace ChronixCore.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ChronixCore.Model.User", "TargetUser")
+                        .WithMany()
+                        .HasForeignKey("TargetUserId");
+
                     b.Navigation("Creator");
 
                     b.Navigation("Server");
+
+                    b.Navigation("TargetUser");
                 });
 
             modelBuilder.Entity("ChronixCore.Model.Message", b =>
