@@ -165,4 +165,19 @@ public class MyDbContext : DbContext
             .Where(rp => rp.RoleId == roleId)
             .Select(rp => new RolePermissionDto(rp.RoleId, rp.PermissionId))
             .ToListAsync();
+
+    public async Task<RoleDto> GetRoleByIdAsync(int id)
+    {
+        var role = await Roles
+            .Where(r => r.Id == id)
+            .Select(r => new RoleDto(r.Id, r.Name, r.Color, r.Position, r.IsDefault, r.CreatedAt))
+            .FirstOrDefaultAsync();
+
+        if (role == null)
+        {
+            throw new InvalidOperationException($"Role with ID {id} not found.");
+        }
+
+        return role;
+    }
 }
