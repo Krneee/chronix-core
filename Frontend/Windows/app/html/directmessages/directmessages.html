@@ -1,11 +1,124 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chronix Core - Direct Messages</title>
+    <meta charset="UTF-8" />
+    <title>Chronix Core – Direct Messages</title>
+    <link rel="stylesheet" href="../../style.css" />
+    <link rel="stylesheet" href="directmessages.css" />
 </head>
 <body>
-    
+
+<div class="window">
+
+    <header class="topbar">
+        <div class="brand" id="home-link" title="Back to servers">
+            <span class="brand-logo">C</span>
+            <span class="brand-name">Chronix Core</span>
+            <span class="caret">▾</span>
+        </div>
+
+        <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="search" type="text" placeholder="Search..." />
+            <span class="search-kbd">Ctrl K</span>
+        </div>
+
+        <div class="topbar-actions">
+            <button class="icon-btn" title="Notifications">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+            </button>
+            <button class="icon-btn" id="open-friends-btn" title="Friend requests">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <line x1="19" y1="8" x2="19" y2="14" />
+                    <line x1="22" y1="11" x2="16" y2="11" />
+                </svg>
+            </button>
+            <div class="profile">
+                <div class="avatar" data-color="1">M</div>
+                <div class="profile-info">
+                    <div class="profile-name">MaxMustermann <span class="caret">▾</span></div>
+                    <div class="profile-status online">Online</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="main">
+
+        <nav class="icon-rail" id="dm-rail">
+            <div class="rail-icon active" title="Direct Messages">💬</div>
+        </nav>
+
+        <main class="chat-area">
+            <div class="chat-header">
+                <div>
+                    <div class="chat-title" id="dm-chat-title">Direct Messages</div>
+                    <div class="chat-subtitle" id="dm-chat-subtitle">Select a friend to start chatting.</div>
+                </div>
+                <div class="chat-header-actions">
+                    <button class="icon-btn">⋯</button>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="dm-chat-messages"></div>
+
+            <div class="chat-input-bar">
+                <button class="round-btn">+</button>
+                <input type="text" id="dm-chat-input" placeholder="Message" />
+                <button class="send-btn" id="dm-send-btn">➤</button>
+            </div>
+        </main>
+
+        <section class="friends-panel" id="friends-panel">
+            <div class="friends-header">
+                <h2>Friends</h2>
+                <div class="friends-tabs">
+                    <button class="friends-tab active" data-tab="friends">All</button>
+                    <button class="friends-tab" data-tab="pending">Pending</button>
+                    <button class="friends-tab" data-tab="add">Add</button>
+                </div>
+            </div>
+
+            <div class="friends-tab-content active" data-tab="friends">
+                <div class="friends-list" id="friends-list"></div>
+            </div>
+
+            <div class="friends-tab-content" data-tab="pending">
+                <div class="friends-list" id="pending-list"></div>
+            </div>
+
+            <div class="friends-tab-content" data-tab="add">
+                <div class="add-friend-form">
+                    <label class="settings-label">Recipient user ID</label>
+                    <div class="add-friend-row">
+                        <input type="number" id="add-friend-input" class="settings-input" placeholder="e.g. 2" />
+                        <button class="add-friend-submit" id="add-friend-btn">Send request</button>
+                    </div>
+                    <div class="add-friend-status" id="add-friend-status"></div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <footer class="dm-bar">
+        <div class="dm-label">Servers</div>
+        <div class="dm-list" id="server-list"></div>
+    </footer>
+
+</div>
+
+<script>
+    if (!localStorage.getItem("chronix_token")) {
+        window.location.href = "../login/login.html";
+    }
+</script>
+<script src="../../js/api.js"></script>
+<script src="../../js/friends.js"></script>
+<script src="../../js/directmessages.js"></script>
 </body>
 </html>

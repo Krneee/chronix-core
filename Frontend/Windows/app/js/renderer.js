@@ -192,6 +192,9 @@ async function renderDirectMessages() {
                     <div class="sub"><span class="status-dot ${isOnline ? "online" : "offline"}"></span> ${isOnline ? "Online" : "Offline"}</div>
                 </div>
             `;
+            el.addEventListener("click", () => {
+                window.location.href = `html/directmessages/directmessages.html?friendId=${f.friend.id}`;
+            });
             dmListEl.appendChild(el);
         });
     } catch (err) {
@@ -236,6 +239,10 @@ chatInputEl.addEventListener("keydown", (e) => {
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
     window.location.href = "html/settings/settings.html";
+});
+
+document.getElementById("open-dm-btn").addEventListener("click", () => {
+    window.location.href = "html/directmessages/directmessages.html";
 });
 
 renderCurrentUser();
