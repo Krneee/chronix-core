@@ -1,5 +1,21 @@
 const HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
-const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+const STUN_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+
+let iceServers = STUN_SERVERS;
+
+// Fetches short-lived TURN credentials from the backend so the shared secret
+// never has to live in the frontend. Falls back to STUN-only if it's unavailable.
+async function refreshIceServers() {
+    try {
+        const creds = await api.get("/voice/turn-credentials");
+        iceServers = [
+            ...STUN_SERVERS,
+            { urls: creds.urls, username: creds.username, credential: creds.password },
+        ];
+    } catch (err) {
+        iceServers = STUN_SERVERS;
+    }
+}
 
 let hubConnection = null;
 let localStream = null;
@@ -64,7 +80,7 @@ function getHubConnection() {
 function createPeerConnection(userId) {
     if (peerConnections[userId]) return peerConnections[userId];
 
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers });
     peerConnections[userId] = pc;
 
     if (localStream) {
@@ -175,6 +191,8 @@ async function joinVoiceChannel(channelId, channelName, locked) {
         alert(`Could not access your microphone: ${err.message}`);
         return;
     }
+
+    await refreshIceServers();
 
     const conn = getHubConnection();
     if (conn.state !== signalR.HubConnectionState.Connected) {

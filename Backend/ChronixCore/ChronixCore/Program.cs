@@ -50,6 +50,23 @@ public class Program
                     ValidAudience            = builder.Configuration["Jwt:Audience"],
                     IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
                 };
+
+                // SignalR clients can't set custom headers on the WebSocket/SSE transports,
+                // so the JS client appends the token as a query string instead. Without this,
+                // those transports stay unauthenticated and the hub connection fails.
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"];
+                        if (!string.IsNullOrEmpty(accessToken) &&
+                            context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                        {
+                            context.Token = accessToken;
+                        }
+                        return Task.CompletedTask;
+                    }
+                };
             });
 
         builder.Services.AddAuthorization();
