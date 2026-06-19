@@ -304,6 +304,77 @@ body {
     cursor: default;
 }
 
+.channel.voice.connected {
+    background: rgba(63, 198, 110, 0.15);
+    color: #3fc66e;
+}
+
+.voice-participants {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 10px 8px 30px;
+}
+
+.voice-participant {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #9a9bab;
+}
+
+.voice-participant .avatar {
+    width: 20px;
+    height: 20px;
+    font-size: 9px;
+}
+
+.voice-status-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    background: #1c1c26;
+    border-top: 1px solid #232330;
+}
+
+.voice-status-bar.active {
+    display: flex;
+}
+
+.voice-status-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.voice-status-icon {
+    color: #3fc66e;
+    font-size: 16px;
+}
+
+.voice-status-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #3fc66e;
+}
+
+.voice-status-channel {
+    font-size: 11px;
+    color: #9a9bab;
+}
+
+.voice-status-actions {
+    display: flex;
+    gap: 2px;
+}
+
+.voice-status-actions .icon-btn.active {
+    background: #ff5c5c;
+    color: white;
+}
+
 .user-bar {
     margin-top: auto;
     display: flex;
@@ -525,6 +596,73 @@ body {
     border-radius: 10px;
     cursor: pointer;
     font-size: 16px;
+}
+
+.voice-call-area {
+    flex: 1;
+    display: none;
+    flex-direction: column;
+    background: #121218;
+    min-width: 0;
+    padding: 32px 28px;
+    overflow-y: auto;
+}
+
+.voice-call-area.active {
+    display: flex;
+}
+
+.voice-call-header {
+    text-align: center;
+    margin-bottom: 32px;
+}
+
+.voice-call-title {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.voice-call-sub {
+    font-size: 13px;
+    color: #3fc66e;
+    margin-top: 4px;
+}
+
+.voice-call-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    justify-content: center;
+    align-content: flex-start;
+}
+
+.voice-call-tile {
+    width: 160px;
+    background: #181820;
+    border: 1px solid #232330;
+    border-radius: 12px;
+    padding: 24px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.voice-call-tile .avatar {
+    width: 64px;
+    height: 64px;
+    font-size: 22px;
+}
+
+.voice-call-tile .name {
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.voice-call-tile .voice-tile-status {
+    font-size: 11px;
+    color: #6f7080;
 }
 
 .friends-panel {

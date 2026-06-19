@@ -65,6 +65,16 @@ const channels = {
     support: [],
 };
 
+const voiceChannels = {
+    lounge: { name: "Lounge", locked: false, participants: [{ name: "Lena", color: 2 }, { name: "DevJonas", color: 3 }] },
+    gaming: { name: "Gaming", locked: false, participants: [{ name: "Chris", color: 3 }] },
+    meeting: { name: "Meeting", locked: true, participants: [] },
+};
+
+let activeVoiceChannel = null;
+let isMuted = false;
+let isDeafened = false;
+
 const members = [
     { name: "Lena", color: 2, status: "away", sub: "Typing...", crown: true },
     { name: "DevJonas", color: 3, status: "online", sub: "Online" },
@@ -202,6 +212,90 @@ async function renderDirectMessages() {
     }
 }
 
+function renderVoiceChannels() {
+    document.querySelectorAll(".voice-channel-group").forEach((group) => {
+        const id = group.dataset.voiceChannel;
+        const channel = voiceChannels[id];
+        const channelEl = group.querySelector(".channel.voice");
+        const participantsEl = group.querySelector(".voice-participants");
+
+        channelEl.classList.toggle("connected", activeVoiceChannel === id);
+
+        participantsEl.innerHTML = "";
+        channel.participants.forEach((p) => {
+            const row = document.createElement("div");
+            row.className = "voice-participant";
+            row.innerHTML = `<div class="avatar" data-color="${p.color}">${initials(p.name)}</div><span>${p.name}</span>`;
+            participantsEl.appendChild(row);
+        });
+    });
+}
+
+function renderVoiceCallGrid(channel) {
+    const grid = document.getElementById("voice-call-grid");
+    grid.innerHTML = "";
+    channel.participants.forEach((p) => {
+        const tile = document.createElement("div");
+        tile.className = "voice-call-tile";
+        tile.innerHTML = `
+            <div class="avatar" data-color="${p.color}">${initials(p.name)}</div>
+            <div class="name">${p.name}</div>
+            <div class="voice-tile-status">${p.self ? "You" : "Speaking..."}</div>
+        `;
+        grid.appendChild(tile);
+    });
+}
+
+function showVoiceCallArea(channel) {
+    document.querySelector(".chat-area").style.display = "none";
+    document.getElementById("voice-call-area").classList.add("active");
+    document.getElementById("voice-call-title").textContent = `🔊 ${channel.name}`;
+    renderVoiceCallGrid(channel);
+}
+
+function hideVoiceCallArea() {
+    document.getElementById("voice-call-area").classList.remove("active");
+    document.querySelector(".chat-area").style.display = "flex";
+}
+
+function joinVoiceChannel(id) {
+    const channel = voiceChannels[id];
+    if (!channel || channel.locked) return;
+
+    if (activeVoiceChannel) leaveVoiceChannel(false);
+
+    activeVoiceChannel = id;
+    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    const name = user ? (user.displayName || user.username) : "You";
+    channel.participants.push({ name, color: 1, self: true });
+
+    document.getElementById("voice-status-channel").textContent = channel.name;
+    document.getElementById("voice-status-bar").classList.add("active");
+    showVoiceCallArea(channel);
+    renderVoiceChannels();
+}
+
+function leaveVoiceChannel(hideStatusBar = true) {
+    if (!activeVoiceChannel) return;
+
+    voiceChannels[activeVoiceChannel].participants = voiceChannels[activeVoiceChannel].participants.filter((p) => !p.self);
+    activeVoiceChannel = null;
+
+    if (hideStatusBar) {
+        document.getElementById("voice-status-bar").classList.remove("active");
+        hideVoiceCallArea();
+    }
+    renderVoiceChannels();
+}
+
+function toggleVoiceChannel(id) {
+    if (activeVoiceChannel === id) {
+        leaveVoiceChannel();
+    } else {
+        joinVoiceChannel(id);
+    }
+}
+
 function switchChannel(channel) {
     activeChannel = channel;
     document.querySelectorAll(".channel[data-channel]").forEach((el) => {
@@ -245,7 +339,24 @@ document.getElementById("open-dm-btn").addEventListener("click", () => {
     window.location.href = "html/directmessages/directmessages.html";
 });
 
+document.querySelectorAll(".voice-channel-group").forEach((group) => {
+    group.querySelector(".channel.voice").addEventListener("click", () => toggleVoiceChannel(group.dataset.voiceChannel));
+});
+
+document.getElementById("voice-mute-btn").addEventListener("click", (e) => {
+    isMuted = !isMuted;
+    e.currentTarget.classList.toggle("active", isMuted);
+});
+
+document.getElementById("voice-deafen-btn").addEventListener("click", (e) => {
+    isDeafened = !isDeafened;
+    e.currentTarget.classList.toggle("active", isDeafened);
+});
+
+document.getElementById("voice-disconnect-btn").addEventListener("click", () => leaveVoiceChannel());
+
 renderCurrentUser();
+renderVoiceChannels();
 renderMembers();
 renderDirectMessages();
 renderMessages(activeChannel);

@@ -78,9 +78,50 @@
             <div class="channel-section">
                 <div class="section-label"><span>Voice Channels</span><span class="add-btn">+</span></div>
                 <div class="channel-list">
-                    <div class="channel voice">🔊 Lounge</div>
-                    <div class="channel voice">🎙 Gaming</div>
-                    <div class="channel voice locked">🔒 Meeting</div>
+                    <div class="voice-channel-group" data-voice-channel="lounge">
+                        <div class="channel voice">🔊 Lounge</div>
+                        <div class="voice-participants"></div>
+                    </div>
+                    <div class="voice-channel-group" data-voice-channel="gaming">
+                        <div class="channel voice">🎙 Gaming</div>
+                        <div class="voice-participants"></div>
+                    </div>
+                    <div class="voice-channel-group" data-voice-channel="meeting">
+                        <div class="channel voice locked">🔒 Meeting</div>
+                        <div class="voice-participants"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="voice-status-bar" id="voice-status-bar">
+                <div class="voice-status-info">
+                    <span class="voice-status-icon">🔊</span>
+                    <div>
+                        <div class="voice-status-title">Voice Connected</div>
+                        <div class="voice-status-channel" id="voice-status-channel">Lounge</div>
+                    </div>
+                </div>
+                <div class="voice-status-actions">
+                    <button class="icon-btn" id="voice-mute-btn" title="Mute">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                            <line x1="12" y1="19" x2="12" y2="23" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="voice-deafen-btn" title="Deafen">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 14v-2a9 9 0 0 1 18 0v2" />
+                            <rect x="1" y="14" width="6" height="8" rx="2" />
+                            <rect x="17" y="14" width="6" height="8" rx="2" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="voice-disconnect-btn" title="Disconnect">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
+                            <line x1="2" y1="2" x2="22" y2="22" />
+                        </svg>
+                    </button>
                 </div>
             </div>
 
@@ -148,6 +189,14 @@
                 <button class="send-btn" id="send-btn">➤</button>
             </div>
         </main>
+
+        <section class="voice-call-area" id="voice-call-area">
+            <div class="voice-call-header">
+                <div class="voice-call-title" id="voice-call-title">🔊 Lounge</div>
+                <div class="voice-call-sub">Voice Connected</div>
+            </div>
+            <div class="voice-call-grid" id="voice-call-grid"></div>
+        </section>
 
         <section class="friends-panel" id="friends-panel">
             <div class="friends-header">
