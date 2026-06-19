@@ -51,6 +51,17 @@ public class Program
 
         builder.Services.AddAuthorization();
 
+        // ── CORS (Electron-Frontend) ─────────────────────────────────────────
+        builder.Services.AddCors(options =>
+        {
+            options.AddPolicy("FrontendDev", policy =>
+            {
+                policy.AllowAnyOrigin()
+                      .AllowAnyMethod()
+                      .AllowAnyHeader();
+            });
+        });
+
         // ── Controllers & Swagger ─────────────────────────────────────────────
         builder.Services.AddControllers();
 
@@ -92,6 +103,8 @@ public class Program
         // HTTP without trusting the dev certificate. In production HTTPS is enforced.
         if (!app.Environment.IsDevelopment())
             app.UseHttpsRedirection();
+
+        app.UseCors("FrontendDev");
 
         // Authentication must come before Authorization
         app.UseAuthentication();
