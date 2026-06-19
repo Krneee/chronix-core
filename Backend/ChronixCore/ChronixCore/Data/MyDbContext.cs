@@ -103,7 +103,6 @@ public class MyDbContext : DbContext
             .IsUnique();
     }
 
-    // â”€â”€ User â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public Task<UserDto?> GetUserByIdAsync(int id) =>
         Users
@@ -115,7 +114,6 @@ public class MyDbContext : DbContext
     public Task<User?> FindUserByEmailAsync(string email) =>
         Users.FirstOrDefaultAsync(u => u.Email == email);
 
-    // â”€â”€ OAuthProvider â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     // Returns all OAuth providers linked to a user's account
     public Task<List<OAuthProviderDto>> GetLinkedProvidersAsync(int userId) =>
@@ -127,9 +125,7 @@ public class MyDbContext : DbContext
     // Finds a provider entry by provider name + external user ID â€” used during OAuth login
     public Task<OAuthProvider?> FindOAuthProviderAsync(string provider, string providerUserId) =>
         OAuthProviders.FirstOrDefaultAsync(o => o.Provider == provider && o.ProviderUserId == providerUserId);
-
-    // â”€â”€ Friendship â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
+    
     public Task<List<FriendshipDto>> GetFriendsAsync(int userId) =>
         Friendships
             .Where(f => (f.SenderId == userId || f.ReceiverId == userId)
@@ -157,7 +153,9 @@ public class MyDbContext : DbContext
             ))
             .ToListAsync();
 
-    // â”€â”€ Server â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public Task<User?> FindUserByUsernameAsync(string username) =>
+        Users.FirstOrDefaultAsync(u => u.Username == username);
+
 
     public Task<List<ServerDto>> GetPublicServersAsync() =>
         Servers
@@ -176,9 +174,7 @@ public class MyDbContext : DbContext
             .Where(s => s.Id == id)
             .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
             .FirstOrDefaultAsync();
-
-    // â”€â”€ ServerMember â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
+    
     // Returns all members of a server, ordered by when they joined
     public Task<List<ServerMemberDto>> GetServerMembersAsync(int serverId) =>
         ServerMembers
@@ -205,7 +201,6 @@ public class MyDbContext : DbContext
     public Task<bool> IsServerMemberAsync(int serverId, int userId) =>
         ServerMembers.AnyAsync(m => m.ServerId == serverId && m.UserId == userId);
 
-    // â”€â”€ Invite â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     // Returns all active (not expired, not fully used) invites for a server
     public Task<List<InviteDto>> GetActiveInvitesAsync(int serverId) =>
@@ -220,7 +215,6 @@ public class MyDbContext : DbContext
     public Task<Invite?> FindInviteByCodeAsync(string code) =>
         Invites.FirstOrDefaultAsync(i => i.Code == code);
 
-    // â”€â”€ Role â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     // Returns all roles for a server, ordered by hierarchy position
     public Task<List<RoleDto>> GetRolesByServerAsync(int serverId) =>
@@ -250,7 +244,6 @@ public class MyDbContext : DbContext
         return role;
     }
 
-    // â”€â”€ Channel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     // Returns all channels for a server, ordered by position
     public Task<List<ChannelDto>> GetChannelsByServerAsync(int serverId) =>
@@ -266,7 +259,6 @@ public class MyDbContext : DbContext
             .Select(c => new ChannelDto(c.Id, c.ServerId, c.Name, c.Type, c.Position, c.Topic, c.IsPrivate, c.CreatedAt))
             .FirstOrDefaultAsync();
 
-    // â”€â”€ Message â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     // Returns the latest messages in a channel, newest first â€” use limit for pagination
     public Task<List<MessageDto>> GetMessagesByChannelAsync(int channelId, int limit = 50) =>
@@ -289,7 +281,6 @@ public class MyDbContext : DbContext
             .Select(r => new MessageReactionDto(r.Id, r.MessageId, r.UserId, r.User.DisplayName, r.Emoji, r.CreatedAt))
             .ToListAsync();
 
-    // â”€â”€ DirectConversation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     // Returns all conversations a user is a member of
     public Task<List<DirectConversationDto>> GetConversationsByUserAsync(int userId) =>
@@ -307,7 +298,6 @@ public class MyDbContext : DbContext
             .Select(m => new DirectMessageDto(m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName, m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
             .ToListAsync();
 
-    // â”€â”€ Notification â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     // Returns all unread notifications for a user, newest first
     public Task<List<NotificationDto>> GetUnreadNotificationsAsync(int userId) =>

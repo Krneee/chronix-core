@@ -131,6 +131,43 @@ public class FriendshipController : ControllerBase
 
         return NoContent();
     }
+
+
+    // POST /api/friendships/by-username
+    [HttpPost("by-username")]
+    public async Task<IActionResult> SendFriendRequestByUsername([FromBody] SendFriendRequestByUsernameDto request)
+    {
+        var senderId = User.GetUserId();
+
+        var receiver = await _dbContext.FindUserByUsernameAsync(request.Username);
+        
+        if (receiver is null) return NotFound("User not found.");
+        
+        if (senderId == receiver.Id) return BadRequest("You cannot send a friend request to yourself.");
+        
+        var alreadyExists = await _dbContext.Friendships.AnyAsync(f =>
+            (f.SenderId == senderId && f.ReceiverId == receiver.Id) ||
+            (f.SenderId == receiver.Id && f.ReceiverId == senderId));
+        
+        if (alreadyExists)
+            return Conflict("A friend request already exists between these users.");
+
+        var friendship = new Friendship
+        {
+            SenderId = senderId,
+            ReceiverId = receiver.Id,
+            Status = FriendshipStatus.Pending,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        
+        _dbContext.Friendships.Add(friendship);
+        await _dbContext.SaveChangesAsync();
+        
+        return StatusCode(201, new { friendship.Id, friendship.Status, friendship.CreatedAt });
+    }
+    
 }
 
 public record SendFriendRequestDto(int ReceiverId);
+public record SendFriendRequestByUsernameDto(string Username);

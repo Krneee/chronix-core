@@ -1,5 +1,6 @@
 using System.Text;
 using ChronixCore.Data;
+using ChronixCore.Hubs;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -64,6 +65,7 @@ public class Program
 
         // ── Controllers & Swagger ─────────────────────────────────────────────
         builder.Services.AddControllers();
+        builder.Services.AddSignalR();
 
         builder.Services.AddSwaggerGen(options =>
         {
@@ -103,9 +105,11 @@ public class Program
         // HTTP without trusting the dev certificate. In production HTTPS is enforced.
         if (!app.Environment.IsDevelopment())
             app.UseHttpsRedirection();
-
+        
+       
         app.UseCors("FrontendDev");
-
+        app.MapHub<ChatHub>("/hubs/chat");
+        
         // Authentication must come before Authorization
         app.UseAuthentication();
         app.UseAuthorization();
