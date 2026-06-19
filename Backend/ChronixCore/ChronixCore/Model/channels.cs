@@ -1,7 +1,11 @@
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace ChronixCore.Model;
 
+// Serialize as string ("Text"/"Voice") in JSON requests and responses
+// instead of the default numeric value, so the API stays readable.
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ChannelType
 {
     Text,
