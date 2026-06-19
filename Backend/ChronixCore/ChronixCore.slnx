@@ -1,3 +1,6 @@
 <Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/ChronixCore.Tests.csproj" />
+  </Folder>
   <Project Path="ChronixCore/ChronixCore.csproj" />
 </Solution>
