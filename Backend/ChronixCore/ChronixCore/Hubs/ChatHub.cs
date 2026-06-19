@@ -1,19 +1,123 @@
-﻿namespace ChronixCore.Hubs;
-using Microsoft.AspNetCore.Authorization;                                                                                                                                       
-using Microsoft.AspNetCore.SignalR;   
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+
+namespace ChronixCore.Hubs;
 
 [Authorize]
 public class ChatHub : Hub
 {
-    // Client joins a Channel-Room 
+    // Tracks which voice channel each connectionId is currently in.
+    // Needed so OnDisconnectedAsync can broadcast the departure without the client calling LeaveVoiceChannel first.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _voiceConnections = new();
+
+    // ── Text channels ─────────────────────────────────────────────────────────
+
     public async Task JoinChannel(string channelId)
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, channelId);
     }
-    
-    // Client leaves a Channel-Room
+
     public async Task LeaveChannel(string channelId)
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, channelId);
+    }
+
+    // ── Voice channels ────────────────────────────────────────────────────────
+
+    // Group key is prefixed so voice and text rooms never collide (e.g. "voice_42")
+    private static string VoiceGroup(string channelId) => $"voice_{channelId}";
+
+    // Client calls this when entering a voice channel.
+    // Server responds with "UserJoinedVoice" to all others already in the channel.
+    // The joining client should then call SendOffer for each userId in the response's participant list.
+    public async Task JoinVoiceChannel(string channelId)
+    {
+        var group = VoiceGroup(channelId);
+        var userId = Context.UserIdentifier;
+
+        _voiceConnections[Context.ConnectionId] = channelId;
+        await Groups.AddToGroupAsync(Context.ConnectionId, group);
+
+        await Clients.OthersInGroup(group)
+            .SendAsync("UserJoinedVoice", new { channelId, userId });
+    }
+
+    // Client calls this when leaving a voice channel intentionally.
+    public async Task LeaveVoiceChannel(string channelId)
+    {
+        var group = VoiceGroup(channelId);
+        var userId = Context.UserIdentifier;
+
+        _voiceConnections.TryRemove(Context.ConnectionId, out _);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, group);
+
+        await Clients.OthersInGroup(group)
+            .SendAsync("UserLeftVoice", new { channelId, userId });
+    }
+
+    // Client calls this to broadcast mute/deaf state changes to others in the same voice channel.
+    public async Task UpdateVoiceState(string channelId, bool isMuted, bool isDeafened)
+    {
+        var userId = Context.UserIdentifier;
+
+        await Clients.OthersInGroup(VoiceGroup(channelId))
+            .SendAsync("VoiceStateUpdated", new { channelId, userId, isMuted, isDeafened });
+    }
+
+    // ── WebRTC Signaling ──────────────────────────────────────────────────────
+    //
+    // Flow:
+    //   1. User A joins → receives "UserJoinedVoice" with existing participants
+    //   2. A calls SendOffer(channelId, userBId, sdpOffer) for each participant
+    //   3. B receives "ReceiveOffer" and calls SendAnswer(channelId, userAId, sdpAnswer)
+    //   4. A receives "ReceiveAnswer" and the peer connection is nearly established
+    //   5. Both sides exchange ICE candidates via SendIceCandidate until connected
+    //   6. Audio stream flows directly peer-to-peer — SignalR is no longer involved
+
+    // Send a WebRTC SDP offer to a specific user in the voice channel.
+    // targetUserId: the UserIdentifier (sub claim) of the user to connect with.
+    public async Task SendOffer(string channelId, string targetUserId, object sdpOffer)
+    {
+        var fromUserId = Context.UserIdentifier;
+
+        await Clients.User(targetUserId)
+            .SendAsync("ReceiveOffer", new { channelId, fromUserId, sdpOffer });
+    }
+
+    // Send a WebRTC SDP answer back to the user who sent the offer.
+    public async Task SendAnswer(string channelId, string targetUserId, object sdpAnswer)
+    {
+        var fromUserId = Context.UserIdentifier;
+
+        await Clients.User(targetUserId)
+            .SendAsync("ReceiveAnswer", new { channelId, fromUserId, sdpAnswer });
+    }
+
+    // Send an ICE candidate to a specific peer.
+    // Both sides call this repeatedly as candidates are discovered by the browser.
+    public async Task SendIceCandidate(string channelId, string targetUserId, object candidate)
+    {
+        var fromUserId = Context.UserIdentifier;
+
+        await Clients.User(targetUserId)
+            .SendAsync("ReceiveIceCandidate", new { channelId, fromUserId, candidate });
+    }
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    // Safety net for unexpected disconnects (browser tab closed, network drop, crash).
+    // Broadcasts "UserLeftVoice" to remaining channel members so the UI stays in sync.
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        if (_voiceConnections.TryRemove(Context.ConnectionId, out var channelId))
+        {
+            var group = VoiceGroup(channelId);
+            var userId = Context.UserIdentifier;
+
+            await Clients.OthersInGroup(group)
+                .SendAsync("UserLeftVoice", new { channelId, userId });
+        }
+
+        await base.OnDisconnectedAsync(exception);
     }
 }
