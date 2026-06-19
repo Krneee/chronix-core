@@ -4,6 +4,7 @@ using ChronixCore.Hubs;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -80,6 +81,10 @@ public class Program
                 };
             });
         builder.Services.AddSignalR();
+
+        // Make Context.UserIdentifier resolve from the "sub" claim (see SubUserIdProvider),
+        // otherwise targeted hub calls (Clients.User) in ChatHub reach nobody.
+        builder.Services.AddSingleton<IUserIdProvider, SubUserIdProvider>();
 
         builder.Services.AddSwaggerGen(options =>
         {
