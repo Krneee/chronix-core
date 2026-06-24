@@ -1,44 +1,44 @@
 const channelInfo = {
-    allgemein: { subtitle: "Hier ist der zentrale Ort für alles Wichtige." },
-    ankuendigungen: { subtitle: "Wichtige Neuigkeiten rund um den Server." },
-    projekte: { subtitle: "Alles zu laufenden Projekten." },
-    design: { subtitle: "Design-Ideen und Feedback." },
-    feedback: { subtitle: "Sag uns, was wir besser machen können." },
-    support: { subtitle: "Hier helfen wir uns gegenseitig." },
+    general: { subtitle: "This is the central place for everything important." },
+    announcements: { subtitle: "Important news about the server." },
+    projects: { subtitle: "Everything about ongoing projects." },
+    design: { subtitle: "Design ideas and feedback." },
+    feedback: { subtitle: "Tell us what we can do better." },
+    support: { subtitle: "We help each other out here." },
 };
 
 const channels = {
-    allgemein: [
+    general: [
         {
             author: "Chronix Bot",
             bot: true,
             color: 1,
             time: "09:15",
-            dateLabel: "Dienstag, 14. Mai 2024",
-            html: "Willkommen auf unserem Server! 👋<br>Schön, dass du hier bist. Bitte lies dir unsere <span class=\"mention\">#regeln</span> durch und stell dich gerne in <span class=\"mention\">#vorstellung</span> vor.",
+            dateLabel: "Tuesday, May 14, 2024",
+            html: "Welcome to our server! 👋<br>Glad to have you here. Please read our <span class=\"mention\">#rules</span> and feel free to introduce yourself in <span class=\"mention\">#introductions</span>.",
         },
         {
             author: "Lena",
             color: 2,
             time: "09:32",
-            html: "Hi zusammen! Ich bin neu hier 🙂",
+            html: "Hi everyone! I'm new here 🙂",
         },
         {
             author: "MaxMustermann",
             color: 1,
             time: "09:34",
-            html: "Willkommen <span class=\"mention\">@Lena</span>! Viel Spaß in der Community!",
+            html: "Welcome <span class=\"mention\">@Lena</span>! Have fun in the community!",
         },
         {
             author: "DevJonas",
             color: 3,
             time: "09:40",
-            html: "Falls ihr Fragen habt, gerne melden!",
+            html: "Feel free to reach out if you have any questions!",
             code: {
                 lang: "JS",
                 lines: [
                     "<span class=\"kw\">function</span> <span class=\"fn\">greet</span>(name) {",
-                    "    <span class=\"kw\">return</span> <span class=\"str\">`Hallo ${name}!`</span>;",
+                    "    <span class=\"kw\">return</span> <span class=\"str\">`Hello ${name}!`</span>;",
                     "}",
                     "",
                     "console.log(<span class=\"fn\">greet</span>(<span class=\"str\">'Community'</span>));",
@@ -50,37 +50,34 @@ const channels = {
             author: "Lena",
             color: 2,
             time: "09:42",
-            html: "Danke dir! Bin gespannt auf den Austausch hier :)",
+            html: "Thanks! Looking forward to chatting here :)",
             reactions: [{ emoji: "❤", count: 5 }],
         },
     ],
-    ankuendigungen: [
-        { author: "Chronix Bot", bot: true, color: 1, time: "08:00", html: "Heute ab 18 Uhr: Community-Update." },
+    announcements: [
+        { author: "Chronix Bot", bot: true, color: 1, time: "08:00", html: "Today from 6 PM: Community update." },
     ],
-    projekte: [
-        { author: "DevJonas", color: 3, time: "10:12", html: "Neues Projekt-Board ist online." },
+    projects: [
+        { author: "DevJonas", color: 3, time: "10:12", html: "New project board is live." },
     ],
     design: [],
     feedback: [],
     support: [],
 };
 
+const voiceChannelMeta = {
+    lounge: { name: "Lounge", locked: false },
+    gaming: { name: "Gaming", locked: false },
+    meeting: { name: "Meeting", locked: true },
+};
+
 const members = [
-    { name: "Lena", color: 2, status: "away", sub: "Schreibt gerade...", crown: true },
+    { name: "Lena", color: 2, status: "away", sub: "Typing...", crown: true },
     { name: "DevJonas", color: 3, status: "online", sub: "Online" },
-    { name: "TechSarah", color: 5, status: "away", sub: "Im Meeting" },
+    { name: "TechSarah", color: 5, status: "away", sub: "In a meeting" },
     { name: "Alex", color: 4, status: "online", sub: "Online" },
     { name: "Mia", color: 6, status: "online", sub: "Online" },
     { name: "Chris", color: 3, status: "online", sub: "Online" },
-];
-
-const directMessages = [
-    { name: "Lena", color: 2, status: "away", sub: "Schreibt..." },
-    { name: "DevJonas", color: 3, status: "online", sub: "Online" },
-    { name: "TechSarah", color: 5, status: "away", sub: "Im Meeting" },
-    { name: "Mia", color: 6, status: "online", sub: "Online" },
-    { name: "Chris", color: 3, status: "online", sub: "Online" },
-    { name: "Tommy", color: 7, status: "offline", sub: "Offline" },
 ];
 
 const messagesEl = document.getElementById("chat-messages");
@@ -92,10 +89,26 @@ const memberListEl = document.getElementById("member-list");
 const onlineCountEl = document.getElementById("online-count");
 const dmListEl = document.getElementById("dm-list");
 
-let activeChannel = "allgemein";
+let activeChannel = "general";
 
 function initials(name) {
     return name.slice(0, 1).toUpperCase();
+}
+
+function renderCurrentUser() {
+    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (!user) return;
+
+    const displayName = user.displayName || user.username;
+
+    document.querySelectorAll(".profile .avatar, .user-bar .avatar").forEach((el) => {
+        el.textContent = initials(displayName);
+    });
+
+    const profileNameEl = document.querySelector(".profile-name");
+    if (profileNameEl) {
+        profileNameEl.innerHTML = `${displayName} <span class="caret">▾</span>`;
+    }
 }
 
 function renderMessages(channel) {
@@ -168,20 +181,42 @@ function renderMembers() {
     onlineCountEl.textContent = members.length;
 }
 
-function renderDirectMessages() {
-    dmListEl.innerHTML = "";
-    directMessages.forEach((d) => {
-        const el = document.createElement("div");
-        el.className = "dm-item";
-        el.innerHTML = `
-            <div class="avatar" data-color="${d.color}">${initials(d.name)}</div>
-            <div class="dm-info">
-                <div class="name">${d.name}</div>
-                <div class="sub"><span class="status-dot ${d.status}"></span> ${d.sub}</div>
-            </div>
-        `;
-        dmListEl.appendChild(el);
-    });
+async function renderDirectMessages() {
+    try {
+        const friends = await api.get("/friendships");
+        dmListEl.innerHTML = "";
+
+        friends.forEach((f) => {
+            const name = f.friend.displayName || f.friend.username;
+            const isOnline = f.friend.status === 1;
+            const el = document.createElement("div");
+            el.className = "dm-item";
+            el.innerHTML = `
+                <div class="avatar" data-color="1">${initials(name)}</div>
+                <div class="dm-info">
+                    <div class="name">${name}</div>
+                    <div class="sub"><span class="status-dot ${isOnline ? "online" : "offline"}"></span> ${isOnline ? "Online" : "Offline"}</div>
+                </div>
+            `;
+            el.addEventListener("click", () => {
+                window.location.href = `html/directmessages/directmessages.html?friendId=${f.friend.id}`;
+            });
+            dmListEl.appendChild(el);
+        });
+    } catch (err) {
+        dmListEl.innerHTML = `<div class="dm-item">Error loading friends: ${err.message}</div>`;
+    }
+}
+
+function toggleVoiceChannel(id) {
+    const meta = voiceChannelMeta[id];
+    if (!meta) return;
+
+    if (currentVoiceChannelId === id) {
+        leaveVoiceChannel();
+    } else {
+        joinVoiceChannel(id, meta.name, meta.locked);
+    }
 }
 
 function switchChannel(channel) {
@@ -191,18 +226,19 @@ function switchChannel(channel) {
     });
     chatTitleEl.textContent = `# ${channel}`;
     chatSubtitleEl.textContent = (channelInfo[channel] && channelInfo[channel].subtitle) || "";
-    chatInputEl.placeholder = `Nachricht an #${channel}`;
+    chatInputEl.placeholder = `Message #${channel}`;
     renderMessages(channel);
 }
 
 function sendMessage() {
     const text = chatInputEl.value.trim();
     if (!text) return;
+    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
     if (!channels[activeChannel]) channels[activeChannel] = [];
     channels[activeChannel].push({
-        author: "MaxMustermann",
+        author: user ? (user.displayName || user.username) : "You",
         color: 1,
-        time: new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+        time: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
         html: text,
     });
     chatInputEl.value = "";
@@ -219,9 +255,30 @@ chatInputEl.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
-    window.location.href = "html/settings.html";
+    window.location.href = "html/settings/settings.html";
 });
 
+document.getElementById("open-dm-btn").addEventListener("click", () => {
+    window.location.href = "html/directmessages/directmessages.html";
+});
+
+document.querySelectorAll(".voice-channel-group").forEach((group) => {
+    group.querySelector(".channel.voice").addEventListener("click", () => toggleVoiceChannel(group.dataset.voiceChannel));
+});
+
+document.getElementById("voice-mute-btn").addEventListener("click", (e) => {
+    setVoiceMuted(!voiceMuted);
+    e.currentTarget.classList.toggle("active", voiceMuted);
+});
+
+document.getElementById("voice-deafen-btn").addEventListener("click", (e) => {
+    setVoiceDeafened(!voiceDeafened);
+    e.currentTarget.classList.toggle("active", voiceDeafened);
+});
+
+document.getElementById("voice-disconnect-btn").addEventListener("click", () => leaveVoiceChannel());
+
+renderCurrentUser();
 renderMembers();
 renderDirectMessages();
 renderMessages(activeChannel);

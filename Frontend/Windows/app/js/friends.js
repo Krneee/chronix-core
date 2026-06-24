@@ -1,5 +1,3 @@
-const CURRENT_USER_ID = 1;
-
 const chatArea = document.querySelector(".chat-area");
 const friendsPanel = document.getElementById("friends-panel");
 const friendsList = document.getElementById("friends-list");
@@ -22,11 +20,11 @@ function closeFriendsPanel() {
 
 async function loadFriends() {
     try {
-        const friends = await api.get(`/friendships/${CURRENT_USER_ID}/friends`);
+        const friends = await api.get("/friendships");
         friendsList.innerHTML = "";
 
         if (!friends.length) {
-            friendsList.innerHTML = '<div class="friends-empty">Noch keine Freunde hinzugefügt.</div>';
+            friendsList.innerHTML = '<div class="friends-empty">No friends added yet.</div>';
             return;
         }
 
@@ -34,24 +32,24 @@ async function loadFriends() {
             const row = document.createElement("div");
             row.className = "friend-row";
             row.innerHTML = `
-                <div class="avatar" data-color="1">${(f.displayName || f.username || "?").slice(0, 1).toUpperCase()}</div>
-                <div class="name">${f.displayName || f.username}</div>
-                <div class="sub">${f.status === 1 ? "Online" : "Offline"}</div>
+                <div class="avatar" data-color="1">${(f.friend.displayName || f.friend.username || "?").slice(0, 1).toUpperCase()}</div>
+                <div class="name">${f.friend.displayName || f.friend.username}</div>
+                <div class="sub">${f.friend.status === 1 ? "Online" : "Offline"}</div>
             `;
             friendsList.appendChild(row);
         });
     } catch (err) {
-        friendsList.innerHTML = `<div class="friends-empty">Fehler beim Laden: ${err.message}</div>`;
+        friendsList.innerHTML = `<div class="friends-empty">Error loading: ${err.message}</div>`;
     }
 }
 
 async function loadPendingRequests() {
     try {
-        const pending = await api.get(`/friendships/${CURRENT_USER_ID}/pending`);
+        const pending = await api.get("/friendships/pending");
         pendingList.innerHTML = "";
 
         if (!pending.length) {
-            pendingList.innerHTML = '<div class="friends-empty">Keine ausstehenden Anfragen.</div>';
+            pendingList.innerHTML = '<div class="friends-empty">No pending requests.</div>';
             return;
         }
 
@@ -59,11 +57,11 @@ async function loadPendingRequests() {
             const row = document.createElement("div");
             row.className = "friend-row";
             row.innerHTML = `
-                <div class="avatar" data-color="2">${(p.displayName || p.username || "?").slice(0, 1).toUpperCase()}</div>
-                <div class="name">${p.displayName || p.username}</div>
+                <div class="avatar" data-color="2">${(p.friend.displayName || p.friend.username || "?").slice(0, 1).toUpperCase()}</div>
+                <div class="name">${p.friend.displayName || p.friend.username}</div>
                 <div class="friend-row-actions">
-                    <button class="friend-action-btn accept" data-id="${p.id}" title="Annehmen">✓</button>
-                    <button class="friend-action-btn decline" data-id="${p.id}" title="Ablehnen">✕</button>
+                    <button class="friend-action-btn accept" data-id="${p.id}" title="Accept">✓</button>
+                    <button class="friend-action-btn decline" data-id="${p.id}" title="Decline">✕</button>
                 </div>
             `;
             pendingList.appendChild(row);
@@ -76,37 +74,37 @@ async function loadPendingRequests() {
             btn.addEventListener("click", () => respondToRequest(btn.dataset.id, "decline"));
         });
     } catch (err) {
-        pendingList.innerHTML = `<div class="friends-empty">Fehler beim Laden: ${err.message}</div>`;
+        pendingList.innerHTML = `<div class="friends-empty">Error loading: ${err.message}</div>`;
     }
 }
 
 async function respondToRequest(id, action) {
     try {
         if (action === "accept") {
-            await api.patch(`/friendships/${id}/accept`, { userId: CURRENT_USER_ID });
+            await api.patch(`/friendships/${id}/accept`);
         } else {
-            await api.delete(`/friendships/${id}`, { userId: CURRENT_USER_ID });
+            await api.delete(`/friendships/${id}`);
         }
         loadPendingRequests();
         loadFriends();
     } catch (err) {
-        alert(`Aktion fehlgeschlagen: ${err.message}`);
+        alert(`Action failed: ${err.message}`);
     }
 }
 
 async function sendFriendRequest() {
-    const receiverId = parseInt(addFriendInput.value, 10);
-    if (!receiverId) {
-        addFriendStatus.textContent = "Bitte eine gültige Benutzer-ID eingeben.";
+    const username = addFriendInput.value.trim();
+    if (!username) {
+        addFriendStatus.textContent = "Please enter a username.";
         return;
     }
 
     try {
-        await api.post("/friendships", { senderId: CURRENT_USER_ID, receiverId });
-        addFriendStatus.textContent = "Anfrage gesendet!";
+        await api.post("/friendships/by-username", { username });
+        addFriendStatus.textContent = "Request sent!";
         addFriendInput.value = "";
     } catch (err) {
-        addFriendStatus.textContent = `Fehler: ${err.message}`;
+        addFriendStatus.textContent = `Error: ${err.message}`;
     }
 }
 
@@ -128,3 +126,7 @@ document.getElementById("open-friends-btn").addEventListener("click", () => {
 });
 
 addFriendBtn.addEventListener("click", sendFriendRequest);
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { openFriendsPanel, closeFriendsPanel, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest };
+}

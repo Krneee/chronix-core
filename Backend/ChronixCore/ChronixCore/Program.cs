@@ -4,6 +4,7 @@ using ChronixCore.Hubs;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -49,6 +50,23 @@ public class Program
                     ValidAudience            = builder.Configuration["Jwt:Audience"],
                     IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
                 };
+
+                // SignalR clients can't set custom headers on the WebSocket/SSE transports,
+                // so the JS client appends the token as a query string instead. Without this,
+                // those transports stay unauthenticated and the hub connection fails.
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"];
+                        if (!string.IsNullOrEmpty(accessToken) &&
+                            context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                        {
+                            context.Token = accessToken;
+                        }
+                        return Task.CompletedTask;
+                    }
+                };
             });
 
         builder.Services.AddAuthorization();
@@ -81,6 +99,10 @@ public class Program
             });
         builder.Services.AddSignalR();
 
+        // Make Context.UserIdentifier resolve from the "sub" claim (see SubUserIdProvider),
+        // otherwise targeted hub calls (Clients.User) in ChatHub reach nobody.
+        builder.Services.AddSingleton<IUserIdProvider, SubUserIdProvider>();
+
         builder.Services.AddSwaggerGen(options =>
         {
             options.SwaggerDoc("v1", new OpenApiInfo { Title = "ChronixCore API", Version = "v1" });
@@ -107,6 +129,14 @@ public class Program
 
         // ─────────────────────────────────────────────────────────────────────
         var app = builder.Build();
+
+        // Apply any pending EF Core migrations on startup so the schema exists in
+        // every environment (the deployed container has no `dotnet ef` available).
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MyDbContext>();
+            db.Database.Migrate();
+        }
 
         // ── Middleware pipeline ───────────────────────────────────────────────
         if (app.Environment.IsDevelopment())

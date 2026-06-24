@@ -1,0 +1,34 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ChronixCore.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/voice")]
+public class VoiceController(IConfiguration config) : ControllerBase
+{
+    // Generates short-lived TURN credentials (coturn's "use-auth-secret" scheme)
+    // so the shared secret never has to live in the frontend.
+    [HttpGet("turn-credentials")]
+    public IActionResult GetTurnCredentials()
+    {
+        var secret = config["Turn:Secret"]!;
+        const int ttlSeconds = 3600;
+
+        var username = DateTimeOffset.UtcNow.AddSeconds(ttlSeconds).ToUnixTimeSeconds().ToString();
+
+        using var hmac = new HMACSHA1(Encoding.UTF8.GetBytes(secret));
+        var password = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(username)));
+
+        return Ok(new
+        {
+            username,
+            password,
+            ttl = ttlSeconds,
+            urls = new[] { config["Turn:Url"] ?? "turn:173.249.10.33:3478" }
+        });
+    }
+}

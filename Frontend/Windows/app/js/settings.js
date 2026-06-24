@@ -18,6 +18,12 @@ document.querySelectorAll(".theme-card").forEach((card) => {
     });
 });
 
+document.getElementById("logout-btn").addEventListener("click", () => {
+    localStorage.removeItem("chronix_token");
+    localStorage.removeItem("chronix_user");
+    window.location.href = "../login/login.html";
+});
+
 document.getElementById("close-settings").addEventListener("click", () => {
     window.history.back();
 });
