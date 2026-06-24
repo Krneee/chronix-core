@@ -8,6 +8,8 @@ function loadApiModule() {
 describe("api.js", () => {
     beforeEach(() => {
         localStorage.clear();
+        // Pin the base URL so these assertions don't depend on the deployed default.
+        localStorage.setItem("chronix_api_base_url", "http://localhost:5278/api");
         global.fetch = vi.fn();
     });
 
