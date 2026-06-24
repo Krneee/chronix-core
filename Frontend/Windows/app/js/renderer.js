@@ -19,6 +19,10 @@ let myServers = [];
 let activeServerId = null;
 let isOwner = false;
 let pendingChannelType = 0;
+let activeChannelId = null;
+let msgHub = null;
+const renderedMsgIds = new Set();
+const MSG_HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 const serverRailItems = document.getElementById("server-rail-items");
 const channelListEl = document.getElementById("channel-list");
 const voiceChannelListEl = document.getElementById("voice-channel-list");
@@ -140,19 +144,70 @@ function switchChannel(channel) {
     renderMessages(channel);
 }
 
-function sendMessage() {
-    const text = chatInputEl.value.trim();
-    if (!text) return;
-    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
-    if (!channels[activeChannel]) channels[activeChannel] = [];
-    channels[activeChannel].push({
-        author: user ? (user.displayName || user.username) : "You",
-        color: 1,
-        time: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
-        html: text,
+// ── Channel messages (real, backed by the API + realtime hub) ───────────────
+
+function getMsgHub() {
+    if (msgHub) return msgHub;
+    msgHub = new signalR.HubConnectionBuilder()
+        .withUrl(MSG_HUB_URL, { accessTokenFactory: () => localStorage.getItem("chronix_token") })
+        .withAutomaticReconnect()
+        .build();
+    msgHub.on("ReceiveMessage", (msg) => {
+        if (msg.channelId === activeChannelId) appendChannelMessage(msg);
     });
+    return msgHub;
+}
+
+async function ensureMsgHub() {
+    const conn = getMsgHub();
+    if (conn.state === signalR.HubConnectionState.Disconnected) await conn.start();
+    return conn;
+}
+
+function appendChannelMessage(msg) {
+    if (renderedMsgIds.has(msg.id)) return;
+    renderedMsgIds.add(msg.id);
+    const time = new Date(msg.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+    const el = document.createElement("div");
+    el.className = "message";
+    el.innerHTML = `
+        <div class="avatar" data-color="1">${initials(msg.authorName)}</div>
+        <div class="message-content">
+            <div class="message-header">
+                <span class="author">${escapeHtml(msg.authorName)}</span>
+                <span class="time">${time}</span>
+            </div>
+            <div class="text">${escapeHtml(msg.content)}</div>
+        </div>
+    `;
+    messagesEl.appendChild(el);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+async function loadChannelMessages(channelId) {
+    messagesEl.innerHTML = "";
+    renderedMsgIds.clear();
+    try {
+        const conn = await ensureMsgHub();
+        await conn.invoke("JoinChannel", String(channelId)); // realtime for this channel
+    } catch (_) { /* realtime is best-effort */ }
+    try {
+        const history = await api.get(`/messages/channel/${channelId}`);
+        history.reverse().forEach(appendChannelMessage); // history comes newest-first
+    } catch (_) { /* empty / ignore */ }
+}
+
+async function sendMessage() {
+    const text = chatInputEl.value.trim();
+    if (!text || !activeChannelId) return;
     chatInputEl.value = "";
-    renderMessages(activeChannel);
+    try {
+        const msg = await api.post("/messages", { channelId: activeChannelId, content: text });
+        appendChannelMessage(msg); // realtime echo with the same id is deduped
+    } catch (err) {
+        chatInputEl.value = text;
+        alert(`Could not send: ${err.message}`);
+    }
 }
 
 // ── Servers ─────────────────────────────────────────────────────────────────
@@ -186,6 +241,8 @@ async function selectServer(server) {
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     isOwner = !!(me && server.ownerId === me.id);
 
+    const nameEl = document.getElementById("server-name-label");
+    if (nameEl) nameEl.innerHTML = `${escapeHtml(server.name)} <span class="caret">▾</span>`;
     document.getElementById("server-card-name").textContent = server.name;
     document.getElementById("server-desc").textContent = server.description || "";
     document.getElementById("invite-friends-panel").style.display = "none";
@@ -432,12 +489,13 @@ function renderChannels(list) {
 
 function selectTextChannel(ch) {
     activeChannel = `c${ch.id}`;
+    activeChannelId = ch.id;
     channelListEl.querySelectorAll(".channel").forEach((el) =>
         el.classList.toggle("active", el.dataset.channelId === String(ch.id)));
     chatTitleEl.textContent = `# ${ch.name}`;
     chatSubtitleEl.textContent = ch.topic || "";
     chatInputEl.placeholder = `Message #${ch.name}`;
-    renderMessages(activeChannel);
+    loadChannelMessages(ch.id);
 }
 
 // Electron has no window.prompt(), so channel creation uses a modal too.
