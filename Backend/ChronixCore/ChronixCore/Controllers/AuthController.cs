@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
 using ChronixCore.Model;
 using ChronixCore.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,6 +10,7 @@ namespace ChronixCore.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[AllowAnonymous]
 public class AuthController : ControllerBase
 {
     private readonly MyDbContext _dbContext;

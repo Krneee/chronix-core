@@ -69,7 +69,14 @@ public class Program
                 };
             });
 
-        builder.Services.AddAuthorization();
+        builder.Services.AddAuthorization(options =>
+        {
+            // Every endpoint requires authentication by default.
+            // Endpoints that should be public (e.g. login, register) must opt out with [AllowAnonymous].
+            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .Build();
+        });
 
         // ── CORS (Electron-Frontend) ─────────────────────────────────────────
         builder.Services.AddCors(options =>
@@ -139,6 +146,10 @@ public class Program
         }
 
         // ── Middleware pipeline ───────────────────────────────────────────────
+        // Must be first so every unhandled exception is caught, regardless of which
+        // middleware further down throws.
+        app.UseMiddleware<ChronixCore.Middleware.ExceptionMiddleware>();
+
         if (app.Environment.IsDevelopment())
         {
             app.UseSwagger();
