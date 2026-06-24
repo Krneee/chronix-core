@@ -10,6 +10,7 @@ import {
     TextInput,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { serversApi, invitesApi } from "../api/servers";
 import { colors } from "../theme/theme";
@@ -78,7 +79,7 @@ export default function ServersScreen({ navigation }) {
     };
 
     return (
-        <View style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["top"]}>
             <View style={styles.header}>
                 <Text style={styles.title}>Servers</Text>
                 <Pressable style={styles.addBtn} onPress={() => setShowCreate((v) => !v)}>
@@ -147,7 +148,7 @@ export default function ServersScreen({ navigation }) {
                     )}
                 />
             )}
-        </View>
+        </SafeAreaView>
     );
 }
 

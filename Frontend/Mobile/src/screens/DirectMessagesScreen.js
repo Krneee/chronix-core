@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { friendshipsApi } from "../api/friendships";
 import { colors } from "../theme/theme";
@@ -31,7 +32,7 @@ export default function DirectMessagesScreen({ navigation }) {
     );
 
     return (
-        <View style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["top"]}>
             <Text style={styles.title}>Direct Messages</Text>
 
             {isLoading ? (
@@ -64,7 +65,7 @@ export default function DirectMessagesScreen({ navigation }) {
                     }}
                 />
             )}
-        </View>
+        </SafeAreaView>
     );
 }
 

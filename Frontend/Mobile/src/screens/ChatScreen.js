@@ -10,6 +10,7 @@ import {
     TextInput,
     View,
 } from "react-native";
+import { useHeaderHeight } from "@react-navigation/elements";
 import Avatar from "../components/Avatar";
 import { dmApi } from "../api/dm";
 import { useAuth } from "../auth/AuthContext";
@@ -27,6 +28,7 @@ export default function ChatScreen({ route, navigation }) {
     const [isLoading, setIsLoading] = useState(isDm);
     const [error, setError] = useState("");
     const listRef = useRef(null);
+    const headerHeight = useHeaderHeight();
 
     useEffect(() => {
         navigation.setOptions({ title: title || (isDm ? "Direct Message" : `# ${channelKey}`) });
@@ -132,7 +134,8 @@ export default function ChatScreen({ route, navigation }) {
     return (
         <KeyboardAvoidingView
             style={styles.container}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
         >
             {!isDm && channelInfo[channelKey]?.subtitle ? (
                 <Text style={styles.subtitle}>{channelInfo[channelKey].subtitle}</Text>

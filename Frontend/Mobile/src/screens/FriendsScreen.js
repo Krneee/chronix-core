@@ -9,6 +9,7 @@ import {
     TextInput,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { friendshipsApi } from "../api/friendships";
 import { colors } from "../theme/theme";
@@ -75,7 +76,7 @@ export default function FriendsScreen({ navigation }) {
     };
 
     return (
-        <View style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["top"]}>
             <View style={styles.header}>
                 <Text style={styles.title}>Friends</Text>
                 <View style={styles.tabs}>
@@ -170,7 +171,7 @@ export default function FriendsScreen({ navigation }) {
                     )}
                 </>
             )}
-        </View>
+        </SafeAreaView>
     );
 }
 

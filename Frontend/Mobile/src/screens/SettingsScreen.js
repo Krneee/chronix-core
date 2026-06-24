@@ -218,9 +218,9 @@ function RadioRow({ label, active, onPress }) {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
-    nav: { borderBottomColor: colors.border, borderBottomWidth: 1 },
-    navContent: { paddingHorizontal: 12, paddingVertical: 10, gap: 6 },
-    navItem: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8 },
+    nav: { flexGrow: 0, flexShrink: 0, height: 52, borderBottomColor: colors.border, borderBottomWidth: 1 },
+    navContent: { paddingHorizontal: 12, alignItems: "center", gap: 6 },
+    navItem: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, justifyContent: "center" },
     navItemActive: { backgroundColor: "#2a2740" },
     navItemText: { color: colors.textSecondary, fontSize: 13, fontWeight: "600" },
     navItemTextActive: { color: colors.text },
