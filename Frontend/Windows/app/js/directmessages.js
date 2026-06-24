@@ -16,6 +16,15 @@ let activeFriendId = null;
 let activeConversationId = null;
 let hubConnection = null;
 
+// ── Voice-call state (1:1 within a DM) ──────────────────────────────────────
+let callPeer = null;            // active RTCPeerConnection
+let callLocalStream = null;     // our microphone stream
+let callPartnerId = null;       // the other user's id
+let callConversationId = null;  // conversation the call belongs to
+let pendingOffer = null;        // incoming offer awaiting accept/decline
+let remoteCallAudio = null;     // <audio> element playing the remote voice
+let callIceServers = [{ urls: "stun:stun.l.google.com:19302" }];
+
 const dmRailEl = document.getElementById("dm-rail");
 const serverListEl = document.getElementById("server-list");
 const chatTitleEl = document.getElementById("dm-chat-title");
@@ -153,6 +162,23 @@ function getHubConnection() {
         if (conversationId === activeConversationId) removeMessage(id);
     });
 
+    // ── Voice-call signaling (reuses the hub's user-targeted offer/answer) ──
+    hubConnection.on("ReceiveOffer", ({ channelId, fromUserId, sdpOffer }) => {
+        // Incoming DM call — stash the offer and show the accept/decline prompt.
+        pendingOffer = { channelId, fromUserId, sdpOffer };
+        showIncomingCall(fromUserId);
+    });
+    hubConnection.on("ReceiveAnswer", async ({ sdpAnswer }) => {
+        if (!callPeer) return;
+        try { await callPeer.setRemoteDescription(sdpAnswer); } catch (_) {}
+        showCallBar("In call");
+    });
+    hubConnection.on("ReceiveIceCandidate", async ({ candidate }) => {
+        if (callPeer && candidate) {
+            try { await callPeer.addIceCandidate(candidate); } catch (_) {}
+        }
+    });
+
     return hubConnection;
 }
 
@@ -214,6 +240,135 @@ async function sendMessage() {
     }
 }
 
+// ── Voice calls ─────────────────────────────────────────────────────────────
+
+async function refreshCallIceServers() {
+    try {
+        const creds = await api.get("/voice/turn-credentials");
+        callIceServers = [
+            { urls: "stun:stun.l.google.com:19302" },
+            { urls: creds.urls, username: creds.username, credential: creds.password },
+        ];
+    } catch (_) {
+        // Fall back to STUN only — works on most home networks.
+    }
+}
+
+function createCallPeer(partnerId, conversationId) {
+    callPartnerId = partnerId;
+    callConversationId = conversationId;
+
+    const pc = new RTCPeerConnection({ iceServers: callIceServers });
+
+    if (callLocalStream) {
+        callLocalStream.getTracks().forEach((t) => pc.addTrack(t, callLocalStream));
+    }
+
+    pc.onicecandidate = (e) => {
+        if (e.candidate) {
+            getHubConnection()
+                .invoke("SendIceCandidate", String(conversationId), String(partnerId), e.candidate)
+                .catch(() => {});
+        }
+    };
+
+    pc.ontrack = (e) => {
+        if (!remoteCallAudio) {
+            remoteCallAudio = document.createElement("audio");
+            remoteCallAudio.autoplay = true;
+            document.body.appendChild(remoteCallAudio);
+        }
+        remoteCallAudio.srcObject = e.streams[0];
+    };
+
+    // If the connection drops (other side hung up, network died), tear down.
+    pc.onconnectionstatechange = () => {
+        if (["failed", "disconnected", "closed"].includes(pc.connectionState)) endCall();
+    };
+
+    return pc;
+}
+
+async function startCall() {
+    if (callPeer) return;                          // already in/placing a call
+    if (!activeConversationId || !activeFriendId) return;
+
+    try {
+        callLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+        alert(`Could not access your microphone: ${err.message}`);
+        return;
+    }
+
+    await refreshCallIceServers();
+    await ensureHubStarted();
+
+    callPeer = createCallPeer(activeFriendId, activeConversationId);
+    const offer = await callPeer.createOffer();
+    await callPeer.setLocalDescription(offer);
+    await getHubConnection().invoke("SendOffer", String(activeConversationId), String(activeFriendId), offer);
+
+    showCallBar("Calling…");
+}
+
+async function acceptCall() {
+    if (!pendingOffer) return;
+    const { channelId, fromUserId, sdpOffer } = pendingOffer;
+    pendingOffer = null;
+    hideIncomingCall();
+
+    try {
+        callLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+        alert(`Could not access your microphone: ${err.message}`);
+        return;
+    }
+
+    await refreshCallIceServers();
+
+    callPeer = createCallPeer(fromUserId, channelId);
+    await callPeer.setRemoteDescription(sdpOffer);
+    const answer = await callPeer.createAnswer();
+    await callPeer.setLocalDescription(answer);
+    await getHubConnection().invoke("SendAnswer", String(channelId), String(fromUserId), answer);
+
+    showCallBar("In call");
+}
+
+function declineCall() {
+    pendingOffer = null;
+    hideIncomingCall();
+}
+
+function endCall() {
+    if (callPeer) { callPeer.close(); callPeer = null; }
+    if (callLocalStream) { callLocalStream.getTracks().forEach((t) => t.stop()); callLocalStream = null; }
+    if (remoteCallAudio) { remoteCallAudio.srcObject = null; }
+    callPartnerId = null;
+    callConversationId = null;
+    hideCallBar();
+}
+
+function friendName(userId) {
+    const f = friends.find((x) => String(x.friend.id) === String(userId));
+    return f ? (f.friend.displayName || f.friend.username) : `User ${userId}`;
+}
+
+function showCallBar(status) {
+    document.getElementById("dm-call-status").textContent = status;
+    document.getElementById("dm-call-bar").style.display = "flex";
+}
+function hideCallBar() {
+    document.getElementById("dm-call-bar").style.display = "none";
+}
+function showIncomingCall(fromUserId) {
+    document.getElementById("dm-incoming-text").textContent = `Incoming call from ${friendName(fromUserId)}`;
+    document.getElementById("dm-incoming-call").style.display = "flex";
+}
+function hideIncomingCall() {
+    document.getElementById("dm-incoming-call").style.display = "none";
+}
+
 async function init() {
     renderCurrentUser();
     renderServerBar();
@@ -255,5 +410,11 @@ document.getElementById("home-link").addEventListener("click", () => {
 document.getElementById("dm-home-toggle").addEventListener("click", () => {
     window.location.href = "../../index.html";
 });
+
+// Voice-call controls
+document.getElementById("dm-call-btn").addEventListener("click", startCall);
+document.getElementById("dm-hangup-btn").addEventListener("click", endCall);
+document.getElementById("dm-accept-call").addEventListener("click", acceptCall);
+document.getElementById("dm-decline-call").addEventListener("click", declineCall);
 
 init();
