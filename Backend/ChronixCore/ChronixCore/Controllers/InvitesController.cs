@@ -147,7 +147,13 @@ public class InvitesController(MyDbContext db) : ControllerBase
         db.Invites.Add(invite);
         await db.SaveChangesAsync();
 
-        return StatusCode(201, new DirectInviteDto(invite.Id, invite.ServerId, invite.Server.Name, User.Identity!.Name!, invite.Status, invite.CreatedAt, invite.ExpiresAt));
+        // invite.Server isn't loaded after the insert, and User.Identity.Name is null
+        // because inbound claim mapping is disabled — fetch both explicitly so the
+        // response DTO doesn't throw a NullReferenceException.
+        var serverName  = await db.Servers.Where(s => s.Id == serverId).Select(s => s.Name).FirstAsync();
+        var creatorName = await db.Users.Where(u => u.Id == userId).Select(u => u.Username).FirstAsync();
+
+        return StatusCode(201, new DirectInviteDto(invite.Id, invite.ServerId, serverName, creatorName, invite.Status, invite.CreatedAt, invite.ExpiresAt));
     }
 
     // GET /api/invites/received
