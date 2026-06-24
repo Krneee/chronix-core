@@ -1,0 +1,232 @@
+using ChronixCore.Data;
+using ChronixCore.Hubs;
+using ChronixCore.Model;
+using ChronixCore.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+
+namespace ChronixCore.Controllers;
+
+[ApiController]
+[Route("api/dm")]
+[Authorize]
+public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) : ControllerBase
+{
+    // Clients receive live DM events on the SignalR group "dm-{conversationId}".
+    private static string Group(int conversationId) => $"dm-{conversationId}";
+
+    private Task<bool> IsMemberAsync(int conversationId, int userId) =>
+        db.DirectConversationMembers.AnyAsync(m => m.ConversationId == conversationId && m.UserId == userId);
+
+    // ── GET /api/dm/conversations ─────────────────────────────────────────────
+    // All conversations the caller takes part in.
+    [HttpGet("conversations")]
+    public async Task<IActionResult> GetConversations()
+    {
+        var conversations = await db.GetConversationsByUserAsync(User.GetUserId());
+        return Ok(conversations);
+    }
+
+    // ── POST /api/dm/conversations ────────────────────────────────────────────
+    // Opens a 1:1 DM (returns the existing one if it already exists) or creates a group.
+    public record CreateConversationRequest(int? RecipientUserId, bool IsGroup, string? GroupName, List<int>? MemberIds);
+
+    [HttpPost("conversations")]
+    public async Task<IActionResult> CreateConversation(CreateConversationRequest req)
+    {
+        var userId = User.GetUserId();
+        var now = DateTime.UtcNow;
+
+        if (!req.IsGroup)
+        {
+            if (req.RecipientUserId is not int otherId)
+                return BadRequest("RecipientUserId is required for a direct conversation.");
+            if (otherId == userId)
+                return BadRequest("You cannot start a conversation with yourself.");
+            if (!await db.Users.AnyAsync(u => u.Id == otherId))
+                return NotFound("Recipient not found.");
+
+            // Reuse an existing 1:1 conversation between exactly these two users
+            var existing = await db.DirectConversations
+                .Where(c => !c.IsGroup
+                            && c.Members.Count == 2
+                            && c.Members.Any(m => m.UserId == userId)
+                            && c.Members.Any(m => m.UserId == otherId))
+                .Select(c => new DirectConversationDto(c.Id, c.IsGroup, c.GroupName, c.CreatedAt,
+                    c.Members.Select(m => new UserDto(m.User.Id, m.User.Username, m.User.DisplayName, m.User.AvatarUrl, m.User.Status)).ToList()))
+                .FirstOrDefaultAsync();
+            if (existing is not null) return Ok(existing);
+
+            var convo = new DirectConversation
+            {
+                IsGroup = false,
+                CreatedAt = now,
+                Members =
+                {
+                    new DirectConversationMember { UserId = userId,  JoinedAt = now },
+                    new DirectConversationMember { UserId = otherId, JoinedAt = now }
+                }
+            };
+            db.DirectConversations.Add(convo);
+            await db.SaveChangesAsync();
+
+            var convoMembers = await db.Users
+                .Where(u => u.Id == userId || u.Id == otherId)
+                .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status))
+                .ToListAsync();
+
+            return CreatedAtAction(nameof(GetConversations), null,
+                new DirectConversationDto(convo.Id, convo.IsGroup, convo.GroupName, convo.CreatedAt, convoMembers));
+        }
+
+        // Group conversation: creator is always a member
+        var memberIds = (req.MemberIds ?? [])
+            .Append(userId)
+            .Distinct()
+            .ToList();
+
+        var known = await db.Users.Where(u => memberIds.Contains(u.Id)).Select(u => u.Id).ToListAsync();
+        if (known.Count != memberIds.Count)
+            return BadRequest("One or more members do not exist.");
+
+        var group = new DirectConversation
+        {
+            IsGroup = true,
+            GroupName = req.GroupName,
+            CreatedAt = now
+        };
+        foreach (var id in memberIds)
+            group.Members.Add(new DirectConversationMember { UserId = id, JoinedAt = now });
+
+        db.DirectConversations.Add(group);
+        await db.SaveChangesAsync();
+
+        var groupMembers = await db.Users
+            .Where(u => memberIds.Contains(u.Id))
+            .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status))
+            .ToListAsync();
+
+        return CreatedAtAction(nameof(GetConversations), null,
+            new DirectConversationDto(group.Id, group.IsGroup, group.GroupName, group.CreatedAt, groupMembers));
+    }
+
+    // ── GET /api/dm/conversations/{conversationId}/messages ───────────────────
+    // Newest first; pass ?before={messageId} to page backwards.
+    [HttpGet("conversations/{conversationId:int}/messages")]
+    public async Task<IActionResult> GetMessages(int conversationId, [FromQuery] long? before)
+    {
+        if (!await IsMemberAsync(conversationId, User.GetUserId())) return Forbid();
+
+        var query = db.DirectMessages.Where(m => m.ConversationId == conversationId);
+        if (before.HasValue)
+            query = query.Where(m => m.Id < before.Value);
+
+        var messages = await query
+            .OrderByDescending(m => m.CreatedAt)
+            .Take(50)
+            .Select(m => new DirectMessageDto(
+                m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
+                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
+            .ToListAsync();
+
+        return Ok(messages);
+    }
+
+    // ── GET /api/dm/messages/{id} ─────────────────────────────────────────────
+    [HttpGet("messages/{id:long}")]
+    public async Task<IActionResult> GetMessage(long id)
+    {
+        var message = await db.DirectMessages
+            .Where(m => m.Id == id)
+            .Select(m => new DirectMessageDto(
+                m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
+                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
+            .FirstOrDefaultAsync();
+
+        if (message is null) return NotFound();
+        if (!await IsMemberAsync(message.ConversationId, User.GetUserId())) return Forbid();
+
+        return Ok(message);
+    }
+
+    // ── POST /api/dm/conversations/{conversationId}/messages ──────────────────
+    public record SendDirectMessageRequest(string Content, long? ReplyToId);
+
+    [HttpPost("conversations/{conversationId:int}/messages")]
+    public async Task<IActionResult> SendMessage(int conversationId, SendDirectMessageRequest req)
+    {
+        var userId = User.GetUserId();
+        if (!await IsMemberAsync(conversationId, userId)) return Forbid();
+
+        var now = DateTime.UtcNow;
+        var message = new DirectMessage
+        {
+            ConversationId = conversationId,
+            AuthorId       = userId,
+            Content        = req.Content,
+            ReplyToId      = req.ReplyToId,
+            CreatedAt      = now,
+            UpdatedAt      = now
+        };
+
+        db.DirectMessages.Add(message);
+        await db.SaveChangesAsync();
+        await db.Entry(message).Reference(m => m.Author).LoadAsync();
+
+        var dto = ToDto(message);
+        await hub.Clients.Group(Group(conversationId)).SendAsync("ReceiveDirectMessage", dto);
+
+        return CreatedAtAction(nameof(GetMessage), new { id = message.Id }, dto);
+    }
+
+    // ── PUT /api/dm/messages/{id} ─────────────────────────────────────────────
+    public record EditDirectMessageRequest(string Content);
+
+    [HttpPut("messages/{id:long}")]
+    public async Task<IActionResult> EditMessage(long id, EditDirectMessageRequest req)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.DirectMessages.FindAsync(id);
+
+        if (message is null)            return NotFound();
+        if (message.AuthorId != userId) return Forbid();
+
+        message.Content   = req.Content;
+        message.IsEdited  = true;
+        message.UpdatedAt = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+        await db.Entry(message).Reference(m => m.Author).LoadAsync();
+
+        var dto = ToDto(message);
+        await hub.Clients.Group(Group(message.ConversationId)).SendAsync("DirectMessageEdited", dto);
+
+        return Ok(dto);
+    }
+
+    // ── DELETE /api/dm/messages/{id} ──────────────────────────────────────────
+    [HttpDelete("messages/{id:long}")]
+    public async Task<IActionResult> DeleteMessage(long id)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.DirectMessages.FindAsync(id);
+
+        if (message is null)            return NotFound();
+        if (message.AuthorId != userId) return Forbid();
+
+        var conversationId = message.ConversationId;
+
+        db.DirectMessages.Remove(message);
+        await db.SaveChangesAsync();
+
+        await hub.Clients.Group(Group(conversationId)).SendAsync("DirectMessageDeleted", new { id, conversationId });
+
+        return NoContent();
+    }
+
+    private static DirectMessageDto ToDto(DirectMessage m) =>
+        new(m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
+            m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt);
+}

@@ -22,6 +22,23 @@ public class ChatHub : Hub
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, channelId);
     }
 
+    // ── Direct message conversations ─────────────────────────────────────────
+
+    // Group key is prefixed so DM rooms never collide with text-channel groups,
+    // which are keyed by raw channelId (e.g. a channel and a conversation sharing ID "5").
+    // Matches the "dm-{conversationId}" naming DirectMessagesController broadcasts to.
+    private static string ConversationGroup(string conversationId) => $"dm-{conversationId}";
+
+    public async Task JoinConversation(string conversationId)
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, ConversationGroup(conversationId));
+    }
+
+    public async Task LeaveConversation(string conversationId)
+    {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, ConversationGroup(conversationId));
+    }
+
     // ── Voice channels ────────────────────────────────────────────────────────
 
     // Group key is prefixed so voice and text rooms never collide (e.g. "voice_42")
