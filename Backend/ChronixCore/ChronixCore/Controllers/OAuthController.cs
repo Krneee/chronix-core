@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using ChronixCore.Data;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -72,7 +73,7 @@ public class OAuthProviderController : ControllerBase
     // Reads the user ID from the auth claims set during login (JWT / cookie auth).
     private int GetCurrentUserId()
     {
-        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var claim = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
         if (claim == null || !int.TryParse(claim, out var userId))
             throw new UnauthorizedAccessException("No valid user ID found in the authentication token.");
 
