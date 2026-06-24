@@ -18,6 +18,18 @@ function closeFriendsPanel() {
     chatArea.style.display = "flex";
 }
 
+// Open the 1:1 chat with a friend. On the DM page (where directmessages.js
+// defines selectFriend) we just swap the friends panel for the conversation;
+// from anywhere else we navigate to the DM page focused on that friend.
+function openChatWithFriend(friendId) {
+    if (typeof selectFriend === "function") {
+        closeFriendsPanel();
+        selectFriend(friendId);
+    } else {
+        window.location.href = `html/directmessages/directmessages.html?friendId=${friendId}`;
+    }
+}
+
 async function loadFriends() {
     try {
         const friends = await api.get("/friendships");
@@ -31,11 +43,14 @@ async function loadFriends() {
         friends.forEach((f) => {
             const row = document.createElement("div");
             row.className = "friend-row";
+            row.style.cursor = "pointer";
+            row.title = "Open chat";
             row.innerHTML = `
                 <div class="avatar" data-color="1">${(f.friend.displayName || f.friend.username || "?").slice(0, 1).toUpperCase()}</div>
                 <div class="name">${f.friend.displayName || f.friend.username}</div>
                 <div class="sub">${f.friend.status === 1 ? "Online" : "Offline"}</div>
             `;
+            row.addEventListener("click", () => openChatWithFriend(f.friend.id));
             friendsList.appendChild(row);
         });
     } catch (err) {

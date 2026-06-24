@@ -251,4 +251,9 @@ document.getElementById("home-link").addEventListener("click", () => {
     window.location.href = "../../index.html";
 });
 
+// Clicking the DM icon again toggles back to the server view.
+document.getElementById("dm-home-toggle").addEventListener("click", () => {
+    window.location.href = "../../index.html";
+});
+
 init();
