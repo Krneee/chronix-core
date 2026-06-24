@@ -118,8 +118,10 @@ public class InvitesController(MyDbContext db) : ControllerBase
     {
         var userId = User.GetUserId();
 
-        if (!await db.ServerMembers.AnyAsync(m => m.ServerId == serverId && m.UserId == userId))
-            return Forbid();
+        // Only the server owner may invite people to the server.
+        var server = await db.Servers.FindAsync(serverId);
+        if (server is null) return NotFound("Server not found.");
+        if (server.OwnerId != userId) return Forbid();
 
         if (!await db.Users.AnyAsync(u => u.Id == req.TargetUserId))
             return NotFound("Target user not found.");
@@ -150,10 +152,9 @@ public class InvitesController(MyDbContext db) : ControllerBase
         // invite.Server isn't loaded after the insert, and User.Identity.Name is null
         // because inbound claim mapping is disabled — fetch both explicitly so the
         // response DTO doesn't throw a NullReferenceException.
-        var serverName  = await db.Servers.Where(s => s.Id == serverId).Select(s => s.Name).FirstAsync();
         var creatorName = await db.Users.Where(u => u.Id == userId).Select(u => u.Username).FirstAsync();
 
-        return StatusCode(201, new DirectInviteDto(invite.Id, invite.ServerId, serverName, creatorName, invite.Status, invite.CreatedAt, invite.ExpiresAt));
+        return StatusCode(201, new DirectInviteDto(invite.Id, invite.ServerId, server.Name, creatorName, invite.Status, invite.CreatedAt, invite.ExpiresAt));
     }
 
     // GET /api/invites/received

@@ -1,75 +1,7 @@
-const channelInfo = {
-    general: { subtitle: "This is the central place for everything important." },
-    announcements: { subtitle: "Important news about the server." },
-    projects: { subtitle: "Everything about ongoing projects." },
-    design: { subtitle: "Design ideas and feedback." },
-    feedback: { subtitle: "Tell us what we can do better." },
-    support: { subtitle: "We help each other out here." },
-};
-
-const channels = {
-    general: [
-        {
-            author: "Chronix Bot",
-            bot: true,
-            color: 1,
-            time: "09:15",
-            dateLabel: "Tuesday, May 14, 2024",
-            html: "Welcome to our server! 👋<br>Glad to have you here. Please read our <span class=\"mention\">#rules</span> and feel free to introduce yourself in <span class=\"mention\">#introductions</span>.",
-        },
-        {
-            author: "Lena",
-            color: 2,
-            time: "09:32",
-            html: "Hi everyone! I'm new here 🙂",
-        },
-        {
-            author: "MaxMustermann",
-            color: 1,
-            time: "09:34",
-            html: "Welcome <span class=\"mention\">@Lena</span>! Have fun in the community!",
-        },
-        {
-            author: "DevJonas",
-            color: 3,
-            time: "09:40",
-            html: "Feel free to reach out if you have any questions!",
-            code: {
-                lang: "JS",
-                lines: [
-                    "<span class=\"kw\">function</span> <span class=\"fn\">greet</span>(name) {",
-                    "    <span class=\"kw\">return</span> <span class=\"str\">`Hello ${name}!`</span>;",
-                    "}",
-                    "",
-                    "console.log(<span class=\"fn\">greet</span>(<span class=\"str\">'Community'</span>));",
-                ],
-            },
-            reactions: [{ emoji: "❤", count: 12 }],
-        },
-        {
-            author: "Lena",
-            color: 2,
-            time: "09:42",
-            html: "Thanks! Looking forward to chatting here :)",
-            reactions: [{ emoji: "❤", count: 5 }],
-        },
-    ],
-    announcements: [
-        { author: "Chronix Bot", bot: true, color: 1, time: "08:00", html: "Today from 6 PM: Community update." },
-    ],
-    projects: [
-        { author: "DevJonas", color: 3, time: "10:12", html: "New project board is live." },
-    ],
-    design: [],
-    feedback: [],
-    support: [],
-};
-
-const voiceChannelMeta = {
-    lounge: { name: "Lounge", locked: false },
-    gaming: { name: "Gaming", locked: false },
-    meeting: { name: "Meeting", locked: true },
-};
+// Channels are loaded per-server from the backend. channelInfo/channels hold
+// in-memory UI state (subtitles + locally shown messages) keyed per channel.
+const channelInfo = {};
+const channels = {};
 
 const messagesEl = document.getElementById("chat-messages");
 const chatTitleEl = document.getElementById("chat-title");
@@ -85,7 +17,11 @@ let activeChannel = "general";
 // ── Server state (loaded from the backend, no longer hardcoded) ─────────────
 let myServers = [];
 let activeServerId = null;
+let isOwner = false;
+let pendingChannelType = 0;
 const serverRailItems = document.getElementById("server-rail-items");
+const channelListEl = document.getElementById("channel-list");
+const voiceChannelListEl = document.getElementById("voice-channel-list");
 
 function initials(name) {
     return (name || "?").slice(0, 1).toUpperCase();
@@ -193,17 +129,6 @@ async function renderDirectMessages() {
     }
 }
 
-function toggleVoiceChannel(id) {
-    const meta = voiceChannelMeta[id];
-    if (!meta) return;
-
-    if (currentVoiceChannelId === id) {
-        leaveVoiceChannel();
-    } else {
-        joinVoiceChannel(id, meta.name, meta.locked);
-    }
-}
-
 function switchChannel(channel) {
     activeChannel = channel;
     document.querySelectorAll(".channel[data-channel]").forEach((el) => {
@@ -258,12 +183,20 @@ async function selectServer(server) {
     document.getElementById("open-dm-btn").classList.remove("active");
     renderServerRail();
 
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    isOwner = !!(me && server.ownerId === me.id);
+
     document.getElementById("server-card-name").textContent = server.name;
     document.getElementById("server-desc").textContent = server.description || "";
-    document.getElementById("add-friends-btn").style.display = "inline-flex";
     document.getElementById("invite-friends-panel").style.display = "none";
 
+    // Owner-only controls: inviting friends and creating channels.
+    document.getElementById("add-friends-btn").style.display = isOwner ? "inline-flex" : "none";
+    document.getElementById("add-text-channel-btn").style.display = isOwner ? "inline" : "none";
+    document.getElementById("add-voice-channel-btn").style.display = isOwner ? "inline" : "none";
+
     await loadServerMembers(server.id);
+    await loadChannels(server.id);
 }
 
 async function loadServerMembers(serverId) {
@@ -435,9 +368,109 @@ async function declineServerInvite(id) {
     }
 }
 
-document.querySelectorAll(".channel[data-channel]").forEach((el) => {
-    el.addEventListener("click", () => switchChannel(el.dataset.channel));
-});
+// ── Channels ──────────────────────────────────────────────────────────────
+
+async function loadChannels(serverId) {
+    try {
+        const list = await api.get(`/servers/${serverId}/channels`);
+        renderChannels(list);
+    } catch (err) {
+        channelListEl.innerHTML = `<div class="channel">Error: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function renderChannels(list) {
+    // The API serializes ChannelType as a string ("Text"/"Voice"); accept the
+    // numeric form too in case that ever changes.
+    const isText  = (c) => c.type === "Text"  || c.type === 0;
+    const isVoice = (c) => c.type === "Voice" || c.type === 1;
+    const text  = list.filter(isText).sort((a, b) => a.position - b.position);
+    const voice = list.filter(isVoice).sort((a, b) => a.position - b.position);
+
+    channelListEl.innerHTML = "";
+    text.forEach((ch) => {
+        const el = document.createElement("div");
+        el.className = "channel";
+        el.dataset.channelId = ch.id;
+        el.innerHTML = `<span class="hash">#</span> ${escapeHtml(ch.name)}`;
+        el.addEventListener("click", () => selectTextChannel(ch));
+        channelListEl.appendChild(el);
+    });
+
+    voiceChannelListEl.innerHTML = "";
+    voice.forEach((ch) => {
+        const group = document.createElement("div");
+        group.className = "voice-channel-group";
+        group.dataset.voiceChannel = String(ch.id);
+
+        const chEl = document.createElement("div");
+        chEl.className = "channel voice";
+        chEl.textContent = `🔊 ${ch.name}`;
+        chEl.addEventListener("click", () => {
+            if (typeof currentVoiceChannelId !== "undefined" && currentVoiceChannelId === String(ch.id)) {
+                leaveVoiceChannel();
+            } else {
+                joinVoiceChannel(String(ch.id), ch.name, false);
+            }
+        });
+
+        const parts = document.createElement("div");
+        parts.className = "voice-participants";
+        group.appendChild(chEl);
+        group.appendChild(parts);
+        voiceChannelListEl.appendChild(group);
+    });
+
+    if (text.length) {
+        selectTextChannel(text[0]);
+    } else {
+        chatTitleEl.textContent = "No channels yet";
+        chatSubtitleEl.textContent = isOwner ? "Create one with the + button." : "";
+        messagesEl.innerHTML = "";
+    }
+}
+
+function selectTextChannel(ch) {
+    activeChannel = `c${ch.id}`;
+    channelListEl.querySelectorAll(".channel").forEach((el) =>
+        el.classList.toggle("active", el.dataset.channelId === String(ch.id)));
+    chatTitleEl.textContent = `# ${ch.name}`;
+    chatSubtitleEl.textContent = ch.topic || "";
+    chatInputEl.placeholder = `Message #${ch.name}`;
+    renderMessages(activeChannel);
+}
+
+// Electron has no window.prompt(), so channel creation uses a modal too.
+function openCreateChannelModal(type) {
+    if (!activeServerId) return;
+    pendingChannelType = type;
+    document.getElementById("create-channel-title").textContent =
+        type === 1 ? "Create voice channel" : "Create text channel";
+    document.getElementById("create-channel-name").value = "";
+    document.getElementById("create-channel-error").textContent = "";
+    document.getElementById("create-channel-modal").style.display = "flex";
+    document.getElementById("create-channel-name").focus();
+}
+
+function closeCreateChannelModal() {
+    document.getElementById("create-channel-modal").style.display = "none";
+}
+
+async function submitCreateChannel() {
+    const errEl = document.getElementById("create-channel-error");
+    const name = document.getElementById("create-channel-name").value.trim();
+    if (name.length < 1) {
+        errEl.textContent = "Enter a channel name.";
+        return;
+    }
+    try {
+        await api.post(`/servers/${activeServerId}/channels`, { name, type: pendingChannelType });
+        closeCreateChannelModal();
+        await loadChannels(activeServerId);
+    } catch (err) {
+        errEl.textContent = `Could not create: ${err.message}`;
+    }
+}
 
 sendBtn.addEventListener("click", sendMessage);
 chatInputEl.addEventListener("keydown", (e) => {
@@ -450,10 +483,6 @@ document.getElementById("open-settings-btn").addEventListener("click", () => {
 
 document.getElementById("open-dm-btn").addEventListener("click", () => {
     window.location.href = "html/directmessages/directmessages.html";
-});
-
-document.querySelectorAll(".voice-channel-group").forEach((group) => {
-    group.querySelector(".channel.voice").addEventListener("click", () => toggleVoiceChannel(group.dataset.voiceChannel));
 });
 
 document.getElementById("voice-mute-btn").addEventListener("click", (e) => {
@@ -470,10 +499,19 @@ document.getElementById("voice-disconnect-btn").addEventListener("click", () => 
 
 document.getElementById("add-server-btn").addEventListener("click", openCreateServerModal);
 document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
+document.getElementById("header-members-btn").addEventListener("click", toggleInviteFriends);
 document.getElementById("create-server-submit").addEventListener("click", submitCreateServer);
 document.getElementById("create-server-cancel").addEventListener("click", closeCreateServerModal);
 document.getElementById("create-server-name").addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitCreateServer();
+});
+
+document.getElementById("add-text-channel-btn").addEventListener("click", () => openCreateChannelModal(0));
+document.getElementById("add-voice-channel-btn").addEventListener("click", () => openCreateChannelModal(1));
+document.getElementById("create-channel-submit").addEventListener("click", submitCreateChannel);
+document.getElementById("create-channel-cancel").addEventListener("click", closeCreateChannelModal);
+document.getElementById("create-channel-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitCreateChannel();
 });
 
 renderCurrentUser();
