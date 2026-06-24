@@ -57,18 +57,11 @@
         </nav>
 
         <aside class="channel-sidebar">
-            <div class="server-name">Phoenix Hub <span class="caret">▾</span></div>
+            <div class="server-name" id="server-name-label">Select a server <span class="caret">▾</span></div>
 
             <div class="channel-section">
-                <div class="section-label"><span>Channels</span><span class="add-btn">+</span></div>
-                <div class="channel-list" id="channel-list">
-                    <div class="channel active" data-channel="general"><span class="hash">#</span> general</div>
-                    <div class="channel" data-channel="announcements"><span class="hash">#</span> announcements</div>
-                    <div class="channel" data-channel="projects"><span class="hash">#</span> projects</div>
-                    <div class="channel" data-channel="design"><span class="hash">#</span> design</div>
-                    <div class="channel" data-channel="feedback"><span class="hash">#</span> feedback</div>
-                    <div class="channel" data-channel="support"><span class="hash">#</span> support</div>
-                </div>
+                <div class="section-label"><span>Channels</span><span class="add-btn" id="add-text-channel-btn" title="Create channel">+</span></div>
+                <div class="channel-list" id="channel-list"></div>
             </div>
 
             <div class="channel-section">
@@ -254,6 +247,34 @@
         <button class="dm-show-all">Show all ›</button>
     </footer>
 
+</div>
+
+<!-- Create-server dialog (Electron has no window.prompt) -->
+<div id="create-server-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:320px; color:#fff;">
+        <h3 style="margin:0 0 12px;">Create a server</h3>
+        <input id="create-server-name" type="text" placeholder="Server name" maxlength="100"
+               style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box;" />
+        <div id="create-server-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-top:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button id="create-server-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;">Cancel</button>
+            <button id="create-server-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">Create</button>
+        </div>
+    </div>
+</div>
+
+<!-- Create-channel dialog -->
+<div id="create-channel-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:320px; color:#fff;">
+        <h3 style="margin:0 0 12px;">Create channel</h3>
+        <input id="create-channel-name" type="text" placeholder="channel-name" maxlength="100"
+               style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box;" />
+        <div id="create-channel-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-top:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button id="create-channel-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;">Cancel</button>
+            <button id="create-channel-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">Create</button>
+        </div>
+    </div>
 </div>
 
 <script>
