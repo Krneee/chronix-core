@@ -130,6 +130,14 @@ public class Program
         // ─────────────────────────────────────────────────────────────────────
         var app = builder.Build();
 
+        // Apply any pending EF Core migrations on startup so the schema exists in
+        // every environment (the deployed container has no `dotnet ef` available).
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MyDbContext>();
+            db.Database.Migrate();
+        }
+
         // ── Middleware pipeline ───────────────────────────────────────────────
         if (app.Environment.IsDevelopment())
         {
