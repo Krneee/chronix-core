@@ -4,14 +4,12 @@ using Microsoft.EntityFrameworkCore;
 namespace ChronixCore.Data;
 
 // Records compare by value, not by reference â€" ideal for read-only API responses
-// â"€â"€ DTOs â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
-
 // Never expose PasswordHash â€" only return what the client actually needs
 public record UserDto(int Id, string Username, string DisplayName, string? AvatarUrl, UserStatus Status);
 
 public record FriendshipDto(int Id, FriendshipStatus Status, UserDto Friend, DateTime CreatedAt);
 
-public record ServerDto(int Id, string Name, string? Description, string? IconUrl, bool IsPublic);
+public record ServerDto(int Id, string Name, string? Description, string? IconUrl, bool IsPublic, int OwnerId);
 
 // A member of a server, paired with the user info needed to render the member list
 public record ServerMemberDto(int Id, int ServerId, string? Nickname, DateTime JoinedAt, UserDto User);
@@ -46,8 +44,6 @@ public record DirectMessageDto(long Id, int ConversationId, int AuthorId, string
 public record NotificationDto(long Id, int UserId, NotificationType Type, long ReferenceId, bool IsRead, DateTime CreatedAt);
 
 public record NotificationSettingsDto(int Id, int UserId, int ServerId, bool MuteAll, bool MuteMentions, bool MuteDirectMessages);
-
-// â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 public class MyDbContext : DbContext
 {
@@ -224,19 +220,19 @@ public class MyDbContext : DbContext
     public Task<List<ServerDto>> GetPublicServersAsync() =>
         Servers
             .Where(s => s.IsPublic)
-            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
+            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic, s.OwnerId))
             .ToListAsync();
 
     public Task<List<ServerDto>> GetServersByOwnerAsync(int ownerId) =>
         Servers
             .Where(s => s.OwnerId == ownerId)
-            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
+            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic, s.OwnerId))
             .ToListAsync();
 
     public Task<ServerDto?> GetServerByIdAsync(int id) =>
         Servers
             .Where(s => s.Id == id)
-            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
+            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic, s.OwnerId))
             .FirstOrDefaultAsync();
     
     // Returns all members of a server, ordered by when they joined
@@ -258,7 +254,7 @@ public class MyDbContext : DbContext
         ServerMembers
             .Where(m => m.UserId == userId)
             .Select(m => new ServerDto(m.Server.Id, m.Server.Name, m.Server.Description, m.Server.IconUrl,
-                m.Server.IsPublic))
+                m.Server.IsPublic, m.Server.OwnerId))
             .ToListAsync();
 
     // True if the user is already a member of the server
