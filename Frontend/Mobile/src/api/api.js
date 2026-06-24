@@ -1,0 +1,59 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+// Points at the deployed backend by default so the app works out of the box.
+// For local development against `dotnet run`, override it with setApiBaseUrl()
+// (e.g. http://<your-lan-ip>:5278/api — Android emulators can't reach localhost).
+const DEFAULT_API_BASE_URL = "http://joqsfz2iotfe767mjoap45lv.173.249.10.33.sslip.io/api";
+
+const TOKEN_KEY = "chronix_token";
+const USER_KEY = "chronix_user";
+
+let apiBaseUrl = DEFAULT_API_BASE_URL;
+
+export function setApiBaseUrl(url) {
+    apiBaseUrl = url;
+}
+
+export async function getToken() {
+    return AsyncStorage.getItem(TOKEN_KEY);
+}
+
+export async function setSession(token, user) {
+    await AsyncStorage.setItem(TOKEN_KEY, token);
+    await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+export async function getStoredUser() {
+    const raw = await AsyncStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+}
+
+export async function clearSession() {
+    await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
+}
+
+async function apiRequest(path, options = {}) {
+    const token = await getToken();
+    const res = await fetch(`${apiBaseUrl}${path}`, {
+        headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        ...options,
+    });
+
+    if (!res.ok) {
+        const message = await res.text();
+        throw new Error(message || `Request failed with status ${res.status}`);
+    }
+
+    if (res.status === 204) return null;
+    return res.json();
+}
+
+export const api = {
+    get: (path) => apiRequest(path),
+    post: (path, body) => apiRequest(path, { method: "POST", body: JSON.stringify(body) }),
+    patch: (path, body) => apiRequest(path, { method: "PATCH", body: JSON.stringify(body) }),
+    delete: (path, body) => apiRequest(path, { method: "DELETE", body: JSON.stringify(body) }),
+};
