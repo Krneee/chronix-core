@@ -71,15 +71,6 @@ const voiceChannelMeta = {
     meeting: { name: "Meeting", locked: true },
 };
 
-const members = [
-    { name: "Lena", color: 2, status: "away", sub: "Typing...", crown: true },
-    { name: "DevJonas", color: 3, status: "online", sub: "Online" },
-    { name: "TechSarah", color: 5, status: "away", sub: "In a meeting" },
-    { name: "Alex", color: 4, status: "online", sub: "Online" },
-    { name: "Mia", color: 6, status: "online", sub: "Online" },
-    { name: "Chris", color: 3, status: "online", sub: "Online" },
-];
-
 const messagesEl = document.getElementById("chat-messages");
 const chatTitleEl = document.getElementById("chat-title");
 const chatSubtitleEl = document.getElementById("chat-subtitle");
@@ -91,8 +82,19 @@ const dmListEl = document.getElementById("dm-list");
 
 let activeChannel = "general";
 
+// ── Server state (loaded from the backend, no longer hardcoded) ─────────────
+let myServers = [];
+let activeServerId = null;
+const serverRailItems = document.getElementById("server-rail-items");
+
 function initials(name) {
-    return name.slice(0, 1).toUpperCase();
+    return (name || "?").slice(0, 1).toUpperCase();
+}
+
+function escapeHtml(value) {
+    const div = document.createElement("div");
+    div.textContent = value ?? "";
+    return div.innerHTML;
 }
 
 function renderCurrentUser() {
@@ -164,23 +166,6 @@ function renderMessages(channel) {
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-function renderMembers() {
-    memberListEl.innerHTML = "";
-    members.forEach((m) => {
-        const el = document.createElement("div");
-        el.className = "member";
-        el.innerHTML = `
-            <div class="avatar" data-color="${m.color}">${initials(m.name)}</div>
-            <div class="member-info">
-                <div class="name">${m.name} ${m.crown ? "👑" : ""}</div>
-                <div class="sub"><span class="status-dot ${m.status}"></span> ${m.sub}</div>
-            </div>
-        `;
-        memberListEl.appendChild(el);
-    });
-    onlineCountEl.textContent = members.length;
-}
-
 async function renderDirectMessages() {
     try {
         const friends = await api.get("/friendships");
@@ -245,6 +230,194 @@ function sendMessage() {
     renderMessages(activeChannel);
 }
 
+// ── Servers ─────────────────────────────────────────────────────────────────
+
+async function loadServers() {
+    try {
+        myServers = await api.get("/servers/mine");
+    } catch (err) {
+        myServers = [];
+    }
+    renderServerRail();
+}
+
+function renderServerRail() {
+    serverRailItems.innerHTML = "";
+    myServers.forEach((s) => {
+        const el = document.createElement("div");
+        el.className = "rail-icon" + (s.id === activeServerId ? " active" : "");
+        el.title = s.name;
+        el.textContent = initials(s.name);
+        el.addEventListener("click", () => selectServer(s));
+        serverRailItems.appendChild(el);
+    });
+}
+
+async function selectServer(server) {
+    activeServerId = server.id;
+    document.getElementById("open-dm-btn").classList.remove("active");
+    renderServerRail();
+
+    document.getElementById("server-card-name").textContent = server.name;
+    document.getElementById("server-desc").textContent = server.description || "";
+    document.getElementById("add-friends-btn").style.display = "inline-flex";
+    document.getElementById("invite-friends-panel").style.display = "none";
+
+    await loadServerMembers(server.id);
+}
+
+async function loadServerMembers(serverId) {
+    try {
+        const members = await api.get(`/servers/${serverId}/members`);
+        renderServerMembers(members);
+    } catch (err) {
+        memberListEl.innerHTML = `<div class="member">Error: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function renderServerMembers(members) {
+    memberListEl.innerHTML = "";
+    members.forEach((m) => {
+        const u = m.user;
+        const name = m.nickname || u.displayName || u.username;
+        const online = u.status === 1;
+        const el = document.createElement("div");
+        el.className = "member";
+        el.innerHTML = `
+            <div class="avatar" data-color="1">${initials(name)}</div>
+            <div class="member-info">
+                <div class="name">${escapeHtml(name)}</div>
+                <div class="sub"><span class="status-dot ${online ? "online" : "offline"}"></span> ${online ? "Online" : "Offline"}</div>
+            </div>
+        `;
+        memberListEl.appendChild(el);
+    });
+    // Member count is now driven by real data, not a hardcoded number.
+    onlineCountEl.textContent = members.length;
+    document.getElementById("stat-members").textContent = members.length;
+}
+
+async function createServer() {
+    const name = (prompt("Server name:") || "").trim();
+    if (name.length < 2) return;
+    try {
+        const server = await api.post("/servers", { name, isPublic: false });
+        await loadServers();
+        selectServer(server);
+    } catch (err) {
+        alert(`Could not create server: ${err.message}`);
+    }
+}
+
+// Toggle a small panel that lists friends who aren't members yet, each with an Invite button.
+async function toggleInviteFriends() {
+    if (!activeServerId) return;
+    const panel = document.getElementById("invite-friends-panel");
+    if (panel.style.display === "block") {
+        panel.style.display = "none";
+        return;
+    }
+    panel.style.display = "block";
+    panel.innerHTML = `<div class="member">Loading…</div>`;
+
+    try {
+        const [friends, members] = await Promise.all([
+            api.get("/friendships"),
+            api.get(`/servers/${activeServerId}/members`),
+        ]);
+        const memberIds = new Set(members.map((m) => m.user.id));
+        const invitable = friends.filter((f) => !memberIds.has(f.friend.id));
+
+        if (!invitable.length) {
+            panel.innerHTML = `<div class="member">All friends are already members.</div>`;
+            return;
+        }
+
+        panel.innerHTML = "";
+        invitable.forEach((f) => {
+            const name = f.friend.displayName || f.friend.username;
+            const row = document.createElement("div");
+            row.className = "member";
+            row.innerHTML = `
+                <div class="avatar" data-color="1">${initials(name)}</div>
+                <div class="member-info"><div class="name">${escapeHtml(name)}</div></div>
+            `;
+            const btn = document.createElement("button");
+            btn.className = "add-friend-submit";
+            btn.textContent = "Invite";
+            btn.addEventListener("click", async () => {
+                btn.disabled = true;
+                btn.textContent = "…";
+                try {
+                    await api.post(`/servers/${activeServerId}/invites/send`, { targetUserId: f.friend.id });
+                    btn.textContent = "Invited ✓";
+                } catch (err) {
+                    btn.disabled = false;
+                    btn.textContent = "Invite";
+                    alert(`Could not invite: ${err.message}`);
+                }
+            });
+            row.appendChild(btn);
+            panel.appendChild(row);
+        });
+    } catch (err) {
+        panel.innerHTML = `<div class="member">Error: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+// ── Server invites the current user has received ────────────────────────────
+
+async function loadReceivedInvites() {
+    const el = document.getElementById("server-invites");
+    try {
+        const invites = await api.get("/invites/received");
+        el.innerHTML = "";
+        invites.forEach((inv) => {
+            const box = document.createElement("div");
+            box.className = "invite-banner";
+            box.style.cssText = "background:#23314a;color:#fff;padding:8px 12px;border-radius:8px;margin-bottom:8px;font-size:13px;";
+            box.innerHTML = `<div style="margin-bottom:6px;"><strong>${escapeHtml(inv.creatorName)}</strong> invited you to <strong>${escapeHtml(inv.serverName)}</strong></div>`;
+
+            const accept = document.createElement("button");
+            accept.className = "add-friend-submit";
+            accept.style.marginRight = "6px";
+            accept.textContent = "Accept";
+            accept.addEventListener("click", () => acceptServerInvite(inv.id));
+
+            const decline = document.createElement("button");
+            decline.className = "friend-action-btn decline";
+            decline.textContent = "Decline";
+            decline.addEventListener("click", () => declineServerInvite(inv.id));
+
+            box.appendChild(accept);
+            box.appendChild(decline);
+            el.appendChild(box);
+        });
+    } catch (err) {
+        // Non-fatal: just show nothing.
+    }
+}
+
+async function acceptServerInvite(id) {
+    try {
+        const server = await api.post(`/invites/${id}/accept`);
+        await loadServers();
+        await loadReceivedInvites();
+        if (server && server.id) selectServer(server);
+    } catch (err) {
+        alert(`Could not accept invite: ${err.message}`);
+    }
+}
+
+async function declineServerInvite(id) {
+    try {
+        await api.delete(`/invites/${id}/decline`);
+        await loadReceivedInvites();
+    } catch (err) {
+        alert(`Could not decline invite: ${err.message}`);
+    }
+}
+
 document.querySelectorAll(".channel[data-channel]").forEach((el) => {
     el.addEventListener("click", () => switchChannel(el.dataset.channel));
 });
@@ -278,7 +451,11 @@ document.getElementById("voice-deafen-btn").addEventListener("click", (e) => {
 
 document.getElementById("voice-disconnect-btn").addEventListener("click", () => leaveVoiceChannel());
 
+document.getElementById("add-server-btn").addEventListener("click", createServer);
+document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
+
 renderCurrentUser();
-renderMembers();
 renderDirectMessages();
 renderMessages(activeChannel);
+loadServers();
+loadReceivedInvites();
