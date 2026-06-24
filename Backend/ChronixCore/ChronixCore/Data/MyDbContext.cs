@@ -1,12 +1,12 @@
-﻿using ChronixCore.Model;
+using ChronixCore.Model;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Data;
 
-// Records compare by value, not by reference â€” ideal for read-only API responses
-// â”€â”€ DTOs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Records compare by value, not by reference â€" ideal for read-only API responses
+// â"€â"€ DTOs â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
-// Never expose PasswordHash â€” only return what the client actually needs
+// Never expose PasswordHash â€" only return what the client actually needs
 public record UserDto(int Id, string Username, string DisplayName, string? AvatarUrl, UserStatus Status);
 
 public record FriendshipDto(int Id, FriendshipStatus Status, UserDto Friend, DateTime CreatedAt);
@@ -16,7 +16,7 @@ public record ServerDto(int Id, string Name, string? Description, string? IconUr
 // A member of a server, paired with the user info needed to render the member list
 public record ServerMemberDto(int Id, int ServerId, string? Nickname, DateTime JoinedAt, UserDto User);
 
-// Only expose which providers are linked â€” never the tokens themselves
+// Only expose which providers are linked â€" never the tokens themselves
 public record OAuthProviderDto(int Id, string Provider, DateTime LinkedAt, DateTime TokenExpiresAt);
 
 // Invite link info the client needs to display or share
@@ -47,7 +47,7 @@ public record NotificationDto(long Id, int UserId, NotificationType Type, long R
 
 public record NotificationSettingsDto(int Id, int UserId, int ServerId, bool MuteAll, bool MuteMentions, bool MuteDirectMessages);
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 public class MyDbContext : DbContext
 {
@@ -117,7 +117,7 @@ public class MyDbContext : DbContext
             .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status))
             .FirstOrDefaultAsync();
 
-    // Returns the full entity â€” needed for password validation during login
+    // Returns the full entity â€" needed for password validation during login
     public Task<User?> FindUserByEmailAsync(string email) =>
         Users.FirstOrDefaultAsync(u => u.Email == email);
 
@@ -129,9 +129,66 @@ public class MyDbContext : DbContext
             .Select(o => new OAuthProviderDto(o.Id, o.Provider, o.LinkedAt, o.TokenExpiresAt))
             .ToListAsync();
 
-    // Finds a provider entry by provider name + external user ID â€” used during OAuth login
+    // Finds a provider entry by provider name + external user ID â€" used during OAuth login
     public Task<OAuthProvider?> FindOAuthProviderAsync(string provider, string providerUserId) =>
         OAuthProviders.FirstOrDefaultAsync(o => o.Provider == provider && o.ProviderUserId == providerUserId);
+
+    // Links an OAuth provider to a user's account, or updates tokens if already linked.
+    // Throws InvalidOperationException if the provider account belongs to a different user.
+    public async Task<OAuthProviderDto> HandleOAuthCallbackAsync(
+        int userId,
+        string provider,
+        string providerUserId,
+        string accessToken,
+        string? refreshToken,
+        DateTime tokenExpiresAt)
+    {
+        var existing = await OAuthProviders
+            .FirstOrDefaultAsync(o => o.Provider == provider && o.ProviderUserId == providerUserId);
+
+        if (existing != null && existing.UserId != userId)
+            throw new InvalidOperationException(
+                "This " + provider + " account is already linked to a different user.");
+
+        if (existing != null)
+            
+        {
+            existing.AccessToken = accessToken;
+            existing.RefreshToken = refreshToken;
+            existing.TokenExpiresAt = tokenExpiresAt;
+        }
+        else
+        {
+            existing = new OAuthProvider
+            {
+                UserId = userId,
+                Provider = provider,
+                ProviderUserId = providerUserId,
+                AccessToken = accessToken,
+                RefreshToken = refreshToken,
+                TokenExpiresAt = tokenExpiresAt,
+                LinkedAt = DateTime.UtcNow
+            };
+            OAuthProviders.Add(existing);
+        }
+
+        await SaveChangesAsync();
+        return new OAuthProviderDto(existing.Id, existing.Provider, existing.LinkedAt, existing.TokenExpiresAt);
+    }
+
+    // Removes the OAuth provider link. Returns false if no matching record was found.
+    public async Task<bool> UnlinkProviderAsync(int userId, int providerId)
+    {
+        var provider = await OAuthProviders
+            .FirstOrDefaultAsync(o => o.Id == providerId && o.UserId == userId);
+
+        if (provider == null)
+            return false;
+
+        OAuthProviders.Remove(provider);
+        await SaveChangesAsync();
+        return true;
+    }
     
     public Task<List<FriendshipDto>> GetFriendsAsync(int userId) =>
         Friendships
@@ -218,7 +275,7 @@ public class MyDbContext : DbContext
             .Select(i => new InviteDto(i.Id, i.Code, i.MaxUses, i.UsesCount, i.ExpiresAt, i.Creator.Username))
             .ToListAsync();
 
-    // Looks up an invite by its short code â€” used when someone clicks an invite link
+    // Looks up an invite by its short code â€" used when someone clicks an invite link
     public Task<Invite?> FindInviteByCodeAsync(string code) =>
         Invites.FirstOrDefaultAsync(i => i.Code == code);
 
@@ -274,7 +331,7 @@ public class MyDbContext : DbContext
             .FirstOrDefaultAsync();
 
 
-    // Returns the latest messages in a channel, newest first â€” use limit for pagination
+    // Returns the latest messages in a channel, newest first â€" use limit for pagination
     public Task<List<MessageDto>> GetMessagesByChannelAsync(int channelId, int limit = 50) =>
         Messages
             .Where(m => m.ChannelId == channelId)
