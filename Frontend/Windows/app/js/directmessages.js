@@ -6,9 +6,15 @@ const servers = [
     { name: "Nature Hub", color: "#2e6b4f", icon: "🍃" },
 ];
 
-const conversations = {};
+// SignalR hub lives next to the API (strip the trailing "/api").
+const HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
+
+const convoByFriend = {};      // friendId -> conversationId
+const renderedIds = new Set(); // message ids currently on screen (reset on conversation switch)
 let friends = [];
 let activeFriendId = null;
+let activeConversationId = null;
+let hubConnection = null;
 
 const dmRailEl = document.getElementById("dm-rail");
 const serverListEl = document.getElementById("server-list");
@@ -22,8 +28,25 @@ function initials(name) {
     return (name || "?").slice(0, 1).toUpperCase();
 }
 
+// Render user-supplied text as plain text, never HTML, to avoid breaking the
+// layout (or injecting markup) when a message contains "<", "&" etc.
+function escapeHtml(value) {
+    const div = document.createElement("div");
+    div.textContent = value ?? "";
+    return div.innerHTML;
+}
+
+function formatTime(iso) {
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+}
+
+function currentUser() {
+    return JSON.parse(localStorage.getItem("chronix_user") || "null");
+}
+
 function renderCurrentUser() {
-    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    const user = currentUser();
     if (!user) return;
 
     const displayName = user.displayName || user.username;
@@ -67,60 +90,128 @@ function renderFriendRail() {
     });
 }
 
-function renderConversation() {
-    messagesEl.innerHTML = "";
-    const messages = conversations[activeFriendId] || [];
-    messages.forEach((msg) => {
-        const el = document.createElement("div");
-        el.className = "message";
-        el.innerHTML = `
-            <div class="avatar" data-color="${msg.color}">${initials(msg.author)}</div>
-            <div class="message-content">
-                <div class="message-header">
-                    <span class="author">${msg.author}</span>
-                    <span class="time">${msg.time}</span>
-                </div>
-                <div class="text">${msg.html}</div>
+// ── Message rendering ──────────────────────────────────────────────────────
+
+function appendMessage(msg) {
+    // Both the POST response and the realtime echo carry the same message, so
+    // dedupe by id to render each message exactly once.
+    if (renderedIds.has(msg.id)) return;
+    renderedIds.add(msg.id);
+
+    const me = currentUser();
+    const mine = me && msg.authorId === me.id;
+
+    const el = document.createElement("div");
+    el.className = "message";
+    el.dataset.messageId = msg.id;
+    el.innerHTML = `
+        <div class="avatar" data-color="${mine ? 1 : 2}">${initials(msg.authorName)}</div>
+        <div class="message-content">
+            <div class="message-header">
+                <span class="author">${escapeHtml(msg.authorName)}</span>
+                <span class="time">${formatTime(msg.createdAt)}${msg.isEdited ? " (edited)" : ""}</span>
             </div>
-        `;
-        messagesEl.appendChild(el);
-    });
+            <div class="text">${escapeHtml(msg.content)}</div>
+        </div>
+    `;
+    messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-function selectFriend(friendId) {
+function updateMessage(msg) {
+    const row = messagesEl.querySelector(`[data-message-id="${msg.id}"]`);
+    if (!row) return;
+    row.querySelector(".text").textContent = msg.content;
+    const time = row.querySelector(".time");
+    if (time) time.textContent = `${formatTime(msg.createdAt)} (edited)`;
+}
+
+function removeMessage(id) {
+    const row = messagesEl.querySelector(`[data-message-id="${id}"]`);
+    if (row) row.remove();
+    renderedIds.delete(id);
+}
+
+// ── Realtime (SignalR) ─────────────────────────────────────────────────────
+
+function getHubConnection() {
+    if (hubConnection) return hubConnection;
+
+    hubConnection = new signalR.HubConnectionBuilder()
+        .withUrl(HUB_URL, { accessTokenFactory: () => localStorage.getItem("chronix_token") })
+        .withAutomaticReconnect()
+        .build();
+
+    // Only update the UI for the conversation that's currently open.
+    hubConnection.on("ReceiveDirectMessage", (msg) => {
+        if (msg.conversationId === activeConversationId) appendMessage(msg);
+    });
+    hubConnection.on("DirectMessageEdited", (msg) => {
+        if (msg.conversationId === activeConversationId) updateMessage(msg);
+    });
+    hubConnection.on("DirectMessageDeleted", ({ id, conversationId }) => {
+        if (conversationId === activeConversationId) removeMessage(id);
+    });
+
+    return hubConnection;
+}
+
+async function ensureHubStarted() {
+    const conn = getHubConnection();
+    if (conn.state === signalR.HubConnectionState.Disconnected) {
+        await conn.start();
+    }
+    return conn;
+}
+
+// ── Conversation handling ──────────────────────────────────────────────────
+
+async function selectFriend(friendId) {
     activeFriendId = friendId;
     const friend = friends.find((f) => f.friend.id === friendId);
     if (!friend) return;
 
     const name = friend.friend.displayName || friend.friend.username;
-
-    if (!conversations[friendId]) {
-        conversations[friendId] = [
-            { author: name, color: 2, time: "", html: `This is the beginning of your direct message history with <strong>${name}</strong>.` },
-        ];
-    }
-
     chatTitleEl.textContent = name;
     chatSubtitleEl.textContent = friend.friend.status === 1 ? "Online" : "Offline";
     renderFriendRail();
-    renderConversation();
+
+    messagesEl.innerHTML = "";
+    renderedIds.clear();
+
+    try {
+        // Opens the 1:1 conversation (returns the existing one if it already exists).
+        const convo = await api.post("/dm/conversations", { recipientUserId: friendId, isGroup: false });
+        convoByFriend[friendId] = convo.id;
+
+        const conn = await ensureHubStarted();
+        // Leave the previously open conversation group, join the new one.
+        if (activeConversationId && activeConversationId !== convo.id) {
+            try { await conn.invoke("LeaveConversation", String(activeConversationId)); } catch (_) {}
+        }
+        activeConversationId = convo.id;
+        await conn.invoke("JoinConversation", String(convo.id));
+
+        // History comes back newest-first; reverse so the oldest is at the top.
+        const history = await api.get(`/dm/conversations/${convo.id}/messages`);
+        history.reverse().forEach(appendMessage);
+    } catch (err) {
+        chatSubtitleEl.textContent = `Error loading conversation: ${err.message}`;
+    }
 }
 
-function sendMessage() {
+async function sendMessage() {
     const text = chatInputEl.value.trim();
-    if (!text || !activeFriendId) return;
+    if (!text || !activeConversationId) return;
 
-    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
-    if (!conversations[activeFriendId]) conversations[activeFriendId] = [];
-    conversations[activeFriendId].push({
-        author: user ? (user.displayName || user.username) : "You",
-        color: 1,
-        time: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
-        html: text,
-    });
     chatInputEl.value = "";
-    renderConversation();
+    try {
+        const msg = await api.post(`/dm/conversations/${activeConversationId}/messages`, { content: text });
+        appendMessage(msg); // realtime echo for the same id is deduped
+    } catch (err) {
+        chatSubtitleEl.textContent = `Could not send: ${err.message}`;
+        chatInputEl.value = text; // restore so the user doesn't lose their text
+    }
 }
 
 async function init() {
@@ -133,6 +224,10 @@ async function init() {
         chatSubtitleEl.textContent = `Error loading friends: ${err.message}`;
         return;
     }
+
+    // Start the realtime connection up front so messages arrive even before the
+    // first conversation is opened.
+    try { await ensureHubStarted(); } catch (_) {}
 
     if (!friends.length) {
         chatTitleEl.textContent = "No friends yet";
