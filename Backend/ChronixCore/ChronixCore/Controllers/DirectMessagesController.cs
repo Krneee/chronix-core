@@ -54,7 +54,8 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
                             && c.Members.Count == 2
                             && c.Members.Any(m => m.UserId == userId)
                             && c.Members.Any(m => m.UserId == otherId))
-                .Select(c => new DirectConversationDto(c.Id, c.IsGroup, c.GroupName, c.CreatedAt))
+                .Select(c => new DirectConversationDto(c.Id, c.IsGroup, c.GroupName, c.CreatedAt,
+                    c.Members.Select(m => new UserDto(m.User.Id, m.User.Username, m.User.DisplayName, m.User.AvatarUrl, m.User.Status)).ToList()))
                 .FirstOrDefaultAsync();
             if (existing is not null) return Ok(existing);
 
@@ -71,8 +72,13 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             db.DirectConversations.Add(convo);
             await db.SaveChangesAsync();
 
+            var convoMembers = await db.Users
+                .Where(u => u.Id == userId || u.Id == otherId)
+                .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status))
+                .ToListAsync();
+
             return CreatedAtAction(nameof(GetConversations), null,
-                new DirectConversationDto(convo.Id, convo.IsGroup, convo.GroupName, convo.CreatedAt));
+                new DirectConversationDto(convo.Id, convo.IsGroup, convo.GroupName, convo.CreatedAt, convoMembers));
         }
 
         // Group conversation: creator is always a member
@@ -97,8 +103,13 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         db.DirectConversations.Add(group);
         await db.SaveChangesAsync();
 
+        var groupMembers = await db.Users
+            .Where(u => memberIds.Contains(u.Id))
+            .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status))
+            .ToListAsync();
+
         return CreatedAtAction(nameof(GetConversations), null,
-            new DirectConversationDto(group.Id, group.IsGroup, group.GroupName, group.CreatedAt));
+            new DirectConversationDto(group.Id, group.IsGroup, group.GroupName, group.CreatedAt, groupMembers));
     }
 
     // ── GET /api/dm/conversations/{conversationId}/messages ───────────────────

@@ -39,7 +39,7 @@ public record MessageAttachmentDto(int Id, long MessageId, string FileName, stri
 
 public record MessageReactionDto(int Id, long MessageId, int UserId, string Username, string Emoji, DateTime CreatedAt);
 
-public record DirectConversationDto(int Id, bool IsGroup, string? GroupName, DateTime CreatedAt);
+public record DirectConversationDto(int Id, bool IsGroup, string? GroupName, DateTime CreatedAt, List<UserDto> Members);
 
 public record DirectMessageDto(long Id, int ConversationId, int AuthorId, string AuthorName, string Content, bool IsEdited, long? ReplyToId, DateTime CreatedAt, DateTime UpdatedAt);
 
@@ -353,11 +353,14 @@ public class MyDbContext : DbContext
             .ToListAsync();
 
 
-    // Returns all conversations a user is a member of
+    // Returns all conversations a user is a member of, newest first
     public Task<List<DirectConversationDto>> GetConversationsByUserAsync(int userId) =>
         DirectConversations
             .Where(c => c.Members.Any(m => m.UserId == userId))
-            .Select(c => new DirectConversationDto(c.Id, c.IsGroup, c.GroupName, c.CreatedAt))
+            .OrderByDescending(c => c.CreatedAt)
+            .Select(c => new DirectConversationDto(
+                c.Id, c.IsGroup, c.GroupName, c.CreatedAt,
+                c.Members.Select(m => new UserDto(m.User.Id, m.User.Username, m.User.DisplayName, m.User.AvatarUrl, m.User.Status)).ToList()))
             .ToListAsync();
 
     // Returns the latest messages in a DM conversation, newest first
@@ -368,7 +371,6 @@ public class MyDbContext : DbContext
             .Take(limit)
             .Select(m => new DirectMessageDto(m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName, m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
             .ToListAsync();
-
 
     // Returns all unread notifications for a user, newest first
     public Task<List<NotificationDto>> GetUnreadNotificationsAsync(int userId) =>
