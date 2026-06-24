@@ -247,10 +247,8 @@ async function selectServer(server) {
     document.getElementById("server-desc").textContent = server.description || "";
     document.getElementById("invite-friends-panel").style.display = "none";
 
-    // Owner-only controls: inviting friends and creating channels.
+    // Inviting friends stays owner-only; the channel "+" buttons are always visible.
     document.getElementById("add-friends-btn").style.display = isOwner ? "inline-flex" : "none";
-    document.getElementById("add-text-channel-btn").style.display = isOwner ? "inline" : "none";
-    document.getElementById("add-voice-channel-btn").style.display = isOwner ? "inline" : "none";
 
     await loadServerMembers(server.id);
     await loadChannels(server.id);
