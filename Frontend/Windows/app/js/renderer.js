@@ -297,15 +297,32 @@ function renderServerMembers(members) {
     document.getElementById("stat-members").textContent = members.length;
 }
 
-async function createServer() {
-    const name = (prompt("Server name:") || "").trim();
-    if (name.length < 2) return;
+// Electron's renderer has no window.prompt(), so server creation uses a modal.
+function openCreateServerModal() {
+    document.getElementById("create-server-name").value = "";
+    document.getElementById("create-server-error").textContent = "";
+    document.getElementById("create-server-modal").style.display = "flex";
+    document.getElementById("create-server-name").focus();
+}
+
+function closeCreateServerModal() {
+    document.getElementById("create-server-modal").style.display = "none";
+}
+
+async function submitCreateServer() {
+    const errEl = document.getElementById("create-server-error");
+    const name = document.getElementById("create-server-name").value.trim();
+    if (name.length < 2) {
+        errEl.textContent = "Name must be at least 2 characters.";
+        return;
+    }
     try {
         const server = await api.post("/servers", { name, isPublic: false });
+        closeCreateServerModal();
         await loadServers();
         selectServer(server);
     } catch (err) {
-        alert(`Could not create server: ${err.message}`);
+        errEl.textContent = `Could not create: ${err.message}`;
     }
 }
 
@@ -451,8 +468,13 @@ document.getElementById("voice-deafen-btn").addEventListener("click", (e) => {
 
 document.getElementById("voice-disconnect-btn").addEventListener("click", () => leaveVoiceChannel());
 
-document.getElementById("add-server-btn").addEventListener("click", createServer);
+document.getElementById("add-server-btn").addEventListener("click", openCreateServerModal);
 document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
+document.getElementById("create-server-submit").addEventListener("click", submitCreateServer);
+document.getElementById("create-server-cancel").addEventListener("click", closeCreateServerModal);
+document.getElementById("create-server-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitCreateServer();
+});
 
 renderCurrentUser();
 renderDirectMessages();
