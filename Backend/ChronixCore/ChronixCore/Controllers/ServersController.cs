@@ -25,7 +25,7 @@ public class ServersController : ControllerBase
     public async Task<IActionResult> GetServers()
     {
         var servers = await _dbContext.Servers
-            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic))
+            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic, s.OwnerId))
             .ToListAsync();
         return Ok(servers);
     }
@@ -72,7 +72,18 @@ public class ServersController : ControllerBase
         _dbContext.Servers.Add(server);
         await _dbContext.SaveChangesAsync();
 
-        var dto = new ServerDto(server.Id, server.Name, server.Description, server.IconUrl,  server.IsPublic);
+        // Every new server starts with a default text channel so members can chat right away.
+        _dbContext.Channels.Add(new Channels
+        {
+            ServerId  = server.Id,
+            Name      = "allgemein",
+            Type      = ChannelType.Text,
+            Position  = 0,
+            CreatedAt = DateTime.UtcNow
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var dto = new ServerDto(server.Id, server.Name, server.Description, server.IconUrl, server.IsPublic, server.OwnerId);
         return CreatedAtAction(nameof(GetServer), new { id = server.Id }, dto);
     }
     
@@ -92,7 +103,7 @@ public class ServersController : ControllerBase
 
         await _dbContext.SaveChangesAsync();
 
-        var dto = new ServerDto(server.Id, server.Name, server.Description, server.IconUrl, server.IsPublic);
+        var dto = new ServerDto(server.Id, server.Name, server.Description, server.IconUrl, server.IsPublic, server.OwnerId);
         return Ok(dto);
     }
     
