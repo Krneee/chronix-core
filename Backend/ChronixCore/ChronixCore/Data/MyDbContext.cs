@@ -4,8 +4,6 @@ using Microsoft.EntityFrameworkCore;
 namespace ChronixCore.Data;
 
 // Records compare by value, not by reference â€" ideal for read-only API responses
-// â"€â"€ DTOs â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
-
 // Never expose PasswordHash â€" only return what the client actually needs
 public record UserDto(int Id, string Username, string DisplayName, string? AvatarUrl, UserStatus Status);
 
@@ -46,8 +44,6 @@ public record DirectMessageDto(long Id, int ConversationId, int AuthorId, string
 public record NotificationDto(long Id, int UserId, NotificationType Type, long ReferenceId, bool IsRead, DateTime CreatedAt);
 
 public record NotificationSettingsDto(int Id, int UserId, int ServerId, bool MuteAll, bool MuteMentions, bool MuteDirectMessages);
-
-// â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 public class MyDbContext : DbContext
 {
