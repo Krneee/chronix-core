@@ -37,6 +37,31 @@ function escapeHtml(value) {
     return div.innerHTML;
 }
 
+// Caches user avatars so DMs can show profile pictures.
+const avatarCache = {};
+async function getAvatarUrl(userId) {
+    if (userId in avatarCache) return avatarCache[userId];
+    try {
+        const u = await api.get(`/users/${userId}`);
+        avatarCache[userId] = u.avatarUrl || null;
+    } catch (_) {
+        avatarCache[userId] = null;
+    }
+    return avatarCache[userId];
+}
+function applyAvatar(avatarEl, userId, name) {
+    if (!avatarEl) return;
+    avatarEl.textContent = initials(name);
+    getAvatarUrl(userId).then((url) => {
+        if (url) {
+            avatarEl.style.backgroundImage = `url("${url}")`;
+            avatarEl.style.backgroundSize = "cover";
+            avatarEl.style.backgroundPosition = "center";
+            avatarEl.textContent = "";
+        }
+    });
+}
+
 function formatTime(iso) {
     const d = new Date(iso);
     return isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
@@ -51,8 +76,16 @@ function renderCurrentUser() {
     if (!user) return;
 
     const displayName = user.displayName || user.username;
+    avatarCache[user.id] = user.avatarUrl || null;
     document.querySelectorAll(".profile .avatar").forEach((el) => {
-        el.textContent = initials(displayName);
+        if (user.avatarUrl) {
+            el.style.backgroundImage = `url("${user.avatarUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+            el.textContent = "";
+        } else {
+            el.textContent = initials(displayName);
+        }
     });
 
     const profileNameEl = document.querySelector(".profile-name");
@@ -117,7 +150,7 @@ function appendMessage(msg) {
     el.className = "message";
     el.dataset.messageId = msg.id;
     el.innerHTML = `
-        <div class="avatar" data-color="${mine ? 1 : 2}">${initials(msg.authorName)}</div>
+        <div class="avatar" data-color="${mine ? 1 : 2}"></div>
         <div class="message-content">
             <div class="message-header">
                 <span class="author">${escapeHtml(msg.authorName)}</span>
@@ -126,6 +159,7 @@ function appendMessage(msg) {
             <div class="text">${escapeHtml(msg.content)}</div>
         </div>
     `;
+    applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }

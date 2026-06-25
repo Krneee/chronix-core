@@ -40,14 +40,61 @@ function escapeHtml(value) {
     return div.innerHTML;
 }
 
+// Shows the server's profile image in the "About this server" banner,
+// or falls back to the default CSS gradient when there's no image.
+function applyServerBanner(iconUrl) {
+    const banner = document.getElementById("server-banner");
+    if (!banner) return;
+    banner.style.backgroundImage = iconUrl ? `url("${iconUrl}")` : "";
+    banner.style.backgroundSize = "cover";
+    banner.style.backgroundPosition = "center";
+}
+
+// Caches each user's avatar so chats can show profile pictures without
+// refetching for every message.
+const avatarCache = {};
+async function getAvatarUrl(userId) {
+    if (userId in avatarCache) return avatarCache[userId];
+    try {
+        const u = await api.get(`/users/${userId}`);
+        avatarCache[userId] = u.avatarUrl || null;
+    } catch (_) {
+        avatarCache[userId] = null;
+    }
+    return avatarCache[userId];
+}
+// Shows initials immediately, then swaps in the profile picture once loaded.
+function applyAvatar(avatarEl, userId, name) {
+    if (!avatarEl) return;
+    avatarEl.textContent = initials(name);
+    getAvatarUrl(userId).then((url) => {
+        if (url) {
+            avatarEl.style.backgroundImage = `url("${url}")`;
+            avatarEl.style.backgroundSize = "cover";
+            avatarEl.style.backgroundPosition = "center";
+            avatarEl.textContent = "";
+        }
+    });
+}
+
 function renderCurrentUser() {
     const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
     if (!user) return;
 
     const displayName = user.displayName || user.username;
 
+    // Prime the cache so the user's own messages show their picture instantly.
+    avatarCache[user.id] = user.avatarUrl || null;
+
     document.querySelectorAll(".profile .avatar, .user-bar .avatar").forEach((el) => {
-        el.textContent = initials(displayName);
+        if (user.avatarUrl) {
+            el.style.backgroundImage = `url("${user.avatarUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+            el.textContent = "";
+        } else {
+            el.textContent = initials(displayName);
+        }
     });
 
     const profileNameEl = document.querySelector(".profile-name");
@@ -174,7 +221,7 @@ function appendChannelMessage(msg) {
     const el = document.createElement("div");
     el.className = "message";
     el.innerHTML = `
-        <div class="avatar" data-color="1">${initials(msg.authorName)}</div>
+        <div class="avatar" data-color="1"></div>
         <div class="message-content">
             <div class="message-header">
                 <span class="author">${escapeHtml(msg.authorName)}</span>
@@ -183,6 +230,7 @@ function appendChannelMessage(msg) {
             <div class="text">${escapeHtml(msg.content)}</div>
         </div>
     `;
+    applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
@@ -264,6 +312,7 @@ async function selectServer(server) {
     if (nameEl) nameEl.innerHTML = `${escapeHtml(server.name)} <span class="caret">▾</span>`;
     document.getElementById("server-card-name").textContent = server.name;
     document.getElementById("server-desc").textContent = server.description || "";
+    applyServerBanner(server.iconUrl);
     document.getElementById("invite-friends-panel").style.display = "none";
 
     // Inviting friends stays owner-only; the channel "+" buttons are always visible.
@@ -587,6 +636,21 @@ document.getElementById("open-settings-btn").addEventListener("click", () => {
     window.location.href = "html/settings/settings.html";
 });
 
+// Profile dropdown (top right) → Settings (more entries can be added later).
+document.getElementById("profile-btn").addEventListener("click", (e) => {
+    if (e.target.closest("#profile-menu")) return; // clicks inside the menu are handled separately
+    const menu = document.getElementById("profile-menu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+});
+document.getElementById("profile-settings-btn").addEventListener("click", () => {
+    window.location.href = "html/settings/settings.html";
+});
+document.addEventListener("click", (e) => {
+    const menu = document.getElementById("profile-menu");
+    const btn = document.getElementById("profile-btn");
+    if (menu && menu.style.display === "block" && !btn.contains(e.target)) menu.style.display = "none";
+});
+
 document.getElementById("open-dm-btn").addEventListener("click", () => {
     window.location.href = "html/directmessages/directmessages.html";
 });
@@ -644,6 +708,7 @@ async function submitEditServer() {
         activeServer = { ...activeServer, name: updated.name, iconUrl: updated.iconUrl };
         document.getElementById("server-name-label").innerHTML = `${escapeHtml(updated.name)} <span class="caret">▾</span>`;
         document.getElementById("server-card-name").textContent = updated.name;
+        applyServerBanner(updated.iconUrl);
         await loadServers(); // refresh the rail labels
     } catch (err) {
         errEl.textContent = `Could not save: ${err.message}`;
