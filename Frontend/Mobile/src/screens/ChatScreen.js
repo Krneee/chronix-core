@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
@@ -11,13 +11,18 @@ import {
     View,
 } from "react-native";
 import { useHeaderHeight } from "@react-navigation/elements";
+import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { dmApi } from "../api/dm";
 import { useAuth } from "../auth/AuthContext";
 import { mockChannels, channelInfo } from "../data/mockChannels";
-import { colors } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 
 export default function ChatScreen({ route, navigation }) {
+    const { colors } = useTheme();
+    const insets = useSafeAreaInsets();
+    const styles = useMemo(() => createStyles(colors, insets.bottom), [colors, insets.bottom]);
     const { mode, friendId, channelKey, title, subtitle } = route.params;
     const isDm = mode === "dm";
     const { user } = useAuth();
@@ -86,47 +91,67 @@ export default function ChatScreen({ route, navigation }) {
 
     const renderItem = ({ item }) => {
         const authorName = isDm ? item.authorName : item.author;
-        const time = isDm ? new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) : item.time;
+        const time = isDm
+            ? new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+            : item.time;
         const text = isDm ? item.content : item.text;
+        const isOwn = isDm
+            ? item.authorId === user?.id
+            : authorName === (user?.displayName || user?.username || "You");
+
+        const bubbleContent = (
+            <>
+                <View style={styles.messageHeader}>
+                    {!isOwn ? <Text style={styles.author}>{authorName}</Text> : null}
+                    {item.bot ? (
+                        <View style={styles.botBadge}>
+                            <Text style={styles.botBadgeText}>BOT</Text>
+                        </View>
+                    ) : null}
+                    <Text style={[styles.time, isOwn && styles.timeOwn]}>{time}</Text>
+                </View>
+                <Text style={[styles.text, isOwn && styles.textOwn]}>{text}</Text>
+
+                {item.code ? (
+                    <View style={styles.codeBlock}>
+                        <Text style={styles.codeLang}>{item.code.lang}</Text>
+                        {item.code.lines.map((line, i) => (
+                            <Text key={i} style={styles.codeLine}>
+                                {line || " "}
+                            </Text>
+                        ))}
+                    </View>
+                ) : null}
+
+                {item.reactions?.length ? (
+                    <View style={styles.reactions}>
+                        {item.reactions.map((r, i) => (
+                            <View key={i} style={styles.reaction}>
+                                <Text style={styles.reactionText}>
+                                    {r.emoji} {r.count}
+                                </Text>
+                            </View>
+                        ))}
+                    </View>
+                ) : null}
+            </>
+        );
 
         return (
-            <View style={styles.message}>
-                <Avatar name={authorName} colorIndex={item.color || (isDm && item.authorId === user?.id ? 1 : 2)} />
-                <View style={styles.messageContent}>
-                    <View style={styles.messageHeader}>
-                        <Text style={styles.author}>{authorName}</Text>
-                        {item.bot ? (
-                            <View style={styles.botBadge}>
-                                <Text style={styles.botBadgeText}>BOT</Text>
-                            </View>
-                        ) : null}
-                        <Text style={styles.time}>{time}</Text>
-                    </View>
-                    <Text style={styles.text}>{text}</Text>
-
-                    {item.code ? (
-                        <View style={styles.codeBlock}>
-                            <Text style={styles.codeLang}>{item.code.lang}</Text>
-                            {item.code.lines.map((line, i) => (
-                                <Text key={i} style={styles.codeLine}>
-                                    {line || " "}
-                                </Text>
-                            ))}
-                        </View>
-                    ) : null}
-
-                    {item.reactions?.length ? (
-                        <View style={styles.reactions}>
-                            {item.reactions.map((r, i) => (
-                                <View key={i} style={styles.reaction}>
-                                    <Text style={styles.reactionText}>
-                                        {r.emoji} {r.count}
-                                    </Text>
-                                </View>
-                            ))}
-                        </View>
-                    ) : null}
-                </View>
+            <View style={[styles.message, isOwn && styles.messageOwn]}>
+                {!isOwn ? <Avatar name={authorName} colorIndex={item.color || 2} size={34} /> : null}
+                {isOwn ? (
+                    <LinearGradient
+                        colors={[colors.accentStart, colors.accentEnd]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={[styles.bubble, styles.bubbleOwn]}
+                    >
+                        {bubbleContent}
+                    </LinearGradient>
+                ) : (
+                    <View style={[styles.bubble, styles.bubbleOther]}>{bubbleContent}</View>
+                )}
             </View>
         );
     };
@@ -175,17 +200,27 @@ export default function ChatScreen({ route, navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors, insetBottom) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
     subtitle: { color: colors.textMuted, fontSize: 12, padding: 12, paddingBottom: 0 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
-    list: { padding: 16, gap: 16 },
-    message: { flexDirection: "row", gap: 12 },
-    messageContent: { flex: 1, minWidth: 0 },
+    list: { padding: 16, gap: 12 },
+    message: { flexDirection: "row", gap: 10, alignItems: "flex-end" },
+    messageOwn: { flexDirection: "row-reverse" },
+    bubble: { maxWidth: "78%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
+    bubbleOther: {
+        backgroundColor: colors.bgSidebar,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderBottomLeftRadius: 4,
+    },
+    bubbleOwn: { borderBottomRightRadius: 4 },
     messageHeader: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 2 },
-    author: { color: colors.text, fontWeight: "600", fontSize: 14 },
+    author: { color: colors.text, fontWeight: "700", fontSize: 13 },
     time: { color: colors.textMuted, fontSize: 11 },
+    timeOwn: { color: "rgba(255,255,255,0.8)" },
     text: { color: colors.textBody, fontSize: 14, lineHeight: 20 },
+    textOwn: { color: "#ffffff" },
     botBadge: { backgroundColor: colors.accentStart, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
     botBadgeText: { color: "white", fontSize: 10, fontWeight: "700" },
     codeBlock: {
@@ -197,7 +232,7 @@ const styles = StyleSheet.create({
         padding: 12,
     },
     codeLang: { color: colors.textMuted, fontSize: 10, marginBottom: 4 },
-    codeLine: { color: colors.textBody, fontSize: 13, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace" },
+    codeLine: { color: "#c9cad6", fontSize: 13, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace" },
     reactions: { flexDirection: "row", gap: 6, marginTop: 8 },
     reaction: {
         backgroundColor: colors.bgInput,
@@ -212,23 +247,26 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
-        padding: 14,
+        paddingHorizontal: 14,
+        paddingTop: 12,
+        paddingBottom: insetBottom + 12,
         borderTopColor: colors.border,
         borderTopWidth: 1,
+        backgroundColor: colors.bgTopbar,
     },
     input: {
         flex: 1,
         backgroundColor: colors.bgInput,
-        borderRadius: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 11,
         color: colors.text,
         fontSize: 14,
     },
     sendBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 10,
+        width: 44,
+        height: 44,
+        borderRadius: 14,
         backgroundColor: colors.accentStart,
         alignItems: "center",
         justifyContent: "center",

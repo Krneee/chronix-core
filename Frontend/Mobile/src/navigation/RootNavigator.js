@@ -4,12 +4,13 @@ import { useAuth } from "../auth/AuthContext";
 import LoginScreen from "../screens/LoginScreen";
 import RegisterScreen from "../screens/RegisterScreen";
 import AppTabs from "./AppTabs";
-import { colors } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 
 const Stack = createNativeStackNavigator();
 
 export default function RootNavigator() {
     const { user, isLoading } = useAuth();
+    const { colors } = useTheme();
 
     if (isLoading) {
         return (
@@ -20,7 +21,7 @@ export default function RootNavigator() {
     }
 
     return (
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
             {user ? (
                 <Stack.Screen name="App" component={AppTabs} />
             ) : (

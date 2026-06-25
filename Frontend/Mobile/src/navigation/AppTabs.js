@@ -1,23 +1,117 @@
 import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DirectMessagesScreen from "../screens/DirectMessagesScreen";
 import FriendsScreen from "../screens/FriendsScreen";
 import ServersScreen from "../screens/ServersScreen";
 import ServerDetailScreen from "../screens/ServerDetailScreen";
 import ChatScreen from "../screens/ChatScreen";
 import SettingsScreen from "../screens/SettingsScreen";
-import { colors } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 
 const Tabs = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
-const screenOptions = {
-    headerStyle: { backgroundColor: colors.bgTopbar },
-    headerTintColor: colors.text,
+const TAB_META = {
+    Servers: { icon: "grid", label: "Servers" },
+    "Direct Messages": { icon: "chatbubbles", label: "Messages" },
+    Friends: { icon: "people", label: "Friends" },
+    Settings: { icon: "settings", label: "Settings" },
 };
 
+// Nested stack routes that take over the full screen — the tab bar hides for them
+// so it never overlaps the chat input or member list.
+const FULLSCREEN_ROUTES = ["Chat", "ServerDetail"];
+
+function DockTabBar({ state, navigation }) {
+    const { colors } = useTheme();
+    const insets = useSafeAreaInsets();
+
+    const focusedRoute = state.routes[state.index];
+    const nestedRouteName = getFocusedRouteNameFromRoute(focusedRoute);
+    const hidden = nestedRouteName && FULLSCREEN_ROUTES.includes(nestedRouteName);
+
+    // Keep the bar mounted and toggle `display` so it reappears instantly when
+    // returning from Chat/ServerDetail instead of paying a full remount cost.
+    return (
+        <View style={[styles.wrap, { paddingBottom: insets.bottom + 10 }, hidden && styles.hidden]}>
+            <View style={[styles.dock, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
+                {state.routes.map((route, index) => {
+                    const isFocused = state.index === index;
+                    const meta = TAB_META[route.name];
+                    const onPress = () => {
+                        const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+                        if (!isFocused && !event.defaultPrevented) navigation.navigate(route.name);
+                    };
+
+                    return (
+                        <Pressable key={route.key} onPress={onPress} style={styles.item} hitSlop={6}>
+                            <View
+                                style={[
+                                    styles.iconWrap,
+                                    isFocused && { backgroundColor: colors.accentStart + "22" },
+                                ]}
+                            >
+                                <Ionicons
+                                    name={isFocused ? meta.icon : `${meta.icon}-outline`}
+                                    color={isFocused ? colors.accentEnd : colors.textMuted}
+                                    size={21}
+                                />
+                            </View>
+                            <Text
+                                numberOfLines={1}
+                                style={[styles.label, { color: isFocused ? colors.text : colors.textMuted }]}
+                            >
+                                {meta.label}
+                            </Text>
+                        </Pressable>
+                    );
+                })}
+            </View>
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    wrap: {
+        paddingHorizontal: 14,
+        paddingTop: 6,
+        backgroundColor: "transparent",
+    },
+    hidden: { display: "none" },
+    dock: {
+        flexDirection: "row",
+        borderRadius: 22,
+        borderWidth: 1,
+        paddingVertical: 8,
+        paddingHorizontal: 6,
+    },
+    item: { flex: 1, alignItems: "center", gap: 3 },
+    iconWrap: {
+        width: 40,
+        height: 30,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    label: { fontSize: 10.5, fontWeight: "600" },
+});
+
+function useScreenOptions() {
+    const { colors } = useTheme();
+    return {
+        headerStyle: { backgroundColor: colors.bgTopbar },
+        headerTintColor: colors.text,
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: colors.bg },
+    };
+}
+
 function DirectMessagesStack() {
+    const screenOptions = useScreenOptions();
     return (
         <Stack.Navigator screenOptions={screenOptions}>
             <Stack.Screen name="DirectMessagesList" component={DirectMessagesScreen} options={{ headerShown: false }} />
@@ -27,6 +121,7 @@ function DirectMessagesStack() {
 }
 
 function FriendsStack() {
+    const screenOptions = useScreenOptions();
     return (
         <Stack.Navigator screenOptions={screenOptions}>
             <Stack.Screen name="FriendsList" component={FriendsScreen} options={{ headerShown: false }} />
@@ -36,6 +131,7 @@ function FriendsStack() {
 }
 
 function ServersStack() {
+    const screenOptions = useScreenOptions();
     return (
         <Stack.Navigator screenOptions={screenOptions}>
             <Stack.Screen name="ServersList" component={ServersScreen} options={{ headerShown: false }} />
@@ -46,23 +142,11 @@ function ServersStack() {
 }
 
 export default function AppTabs() {
+    const screenOptions = useScreenOptions();
     return (
         <Tabs.Navigator
-            screenOptions={({ route }) => ({
-                headerShown: false,
-                tabBarStyle: { backgroundColor: colors.bgTopbar, borderTopColor: colors.border },
-                tabBarActiveTintColor: colors.accentEnd,
-                tabBarInactiveTintColor: colors.textMuted,
-                tabBarIcon: ({ color, size }) => {
-                    const icons = {
-                        Servers: "grid-outline",
-                        "Direct Messages": "chatbubbles-outline",
-                        Friends: "people-outline",
-                        Settings: "settings-outline",
-                    };
-                    return <Ionicons name={icons[route.name]} color={color} size={size} />;
-                },
-            })}
+            tabBar={(props) => <DockTabBar {...props} />}
+            screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: screenOptions.contentStyle.backgroundColor } }}
         >
             <Tabs.Screen name="Servers" component={ServersStack} />
             <Tabs.Screen name="Direct Messages" component={DirectMessagesStack} />

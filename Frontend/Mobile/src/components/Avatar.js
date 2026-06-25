@@ -1,12 +1,14 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, Text, View } from "react-native";
-import { avatarColorFor, colors, statusColor } from "../theme/theme";
+import { avatarColorFor, statusColor } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 
 export function initials(name) {
     return (name || "?").slice(0, 1).toUpperCase();
 }
 
 export default function Avatar({ name, colorIndex = 1, size = 36, fontSize = 14, status, style }) {
+    const { colors } = useTheme();
     const [start, end] = avatarColorFor(colorIndex);
 
     return (
@@ -25,7 +27,8 @@ export default function Avatar({ name, colorIndex = 1, size = 36, fontSize = 14,
                     style={[
                         styles.statusDot,
                         {
-                            backgroundColor: statusColor(status),
+                            backgroundColor: statusColor(status, colors),
+                            borderColor: colors.bg,
                             width: size * 0.28,
                             height: size * 0.28,
                             borderRadius: size * 0.14,
@@ -45,6 +48,5 @@ const styles = StyleSheet.create({
         right: -2,
         bottom: -2,
         borderWidth: 2,
-        borderColor: colors.bg,
     },
 });

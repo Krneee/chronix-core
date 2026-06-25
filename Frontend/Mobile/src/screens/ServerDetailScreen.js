@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import Avatar from "../components/Avatar";
 import { serversApi } from "../api/servers";
 import { mockChannelList, channelInfo } from "../data/mockChannels";
-import { colors } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 
 export default function ServerDetailScreen({ route, navigation }) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const { serverId, serverName } = route.params;
     const [members, setMembers] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -65,11 +67,11 @@ export default function ServerDetailScreen({ route, navigation }) {
                     data={members}
                     keyExtractor={(item) => String(item.user.id)}
                     contentContainerStyle={styles.memberList}
-                    renderItem={({ item }) => {
+                    renderItem={({ item, index }) => {
                         const name = item.nickname || item.user.displayName || item.user.username;
                         return (
                             <View style={styles.memberRow}>
-                                <Avatar name={name} colorIndex={1} size={30} fontSize={12} status={item.user.status} />
+                                <Avatar name={name} colorIndex={index + 1} size={32} fontSize={13} status={item.user.status} />
                                 <Text style={styles.memberName}>{name}</Text>
                             </View>
                         );
@@ -80,23 +82,34 @@ export default function ServerDetailScreen({ route, navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
     sectionLabel: {
         color: colors.textMuted,
         fontSize: 11,
         textTransform: "uppercase",
         letterSpacing: 0.5,
+        fontWeight: "700",
         paddingHorizontal: 16,
         paddingTop: 16,
         paddingBottom: 8,
     },
-    channelList: { paddingHorizontal: 8 },
-    channelRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 6 },
-    hash: { color: colors.textMuted, fontSize: 14 },
-    channelName: { color: colors.textSecondary, fontSize: 14 },
-    memberList: { paddingHorizontal: 16, gap: 10 },
-    memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
+    channelList: { paddingHorizontal: 12, gap: 4 },
+    channelRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        backgroundColor: colors.bgSidebar,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    hash: { color: colors.accentEnd, fontSize: 15, fontWeight: "700" },
+    channelName: { color: colors.textBody, fontSize: 14, fontWeight: "600" },
+    memberList: { paddingHorizontal: 16, gap: 12, paddingBottom: 16 },
+    memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 2 },
     memberName: { color: colors.text, fontSize: 13, fontWeight: "600" },
     error: { color: colors.danger, padding: 16, fontSize: 13 },
 });

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
     ActivityIndicator,
@@ -13,9 +13,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { serversApi, invitesApi } from "../api/servers";
-import { colors } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 
 export default function ServersScreen({ navigation }) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const [servers, setServers] = useState([]);
     const [invites, setInvites] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -81,7 +83,10 @@ export default function ServersScreen({ navigation }) {
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <View style={styles.header}>
-                <Text style={styles.title}>Servers</Text>
+                <View>
+                    <Text style={styles.eyebrow}>Your space</Text>
+                    <Text style={styles.title}>Servers</Text>
+                </View>
                 <Pressable style={styles.addBtn} onPress={() => setShowCreate((v) => !v)}>
                     <Text style={styles.addBtnText}>{showCreate ? "Cancel" : "+ Create"}</Text>
                 </Pressable>
@@ -111,14 +116,16 @@ export default function ServersScreen({ navigation }) {
                     data={servers}
                     keyExtractor={(item) => String(item.id)}
                     contentContainerStyle={styles.list}
+                    numColumns={2}
+                    columnWrapperStyle={styles.gridRow}
                     ListHeaderComponent={
                         invites.length ? (
-                            <View style={{ gap: 8, marginBottom: 12 }}>
+                            <View style={{ gap: 10, marginBottom: 14 }}>
                                 {invites.map((inv) => (
                                     <View key={inv.id} style={styles.inviteBanner}>
                                         <Text style={styles.inviteText}>
-                                            <Text style={{ fontWeight: "700" }}>{inv.creatorName}</Text> invited you to{" "}
-                                            <Text style={{ fontWeight: "700" }}>{inv.serverName}</Text>
+                                            <Text style={{ fontWeight: "700", color: colors.text }}>{inv.creatorName}</Text> invited you to{" "}
+                                            <Text style={{ fontWeight: "700", color: colors.text }}>{inv.serverName}</Text>
                                         </Text>
                                         <View style={styles.inviteActions}>
                                             <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(inv.id)}>
@@ -134,16 +141,16 @@ export default function ServersScreen({ navigation }) {
                         ) : null
                     }
                     ListEmptyComponent={<Text style={styles.empty}>No servers yet. Create one to get started.</Text>}
-                    renderItem={({ item }) => (
+                    renderItem={({ item, index }) => (
                         <Pressable
-                            style={styles.row}
+                            style={styles.card}
                             onPress={() => navigation.navigate("ServerDetail", { serverId: item.id, serverName: item.name })}
                         >
-                            <Avatar name={item.name} colorIndex={1} size={44} />
-                            <View style={styles.rowInfo}>
-                                <Text style={styles.rowName}>{item.name}</Text>
-                                {item.description ? <Text style={styles.rowSub}>{item.description}</Text> : null}
-                            </View>
+                            <Avatar name={item.name} colorIndex={index + 1} size={50} fontSize={20} />
+                            <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                            <Text style={styles.cardSub} numberOfLines={2}>
+                                {item.description || "Tap to open"}
+                            </Text>
                         </Pressable>
                     )}
                 />
@@ -152,47 +159,67 @@ export default function ServersScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
     header: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
         paddingHorizontal: 20,
-        paddingTop: 16,
-        paddingBottom: 12,
-        borderBottomColor: colors.border,
-        borderBottomWidth: 1,
+        paddingTop: 12,
+        paddingBottom: 14,
     },
-    title: { color: colors.text, fontSize: 18, fontWeight: "700" },
-    addBtn: { backgroundColor: colors.bgInput, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-    addBtnText: { color: colors.text, fontSize: 13, fontWeight: "600" },
-    createRow: { flexDirection: "row", gap: 10, padding: 16 },
+    eyebrow: { color: colors.accentEnd, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 },
+    title: { color: colors.text, fontSize: 24, fontWeight: "800", marginTop: 2 },
+    addBtn: {
+        backgroundColor: colors.accentStart,
+        borderRadius: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 9,
+    },
+    addBtnText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+    createRow: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
     input: {
         flex: 1,
         backgroundColor: colors.bgInput,
         borderWidth: 1,
         borderColor: colors.border,
         color: colors.text,
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
         fontSize: 14,
     },
-    submitBtn: { backgroundColor: colors.accentStart, borderRadius: 8, paddingHorizontal: 16, justifyContent: "center" },
-    submitBtnText: { color: "white", fontWeight: "600", fontSize: 13 },
-    list: { padding: 12, gap: 4 },
-    row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 8 },
-    rowInfo: { flex: 1 },
-    rowName: { color: colors.text, fontSize: 14, fontWeight: "600" },
-    rowSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    submitBtn: { backgroundColor: colors.accentStart, borderRadius: 12, paddingHorizontal: 18, justifyContent: "center" },
+    submitBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+    list: { padding: 14 },
+    gridRow: { gap: 12, marginBottom: 12 },
+    card: {
+        flex: 1,
+        backgroundColor: colors.bgSidebar,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 20,
+        padding: 16,
+        gap: 4,
+        minHeight: 138,
+    },
+    cardName: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 10 },
+    cardSub: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
     empty: { color: colors.textMuted, fontSize: 13, padding: 12 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
-    inviteBanner: { backgroundColor: "#23314a", borderRadius: 8, padding: 12, gap: 8 },
-    inviteText: { color: colors.text, fontSize: 13 },
+    inviteBanner: {
+        backgroundColor: colors.bgElevated,
+        borderWidth: 1,
+        borderColor: colors.accentStart + "55",
+        borderRadius: 16,
+        padding: 14,
+        gap: 10,
+    },
+    inviteText: { color: colors.textBody, fontSize: 13, lineHeight: 18 },
     inviteActions: { flexDirection: "row", gap: 8 },
-    acceptBtn: { backgroundColor: colors.accentStart, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 6 },
-    acceptBtnText: { color: "white", fontSize: 12, fontWeight: "600" },
-    declineBtn: { backgroundColor: colors.bgInput, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 6 },
-    declineBtnText: { color: colors.text, fontSize: 12, fontWeight: "600" },
+    acceptBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
+    acceptBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+    declineBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
+    declineBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
 });

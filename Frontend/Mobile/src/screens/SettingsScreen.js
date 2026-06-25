@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
-import { colors } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 
 const SECTIONS = [
     { key: "account", label: "My Account" },
@@ -15,8 +15,9 @@ const SECTIONS = [
 
 export default function SettingsScreen() {
     const { user, logout } = useAuth();
+    const { colors, palettes, paletteKey, setPaletteKey } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const [panel, setPanel] = useState("account");
-    const [theme, setTheme] = useState("dark");
     const [density, setDensity] = useState("standard");
     const [friendRequests, setFriendRequests] = useState(true);
     const [dmsFromMembers, setDmsFromMembers] = useState(true);
@@ -49,13 +50,13 @@ export default function SettingsScreen() {
                             </View>
                         </View>
 
-                        <Field label="Username" value={user?.username || ""} />
-                        <Field label="Email" value={user?.email ? maskEmail(user.email) : "—"} />
-                        <Field label="Password" value="••••••••" actionLabel="Change" />
+                        <Field styles={styles} label="Username" value={user?.username || ""} />
+                        <Field styles={styles} label="Email" value={user?.email ? maskEmail(user.email) : "—"} />
+                        <Field styles={styles} label="Password" value="••••••••" actionLabel="Change" />
 
                         <Text style={styles.dangerTitle}>Danger Zone</Text>
-                        <DangerField label="Disable Account" sub="Your account will be temporarily hidden." actionLabel="Disable" />
-                        <DangerField label="Delete Account" sub="This action cannot be undone." actionLabel="Delete" danger />
+                        <DangerField styles={styles} label="Disable Account" sub="Your account will be temporarily hidden." actionLabel="Disable" />
+                        <DangerField styles={styles} label="Delete Account" sub="This action cannot be undone." actionLabel="Delete" danger />
                     </View>
                 )}
 
@@ -80,12 +81,16 @@ export default function SettingsScreen() {
                     <View>
                         <Text style={styles.h1}>Privacy & Safety</Text>
                         <ToggleRow
+                            styles={styles}
+                            colors={colors}
                             label="Allow friend requests from anyone"
                             sub="Even from users who aren't on any of your servers."
                             value={friendRequests}
                             onValueChange={setFriendRequests}
                         />
                         <ToggleRow
+                            styles={styles}
+                            colors={colors}
                             label="Direct messages from server members"
                             sub="Allows DMs from members of shared servers."
                             value={dmsFromMembers}
@@ -108,22 +113,33 @@ export default function SettingsScreen() {
                         <Text style={styles.h1}>Appearance</Text>
                         <Text style={styles.label}>Theme</Text>
                         <View style={styles.themeRow}>
-                            <ThemeCard label="Dark" active={theme === "dark"} onPress={() => setTheme("dark")} swatch="#15151d" />
-                            <ThemeCard label="Light" active={theme === "light"} onPress={() => setTheme("light")} swatch="#f2f3f5" />
+                            {Object.entries(palettes).map(([key, palette]) => (
+                                <ThemeCard
+                                    key={key}
+                                    styles={styles}
+                                    label={palette.label}
+                                    active={paletteKey === key}
+                                    onPress={() => setPaletteKey(key)}
+                                    swatch={palette.bgTopbar}
+                                    accentStart={palette.accentStart}
+                                    accentEnd={palette.accentEnd}
+                                    border={palette.border}
+                                />
+                            ))}
                         </View>
 
                         <Text style={styles.label}>Message Display</Text>
-                        <RadioRow label="Standard" active={density === "standard"} onPress={() => setDensity("standard")} />
-                        <RadioRow label="Compact" active={density === "compact"} onPress={() => setDensity("compact")} />
+                        <RadioRow styles={styles} label="Standard" active={density === "standard"} onPress={() => setDensity("standard")} />
+                        <RadioRow styles={styles} label="Compact" active={density === "compact"} onPress={() => setDensity("compact")} />
                     </View>
                 )}
 
                 {panel === "notifications" && (
                     <View>
                         <Text style={styles.h1}>Notifications</Text>
-                        <ToggleRow label="Push Notifications" value={desktopNotifs} onValueChange={setDesktopNotifs} />
-                        <ToggleRow label="Notification Sounds" value={notifSounds} onValueChange={setNotifSounds} />
-                        <ToggleRow label="Only notify on mentions" value={mentionsOnly} onValueChange={setMentionsOnly} />
+                        <ToggleRow styles={styles} colors={colors} label="Push Notifications" value={desktopNotifs} onValueChange={setDesktopNotifs} />
+                        <ToggleRow styles={styles} colors={colors} label="Notification Sounds" value={notifSounds} onValueChange={setNotifSounds} />
+                        <ToggleRow styles={styles} colors={colors} label="Only notify on mentions" value={mentionsOnly} onValueChange={setMentionsOnly} />
                     </View>
                 )}
 
@@ -136,11 +152,11 @@ export default function SettingsScreen() {
                         </View>
                     </View>
                 )}
-            </ScrollView>
 
-            <Pressable style={styles.logoutBtn} onPress={logout}>
-                <Text style={styles.logoutBtnText}>Log Out</Text>
-            </Pressable>
+                <Pressable style={styles.logoutBtn} onPress={logout}>
+                    <Text style={styles.logoutBtnText}>Log Out</Text>
+                </Pressable>
+            </ScrollView>
         </View>
     );
 }
@@ -151,7 +167,7 @@ function maskEmail(email) {
     return `${user.slice(0, 1)}${"•".repeat(Math.max(user.length - 1, 4))}@${domain}`;
 }
 
-function Field({ label, value, actionLabel = "Edit" }) {
+function Field({ styles, label, value, actionLabel = "Edit" }) {
     return (
         <View style={styles.fieldRow}>
             <View style={{ flex: 1 }}>
@@ -165,7 +181,7 @@ function Field({ label, value, actionLabel = "Edit" }) {
     );
 }
 
-function DangerField({ label, sub, actionLabel, danger }) {
+function DangerField({ styles, label, sub, actionLabel, danger }) {
     return (
         <View style={styles.fieldRow}>
             <View style={{ flex: 1 }}>
@@ -179,7 +195,7 @@ function DangerField({ label, sub, actionLabel, danger }) {
     );
 }
 
-function ToggleRow({ label, sub, value, onValueChange }) {
+function ToggleRow({ styles, colors, label, sub, value, onValueChange }) {
     return (
         <View style={styles.toggleRow}>
             <View style={{ flex: 1 }}>
@@ -196,16 +212,19 @@ function ToggleRow({ label, sub, value, onValueChange }) {
     );
 }
 
-function ThemeCard({ label, active, onPress, swatch }) {
+function ThemeCard({ styles, label, active, onPress, swatch, accentStart, accentEnd, border }) {
     return (
         <Pressable style={[styles.themeCard, active && styles.themeCardActive]} onPress={onPress}>
-            <View style={[styles.themePreview, { backgroundColor: swatch }]} />
-            <Text style={styles.themeCardLabel}>{label}</Text>
+            <View style={[styles.themePreview, { backgroundColor: swatch, borderColor: border }]}>
+                <View style={[styles.themePreviewAccent, { backgroundColor: accentStart }]} />
+                <View style={[styles.themePreviewAccent, styles.themePreviewAccent2, { backgroundColor: accentEnd }]} />
+            </View>
+            <Text style={[styles.themeCardLabel, active && styles.themeCardLabelActive]}>{label}</Text>
         </Pressable>
     );
 }
 
-function RadioRow({ label, active, onPress }) {
+function RadioRow({ styles, label, active, onPress }) {
     return (
         <Pressable style={styles.radioRow} onPress={onPress}>
             <View style={[styles.radioOuter, active && styles.radioOuterActive]}>
@@ -216,27 +235,29 @@ function RadioRow({ label, active, onPress }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
-    nav: { flexGrow: 0, flexShrink: 0, height: 52, borderBottomColor: colors.border, borderBottomWidth: 1 },
+    nav: { flexGrow: 0, flexShrink: 0, height: 56, borderBottomColor: colors.border, borderBottomWidth: 1 },
     navContent: { paddingHorizontal: 12, alignItems: "center", gap: 6 },
-    navItem: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, justifyContent: "center" },
-    navItemActive: { backgroundColor: "#2a2740" },
+    navItem: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, justifyContent: "center" },
+    navItemActive: { backgroundColor: colors.accentStart },
     navItemText: { color: colors.textSecondary, fontSize: 13, fontWeight: "600" },
-    navItemTextActive: { color: colors.text },
+    navItemTextActive: { color: "#ffffff" },
     content: { flex: 1 },
     contentInner: { padding: 20, paddingBottom: 32 },
-    h1: { color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 16 },
+    h1: { color: colors.text, fontSize: 20, fontWeight: "800", marginBottom: 16 },
     accountCard: {
         flexDirection: "row",
         alignItems: "center",
         gap: 14,
         backgroundColor: colors.bgSidebar,
-        borderRadius: 10,
-        padding: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 18,
+        padding: 16,
         marginBottom: 20,
     },
-    accountName: { color: colors.text, fontSize: 15, fontWeight: "700" },
+    accountName: { color: colors.text, fontSize: 16, fontWeight: "800" },
     accountTag: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
     fieldRow: {
         flexDirection: "row",
@@ -246,24 +267,24 @@ const styles = StyleSheet.create({
         borderBottomColor: colors.border,
         borderBottomWidth: 1,
     },
-    fieldLabel: { color: colors.textMuted, fontSize: 11, textTransform: "uppercase" },
+    fieldLabel: { color: colors.textMuted, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4 },
     fieldValue: { color: colors.text, fontSize: 14, marginTop: 4 },
-    secondaryBtn: { backgroundColor: colors.bgInput, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 6 },
-    secondaryBtnText: { color: colors.text, fontSize: 12, fontWeight: "600" },
-    dangerTitle: { color: colors.danger, fontSize: 12, fontWeight: "700", textTransform: "uppercase", marginTop: 16, marginBottom: 4 },
-    dangerBtn: { backgroundColor: colors.danger, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 6 },
-    dangerBtnText: { color: "white", fontSize: 12, fontWeight: "600" },
-    dangerOutlineBtn: { borderWidth: 1, borderColor: colors.danger, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 6 },
-    dangerOutlineBtnText: { color: colors.danger, fontSize: 12, fontWeight: "600" },
-    label: { color: colors.textMuted, fontSize: 12, textTransform: "uppercase", marginTop: 16, marginBottom: 8 },
+    secondaryBtn: { backgroundColor: colors.bgInput, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
+    secondaryBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    dangerTitle: { color: colors.danger, fontSize: 12, fontWeight: "800", textTransform: "uppercase", marginTop: 18, marginBottom: 4 },
+    dangerBtn: { backgroundColor: colors.danger, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
+    dangerBtnText: { color: "white", fontSize: 12, fontWeight: "700" },
+    dangerOutlineBtn: { borderWidth: 1, borderColor: colors.danger, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
+    dangerOutlineBtnText: { color: colors.danger, fontSize: 12, fontWeight: "700" },
+    label: { color: colors.textMuted, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4, marginTop: 18, marginBottom: 10 },
     input: {
         backgroundColor: colors.bgInput,
         borderWidth: 1,
         borderColor: colors.border,
         color: colors.text,
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
         fontSize: 14,
     },
     textarea: { minHeight: 80, textAlignVertical: "top" },
@@ -276,33 +297,45 @@ const styles = StyleSheet.create({
         borderBottomWidth: 1,
     },
     toggleLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
-    toggleSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-    primaryBtn: { backgroundColor: colors.accentStart, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 },
-    primaryBtnText: { color: "white", fontSize: 13, fontWeight: "600" },
-    themeRow: { flexDirection: "row", gap: 12 },
-    themeCard: { alignItems: "center", gap: 8, padding: 4, borderRadius: 8, borderWidth: 2, borderColor: "transparent" },
+    toggleSub: { color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 16 },
+    primaryBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+    primaryBtnText: { color: "white", fontSize: 13, fontWeight: "700" },
+    themeRow: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
+    themeCard: { alignItems: "center", gap: 8, padding: 6, borderRadius: 14, borderWidth: 2, borderColor: "transparent" },
     themeCardActive: { borderColor: colors.accentStart },
-    themePreview: { width: 64, height: 44, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-    themeCardLabel: { color: colors.textSecondary, fontSize: 12 },
-    radioRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+    themePreview: {
+        width: 74,
+        height: 50,
+        borderRadius: 12,
+        borderWidth: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        flexDirection: "row",
+        gap: 6,
+    },
+    themePreviewAccent: { width: 22, height: 22, borderRadius: 11 },
+    themePreviewAccent2: { width: 14, height: 14, borderRadius: 7, marginLeft: -10, opacity: 0.9 },
+    themeCardLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: "600" },
+    themeCardLabelActive: { color: colors.text },
+    radioRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 },
     radioOuter: {
-        width: 18,
-        height: 18,
-        borderRadius: 9,
+        width: 20,
+        height: 20,
+        borderRadius: 10,
         borderWidth: 2,
         borderColor: colors.textMuted,
         alignItems: "center",
         justifyContent: "center",
     },
     radioOuterActive: { borderColor: colors.accentStart },
-    radioInner: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accentStart },
+    radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accentStart },
     radioLabel: { color: colors.textSecondary, fontSize: 14 },
     logoutBtn: {
-        margin: 16,
+        marginTop: 28,
         backgroundColor: colors.danger,
-        borderRadius: 8,
-        paddingVertical: 12,
+        borderRadius: 12,
+        paddingVertical: 14,
         alignItems: "center",
     },
-    logoutBtnText: { color: "white", fontWeight: "700", fontSize: 14 },
+    logoutBtnText: { color: "white", fontWeight: "800", fontSize: 14 },
 });
