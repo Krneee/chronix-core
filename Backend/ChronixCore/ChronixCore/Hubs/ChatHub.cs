@@ -1,14 +1,54 @@
+using ChronixCore.Data;
+using ChronixCore.Model;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace ChronixCore.Hubs;
 
 [Authorize]
-public class ChatHub : Hub
+public class ChatHub(MyDbContext db) : Hub
 {
     // Tracks which voice channel each connectionId is currently in.
     // Needed so OnDisconnectedAsync can broadcast the departure without the client calling LeaveVoiceChannel first.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _voiceConnections = new();
+
+    // userId -> active connection count (a user may be connected from multiple tabs/devices).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> _online = new();
+
+    // ── Presence (automatic online/offline + idle) ──────────────────────────────
+
+    public override async Task OnConnectedAsync()
+    {
+        var userId = CurrentUserId();
+        if (userId != 0)
+        {
+            var count = _online.AddOrUpdate(userId, 1, (_, c) => c + 1);
+            // First live connection for this user → they just came online.
+            if (count == 1) await SetStatusAndBroadcast(userId, UserStatus.Online);
+        }
+        await base.OnConnectedAsync();
+    }
+
+    // Client-driven presence change: manual status pick, or idle/active detection.
+    public Task UpdatePresence(int status)
+    {
+        var userId = CurrentUserId();
+        return userId == 0 ? Task.CompletedTask : SetStatusAndBroadcast(userId, (UserStatus)status);
+    }
+
+    private int CurrentUserId() => int.TryParse(Context.UserIdentifier, out var id) ? id : 0;
+
+    private async Task SetStatusAndBroadcast(int userId, UserStatus status)
+    {
+        var user = await db.Users.FindAsync(userId);
+        if (user is null) return;
+        if (user.Status != status)
+        {
+            user.Status = status;
+            await db.SaveChangesAsync();
+        }
+        await Clients.All.SendAsync("PresenceChanged", new { userId, status = (int)status });
+    }
 
     // ── Text channels ─────────────────────────────────────────────────────────
 
@@ -133,6 +173,14 @@ public class ChatHub : Hub
 
             await Clients.OthersInGroup(group)
                 .SendAsync("UserLeftVoice", new { channelId, userId });
+        }
+
+        // Presence: drop one connection; when the user's last one closes, mark offline.
+        var uid = CurrentUserId();
+        if (uid != 0 && _online.TryGetValue(uid, out var count))
+        {
+            if (count <= 1) { _online.TryRemove(uid, out _); await SetStatusAndBroadcast(uid, UserStatus.Offline); }
+            else _online[uid] = count - 1;
         }
 
         await base.OnDisconnectedAsync(exception);

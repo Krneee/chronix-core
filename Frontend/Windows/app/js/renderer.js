@@ -101,6 +101,35 @@ function renderCurrentUser() {
     if (profileNameEl) {
         profileNameEl.innerHTML = `${displayName} <span class="caret">▾</span>`;
     }
+
+    applyOwnStatus(user.status);
+}
+
+// Live presence: update every status dot for a user (DM list, members, friends).
+function updatePresenceDots(userId, status) {
+    const st = statusInfo(status);
+    document.querySelectorAll(`[data-user-id="${userId}"]`).forEach((row) => {
+        const sub = row.querySelector(".sub");
+        if (sub) sub.innerHTML = `<span class="status-dot ${st.cls}"></span> ${st.label}`;
+    });
+}
+
+function onPresenceChanged(userId, status) {
+    updatePresenceDots(userId, status);
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (me && me.id === userId) {
+        localStorage.setItem("chronix_user", JSON.stringify({ ...me, status }));
+        applyOwnStatus(status);
+    }
+}
+
+// Reflects the current user's own status text/colour in the top bar + user bar.
+function applyOwnStatus(status) {
+    const st = statusInfo(status);
+    const topbar = document.querySelector(".profile-status");
+    if (topbar) { topbar.className = `profile-status ${st.cls}`; topbar.textContent = st.label; }
+    const userbar = document.querySelector(".user-status");
+    if (userbar) { userbar.className = `user-status ${st.cls}`; userbar.textContent = st.label; }
 }
 
 function renderMessages(channel) {
@@ -163,16 +192,18 @@ async function renderDirectMessages() {
 
         friends.forEach((f) => {
             const name = f.friend.displayName || f.friend.username;
-            const isOnline = f.friend.status === 1;
+            const st = statusInfo(f.friend.status);
             const el = document.createElement("div");
             el.className = "dm-item";
+            el.dataset.userId = f.friend.id;
             el.innerHTML = `
-                <div class="avatar" data-color="1">${initials(name)}</div>
+                <div class="avatar" data-color="1"></div>
                 <div class="dm-info">
                     <div class="name">${name}</div>
-                    <div class="sub"><span class="status-dot ${isOnline ? "online" : "offline"}"></span> ${isOnline ? "Online" : "Offline"}</div>
+                    <div class="sub"><span class="status-dot ${st.cls}"></span> ${st.label}</div>
                 </div>
             `;
+            applyAvatar(el.querySelector(".avatar"), f.friend.id, name);
             el.addEventListener("click", () => {
                 window.location.href = `html/directmessages/directmessages.html?friendId=${f.friend.id}`;
             });
@@ -205,6 +236,7 @@ function getMsgHub() {
     msgHub.on("ReceiveMessage", (msg) => {
         if (msg.channelId === activeChannelId) appendChannelMessage(msg);
     });
+    msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
     return msgHub;
 }
 
@@ -336,16 +368,18 @@ function renderServerMembers(members) {
     members.forEach((m) => {
         const u = m.user;
         const name = m.nickname || u.displayName || u.username;
-        const online = u.status === 1;
+        const st = statusInfo(u.status);
         const el = document.createElement("div");
         el.className = "member";
+        el.dataset.userId = u.id;
         el.innerHTML = `
-            <div class="avatar" data-color="1">${initials(name)}</div>
+            <div class="avatar" data-color="1"></div>
             <div class="member-info">
                 <div class="name">${escapeHtml(name)}</div>
-                <div class="sub"><span class="status-dot ${online ? "online" : "offline"}"></span> ${online ? "Online" : "Offline"}</div>
+                <div class="sub"><span class="status-dot ${st.cls}"></span> ${st.label}</div>
             </div>
         `;
+        applyAvatar(el.querySelector(".avatar"), u.id, name);
         memberListEl.appendChild(el);
     });
     // Member count is now driven by real data, not a hardcoded number.
@@ -645,6 +679,48 @@ document.getElementById("profile-btn").addEventListener("click", (e) => {
 document.getElementById("profile-settings-btn").addEventListener("click", () => {
     window.location.href = "html/settings/settings.html";
 });
+
+// ── Automatic presence (online on connect, away on idle) + manual override ───
+let manualHold = false; // true when the user manually picked Busy/Offline
+let idleTimer = null;
+const IDLE_MS = 5 * 60 * 1000; // go Away after 5 min of no activity
+
+async function setPresence(status) {
+    try {
+        const conn = await ensureMsgHub();
+        await conn.invoke("UpdatePresence", status); // server persists + broadcasts
+    } catch (_) { /* offline; will sync on reconnect */ }
+}
+
+function resetIdleTimer() {
+    clearTimeout(idleTimer);
+    if (manualHold) return;
+    idleTimer = setTimeout(() => { if (!manualHold) setPresence(2); }, IDLE_MS); // → Away (Idle)
+}
+
+function onActivity() {
+    if (manualHold) return;
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (me && me.status === 2) setPresence(1); // was auto-Away → back Online
+    resetIdleTimer();
+}
+
+// Manual status pick from the profile dropdown.
+document.querySelectorAll(".profile-status-opt").forEach((opt) => {
+    opt.addEventListener("click", () => {
+        const status = parseInt(opt.dataset.status, 10);
+        document.getElementById("profile-menu").style.display = "none";
+        manualHold = status === 0 || status === 3; // Offline/Busy = hold (no auto idle/online)
+        setPresence(status);
+        if (!manualHold) resetIdleTimer();
+    });
+});
+
+["mousemove", "keydown", "mousedown", "touchstart", "wheel"].forEach((ev) =>
+    document.addEventListener(ev, onActivity, { passive: true }));
+
+// Connect the hub on load so the user shows online automatically, then arm idle.
+ensureMsgHub().then(resetIdleTimer).catch(() => {});
 document.addEventListener("click", (e) => {
     const menu = document.getElementById("profile-menu");
     const btn = document.getElementById("profile-btn");

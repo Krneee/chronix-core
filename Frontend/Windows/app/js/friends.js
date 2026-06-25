@@ -43,12 +43,13 @@ async function loadFriends() {
         friends.forEach((f) => {
             const row = document.createElement("div");
             row.className = "friend-row";
+            row.dataset.userId = f.friend.id;
             row.style.cursor = "pointer";
             row.title = "Open chat";
             row.innerHTML = `
                 <div class="avatar" data-color="1">${(f.friend.displayName || f.friend.username || "?").slice(0, 1).toUpperCase()}</div>
                 <div class="name">${f.friend.displayName || f.friend.username}</div>
-                <div class="sub">${f.friend.status === 1 ? "Online" : "Offline"}</div>
+                <div class="sub"><span class="status-dot ${statusInfo(f.friend.status).cls}"></span> ${statusInfo(f.friend.status).label}</div>
             `;
             row.addEventListener("click", () => openChatWithFriend(f.friend.id));
             friendsList.appendChild(row);

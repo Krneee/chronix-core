@@ -33,6 +33,16 @@ const api = {
     delete: (path, body) => apiRequest(path, { method: "DELETE", body: JSON.stringify(body) }),
 };
 
+// Maps a UserStatus (0 Offline, 1 Online, 2 Idle, 3 DoNotDisturb) to a dot
+// CSS class and a label. Accepts the numeric or string form.
+function statusInfo(status) {
+    const s = typeof status === "string" ? status.toLowerCase() : status;
+    if (s === 1 || s === "online") return { cls: "online", label: "Online" };
+    if (s === 2 || s === "idle") return { cls: "away", label: "Away" };
+    if (s === 3 || s === "donotdisturb") return { cls: "busy", label: "Busy" };
+    return { cls: "offline", label: "Offline" };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { API_BASE_URL, apiRequest, api };
+    module.exports = { API_BASE_URL, apiRequest, api, statusInfo };
 }
