@@ -222,6 +222,13 @@ async function loadServers() {
         myServers = [];
     }
     renderServerRail();
+
+    // If we arrived from the DM page with ?serverId=, open that server.
+    const wantedId = parseInt(new URLSearchParams(window.location.search).get("serverId"), 10);
+    if (wantedId) {
+        const s = myServers.find((x) => x.id === wantedId);
+        if (s) selectServer(s);
+    }
 }
 
 function renderServerRail() {
