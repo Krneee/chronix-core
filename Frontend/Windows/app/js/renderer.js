@@ -17,6 +17,7 @@ let activeChannel = "general";
 // ── Server state (loaded from the backend, no longer hardcoded) ─────────────
 let myServers = [];
 let activeServerId = null;
+let activeServer = null;
 let isOwner = false;
 let pendingChannelType = 0;
 let activeChannelId = null;
@@ -238,6 +239,7 @@ async function selectServer(server) {
     document.getElementById("open-dm-btn").classList.remove("active");
     renderServerRail();
 
+    activeServer = server;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     isOwner = !!(me && server.ownerId === me.id);
 
@@ -552,6 +554,102 @@ document.getElementById("voice-deafen-btn").addEventListener("click", (e) => {
 });
 
 document.getElementById("voice-disconnect-btn").addEventListener("click", () => leaveVoiceChannel());
+
+// ── Server menu: edit name, delete channel, delete server (owner only) ───────
+
+function toggleServerMenu() {
+    if (!activeServerId) { alert("Select a server first."); return; }
+    // The menu always opens; the backend enforces owner-only edit/delete.
+    const menu = document.getElementById("server-menu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+}
+
+function closeServerMenu() {
+    const menu = document.getElementById("server-menu");
+    if (menu) menu.style.display = "none";
+}
+
+function openEditServerModal() {
+    closeServerMenu();
+    if (!activeServer) return;
+    document.getElementById("edit-server-name").value = activeServer.name;
+    document.getElementById("edit-server-error").textContent = "";
+    document.getElementById("edit-server-modal").style.display = "flex";
+    document.getElementById("edit-server-name").focus();
+}
+
+function closeEditServerModal() {
+    document.getElementById("edit-server-modal").style.display = "none";
+}
+
+async function submitEditServer() {
+    const errEl = document.getElementById("edit-server-error");
+    const name = document.getElementById("edit-server-name").value.trim();
+    if (name.length < 2) { errEl.textContent = "Name must be at least 2 characters."; return; }
+    try {
+        const updated = await api.put(`/servers/${activeServerId}`, { name });
+        closeEditServerModal();
+        activeServer = { ...activeServer, name: updated.name };
+        document.getElementById("server-name-label").innerHTML = `${escapeHtml(updated.name)} <span class="caret">▾</span>`;
+        document.getElementById("server-card-name").textContent = updated.name;
+        await loadServers(); // refresh the rail labels
+    } catch (err) {
+        errEl.textContent = `Could not save: ${err.message}`;
+    }
+}
+
+async function deleteCurrentChannel() {
+    closeServerMenu();
+    if (!activeChannelId) { alert("No channel selected."); return; }
+    if (!confirm("Delete the current channel? This cannot be undone.")) return;
+    try {
+        await api.delete(`/channels/${activeChannelId}`);
+        await loadChannels(activeServerId);
+    } catch (err) {
+        alert(`Could not delete channel: ${err.message}`);
+    }
+}
+
+async function deleteServer() {
+    closeServerMenu();
+    if (!activeServerId) return;
+    const label = activeServer ? activeServer.name : "this server";
+    if (!confirm(`Delete "${label}"? This removes all its channels and cannot be undone.`)) return;
+    try {
+        await api.delete(`/servers/${activeServerId}`);
+        activeServerId = null;
+        activeServer = null;
+        activeChannelId = null;
+        document.getElementById("server-name-label").innerHTML = `Select a server <span class="caret">▾</span>`;
+        document.getElementById("channel-list").innerHTML = "";
+        if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
+        messagesEl.innerHTML = "";
+        memberListEl.innerHTML = "";
+        document.getElementById("server-card-name").textContent = "Select a server";
+        document.getElementById("server-desc").textContent = "";
+        document.getElementById("add-friends-btn").style.display = "none";
+        await loadServers();
+    } catch (err) {
+        alert(`Could not delete server: ${err.message}`);
+    }
+}
+
+document.getElementById("server-options-btn").addEventListener("click", toggleServerMenu);
+document.getElementById("server-edit-btn").addEventListener("click", openEditServerModal);
+document.getElementById("channel-delete-btn").addEventListener("click", deleteCurrentChannel);
+document.getElementById("server-delete-btn").addEventListener("click", deleteServer);
+document.getElementById("edit-server-submit").addEventListener("click", submitEditServer);
+document.getElementById("edit-server-cancel").addEventListener("click", closeEditServerModal);
+document.getElementById("edit-server-name").addEventListener("keydown", (e) => { if (e.key === "Enter") submitEditServer(); });
+
+// Close the server menu when clicking elsewhere.
+document.addEventListener("click", (e) => {
+    const menu = document.getElementById("server-menu");
+    const btn = document.getElementById("server-options-btn");
+    if (menu && menu.style.display === "block" && !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.style.display = "none";
+    }
+});
 
 document.getElementById("add-server-btn").addEventListener("click", openCreateServerModal);
 document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
