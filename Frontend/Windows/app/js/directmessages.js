@@ -1,11 +1,3 @@
-const servers = [
-    { name: "Phoenix Hub", color: "#27293a", icon: "⬡" },
-    { name: "Gaming Server", color: "#2f3142", icon: "🎮" },
-    { name: "Dev Server", color: "#7a3b3b", icon: "</>" },
-    { name: "Book Club", color: "#7a5a2e", icon: "📖" },
-    { name: "Nature Hub", color: "#2e6b4f", icon: "🍃" },
-];
-
 // SignalR hub lives next to the API (strip the trailing "/api").
 const HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 
@@ -67,18 +59,29 @@ function renderCurrentUser() {
     if (profileNameEl) profileNameEl.innerHTML = `${displayName} <span class="caret">▾</span>`;
 }
 
-function renderServerBar() {
+async function renderServerBar() {
     serverListEl.innerHTML = "";
+    let servers = [];
+    try {
+        servers = await api.get("/servers/mine");
+    } catch (err) {
+        serverListEl.innerHTML = `<div class="dm-item">Error loading servers</div>`;
+        return;
+    }
     servers.forEach((s) => {
         const el = document.createElement("div");
         el.className = "dm-item";
         el.title = s.name;
+        const avatar = s.iconUrl
+            ? `<div class="avatar" style="background-image:url('${s.iconUrl}'); background-size:cover; background-position:center;"></div>`
+            : `<div class="avatar" data-color="1">${initials(s.name)}</div>`;
         el.innerHTML = `
-            <div class="avatar" data-color="1" style="background:${s.color}">${s.icon}</div>
-            <div class="dm-info"><div class="name">${s.name}</div></div>
+            ${avatar}
+            <div class="dm-info"><div class="name">${escapeHtml(s.name)}</div></div>
         `;
+        // Open the server view focused on this server.
         el.addEventListener("click", () => {
-            window.location.href = "../../index.html";
+            window.location.href = `../../index.html?serverId=${s.id}`;
         });
         serverListEl.appendChild(el);
     });

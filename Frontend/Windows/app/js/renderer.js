@@ -17,7 +17,10 @@ let activeChannel = "general";
 // ── Server state (loaded from the backend, no longer hardcoded) ─────────────
 let myServers = [];
 let activeServerId = null;
+let activeServer = null;
 let isOwner = false;
+let contextChannelId = null;
+let contextChannelName = null;
 let pendingChannelType = 0;
 let activeChannelId = null;
 let msgHub = null;
@@ -219,6 +222,13 @@ async function loadServers() {
         myServers = [];
     }
     renderServerRail();
+
+    // If we arrived from the DM page with ?serverId=, open that server.
+    const wantedId = parseInt(new URLSearchParams(window.location.search).get("serverId"), 10);
+    if (wantedId) {
+        const s = myServers.find((x) => x.id === wantedId);
+        if (s) selectServer(s);
+    }
 }
 
 function renderServerRail() {
@@ -227,8 +237,16 @@ function renderServerRail() {
         const el = document.createElement("div");
         el.className = "rail-icon" + (s.id === activeServerId ? " active" : "");
         el.title = s.name;
-        el.textContent = initials(s.name);
+        if (s.iconUrl) {
+            el.style.backgroundImage = `url("${s.iconUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+            el.textContent = "";
+        } else {
+            el.textContent = initials(s.name);
+        }
         el.addEventListener("click", () => selectServer(s));
+        el.addEventListener("contextmenu", (e) => showServerContextMenu(e, s));
         serverRailItems.appendChild(el);
     });
 }
@@ -238,6 +256,7 @@ async function selectServer(server) {
     document.getElementById("open-dm-btn").classList.remove("active");
     renderServerRail();
 
+    activeServer = server;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     isOwner = !!(me && server.ownerId === me.id);
 
@@ -286,8 +305,34 @@ function renderServerMembers(members) {
 }
 
 // Electron's renderer has no window.prompt(), so server creation uses a modal.
+// Reads an image file and scales it to a small data URL so it fits in the
+// server's IconUrl without bloating the database.
+function fileToIconDataUrl(file, maxSize = 128) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
 function openCreateServerModal() {
     document.getElementById("create-server-name").value = "";
+    document.getElementById("create-server-icon").value = "";
     document.getElementById("create-server-error").textContent = "";
     document.getElementById("create-server-modal").style.display = "flex";
     document.getElementById("create-server-name").focus();
@@ -305,7 +350,9 @@ async function submitCreateServer() {
         return;
     }
     try {
-        const server = await api.post("/servers", { name, isPublic: false });
+        const file = document.getElementById("create-server-icon").files[0];
+        const iconUrl = file ? await fileToIconDataUrl(file) : null;
+        const server = await api.post("/servers", { name, isPublic: false, iconUrl });
         closeCreateServerModal();
         await loadServers();
         selectServer(server);
@@ -449,6 +496,7 @@ function renderChannels(list) {
         el.dataset.channelId = ch.id;
         el.innerHTML = `<span class="hash">#</span> ${escapeHtml(ch.name)}`;
         el.addEventListener("click", () => selectTextChannel(ch));
+        el.addEventListener("contextmenu", (e) => showChannelContextMenu(e, ch));
         channelListEl.appendChild(el);
     });
 
@@ -468,6 +516,8 @@ function renderChannels(list) {
                 joinVoiceChannel(String(ch.id), ch.name, false);
             }
         });
+
+        chEl.addEventListener("contextmenu", (e) => showChannelContextMenu(e, ch));
 
         const parts = document.createElement("div");
         parts.className = "voice-participants";
@@ -552,6 +602,190 @@ document.getElementById("voice-deafen-btn").addEventListener("click", (e) => {
 });
 
 document.getElementById("voice-disconnect-btn").addEventListener("click", () => leaveVoiceChannel());
+
+// ── Server menu: edit name, delete channel, delete server (owner only) ───────
+
+function toggleServerMenu() {
+    if (!activeServerId) { alert("Select a server first."); return; }
+    // The menu always opens; the backend enforces owner-only edit/delete.
+    const menu = document.getElementById("server-menu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+}
+
+function closeServerMenu() {
+    const menu = document.getElementById("server-menu");
+    if (menu) menu.style.display = "none";
+}
+
+function openEditServerModal() {
+    closeServerMenu();
+    if (!activeServer) return;
+    document.getElementById("edit-server-name").value = activeServer.name;
+    document.getElementById("edit-server-icon").value = "";
+    document.getElementById("edit-server-error").textContent = "";
+    document.getElementById("edit-server-modal").style.display = "flex";
+    document.getElementById("edit-server-name").focus();
+}
+
+function closeEditServerModal() {
+    document.getElementById("edit-server-modal").style.display = "none";
+}
+
+async function submitEditServer() {
+    const errEl = document.getElementById("edit-server-error");
+    const name = document.getElementById("edit-server-name").value.trim();
+    if (name.length < 2) { errEl.textContent = "Name must be at least 2 characters."; return; }
+    try {
+        const file = document.getElementById("edit-server-icon").files[0];
+        const body = { name };
+        if (file) body.iconUrl = await fileToIconDataUrl(file);
+        const updated = await api.put(`/servers/${activeServerId}`, body);
+        closeEditServerModal();
+        activeServer = { ...activeServer, name: updated.name, iconUrl: updated.iconUrl };
+        document.getElementById("server-name-label").innerHTML = `${escapeHtml(updated.name)} <span class="caret">▾</span>`;
+        document.getElementById("server-card-name").textContent = updated.name;
+        await loadServers(); // refresh the rail labels
+    } catch (err) {
+        errEl.textContent = `Could not save: ${err.message}`;
+    }
+}
+
+async function deleteCurrentChannel() {
+    closeServerMenu();
+    if (!activeChannelId) { alert("No channel selected."); return; }
+    if (!confirm("Delete the current channel? This cannot be undone.")) return;
+    try {
+        await api.delete(`/channels/${activeChannelId}`);
+        await loadChannels(activeServerId);
+    } catch (err) {
+        alert(`Could not delete channel: ${err.message}`);
+    }
+}
+
+async function deleteServer() {
+    closeServerMenu();
+    if (!activeServerId) return;
+    const label = activeServer ? activeServer.name : "this server";
+    if (!confirm(`Delete "${label}"? This removes all its channels and cannot be undone.`)) return;
+    try {
+        await api.delete(`/servers/${activeServerId}`);
+        activeServerId = null;
+        activeServer = null;
+        activeChannelId = null;
+        document.getElementById("server-name-label").innerHTML = `Select a server <span class="caret">▾</span>`;
+        document.getElementById("channel-list").innerHTML = "";
+        if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
+        messagesEl.innerHTML = "";
+        memberListEl.innerHTML = "";
+        document.getElementById("server-card-name").textContent = "Select a server";
+        document.getElementById("server-desc").textContent = "";
+        document.getElementById("add-friends-btn").style.display = "none";
+        await loadServers();
+    } catch (err) {
+        alert(`Could not delete server: ${err.message}`);
+    }
+}
+
+// ── Right-click context menus (server icon / channel) ───────────────────────
+
+function positionContextMenu(menu, e) {
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    menu.style.display = "block";
+}
+
+function closeContextMenus() {
+    const s = document.getElementById("server-context-menu");
+    const c = document.getElementById("channel-context-menu");
+    if (s) s.style.display = "none";
+    if (c) c.style.display = "none";
+}
+
+function showServerContextMenu(e, server) {
+    e.preventDefault();
+    closeContextMenus();
+    closeServerMenu();
+    selectServer(server); // make it active so edit/delete target this server
+    positionContextMenu(document.getElementById("server-context-menu"), e);
+}
+
+function showChannelContextMenu(e, ch) {
+    e.preventDefault();
+    closeContextMenus();
+    closeServerMenu();
+    contextChannelId = ch.id;
+    contextChannelName = ch.name;
+    positionContextMenu(document.getElementById("channel-context-menu"), e);
+}
+
+async function deleteContextChannel() {
+    closeContextMenus();
+    if (!contextChannelId) return;
+    if (!confirm(`Delete channel "${contextChannelName}"? This cannot be undone.`)) return;
+    try {
+        await api.delete(`/channels/${contextChannelId}`);
+        await loadChannels(activeServerId);
+    } catch (err) {
+        alert(`Could not delete channel: ${err.message}`);
+    }
+}
+
+function openRenameChannelModal() {
+    closeContextMenus();
+    if (!contextChannelId) return;
+    document.getElementById("rename-channel-name").value = contextChannelName || "";
+    document.getElementById("rename-channel-error").textContent = "";
+    document.getElementById("rename-channel-modal").style.display = "flex";
+    document.getElementById("rename-channel-name").focus();
+}
+
+function closeRenameChannelModal() {
+    document.getElementById("rename-channel-modal").style.display = "none";
+}
+
+async function submitRenameChannel() {
+    const errEl = document.getElementById("rename-channel-error");
+    const name = document.getElementById("rename-channel-name").value.trim();
+    if (name.length < 1) { errEl.textContent = "Enter a channel name."; return; }
+    try {
+        await api.put(`/channels/${contextChannelId}`, { name });
+        closeRenameChannelModal();
+        await loadChannels(activeServerId);
+    } catch (err) {
+        errEl.textContent = `Could not rename: ${err.message}`;
+    }
+}
+
+document.getElementById("ctx-server-edit").addEventListener("click", () => { closeContextMenus(); openEditServerModal(); });
+document.getElementById("ctx-server-delete").addEventListener("click", () => { closeContextMenus(); deleteServer(); });
+document.getElementById("ctx-channel-rename").addEventListener("click", openRenameChannelModal);
+document.getElementById("ctx-channel-delete").addEventListener("click", deleteContextChannel);
+document.getElementById("rename-channel-submit").addEventListener("click", submitRenameChannel);
+document.getElementById("rename-channel-cancel").addEventListener("click", closeRenameChannelModal);
+document.getElementById("rename-channel-name").addEventListener("keydown", (e) => { if (e.key === "Enter") submitRenameChannel(); });
+
+// Close context menus on a normal click, or on a right-click that isn't on a server/channel.
+document.addEventListener("click", closeContextMenus);
+document.addEventListener("contextmenu", (e) => {
+    if (!e.target.closest(".rail-icon") && !e.target.closest(".channel")) closeContextMenus();
+});
+
+document.getElementById("server-options-btn").addEventListener("click", toggleServerMenu);
+document.getElementById("server-edit-btn").addEventListener("click", openEditServerModal);
+document.getElementById("channel-delete-btn").addEventListener("click", deleteCurrentChannel);
+document.getElementById("server-delete-btn").addEventListener("click", deleteServer);
+document.getElementById("edit-server-submit").addEventListener("click", submitEditServer);
+document.getElementById("edit-server-cancel").addEventListener("click", closeEditServerModal);
+document.getElementById("edit-server-name").addEventListener("keydown", (e) => { if (e.key === "Enter") submitEditServer(); });
+
+// Close the server menu when clicking elsewhere.
+document.addEventListener("click", (e) => {
+    const menu = document.getElementById("server-menu");
+    const btn = document.getElementById("server-options-btn");
+    if (menu && menu.style.display === "block" && !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.style.display = "none";
+    }
+});
 
 document.getElementById("add-server-btn").addEventListener("click", openCreateServerModal);
 document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
