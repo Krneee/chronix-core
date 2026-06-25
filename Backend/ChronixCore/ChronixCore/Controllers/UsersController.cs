@@ -80,7 +80,8 @@ public class UsersController : ControllerBase
 }
 
 public record UpdateUserRequest(                                                                           
-    [MaxLength(64)]   string?     DisplayName,                                                             
-    [Url, MaxLength(512)] string? AvatarUrl,                                                               
-    UserStatus? Status                                                                   
+    [MaxLength(64)]   string?     DisplayName,
+    // Accepts a URL or an inline data URL (uploaded image), so no [Url]/length cap.
+    string? AvatarUrl,
+    UserStatus? Status
 );   
