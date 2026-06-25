@@ -19,6 +19,8 @@ let myServers = [];
 let activeServerId = null;
 let activeServer = null;
 let isOwner = false;
+let contextChannelId = null;
+let contextChannelName = null;
 let pendingChannelType = 0;
 let activeChannelId = null;
 let msgHub = null;
@@ -230,6 +232,7 @@ function renderServerRail() {
         el.title = s.name;
         el.textContent = initials(s.name);
         el.addEventListener("click", () => selectServer(s));
+        el.addEventListener("contextmenu", (e) => showServerContextMenu(e, s));
         serverRailItems.appendChild(el);
     });
 }
@@ -451,6 +454,7 @@ function renderChannels(list) {
         el.dataset.channelId = ch.id;
         el.innerHTML = `<span class="hash">#</span> ${escapeHtml(ch.name)}`;
         el.addEventListener("click", () => selectTextChannel(ch));
+        el.addEventListener("contextmenu", (e) => showChannelContextMenu(e, ch));
         channelListEl.appendChild(el);
     });
 
@@ -470,6 +474,8 @@ function renderChannels(list) {
                 joinVoiceChannel(String(ch.id), ch.name, false);
             }
         });
+
+        chEl.addEventListener("contextmenu", (e) => showChannelContextMenu(e, ch));
 
         const parts = document.createElement("div");
         parts.className = "voice-participants";
@@ -633,6 +639,90 @@ async function deleteServer() {
         alert(`Could not delete server: ${err.message}`);
     }
 }
+
+// ── Right-click context menus (server icon / channel) ───────────────────────
+
+function positionContextMenu(menu, e) {
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    menu.style.display = "block";
+}
+
+function closeContextMenus() {
+    const s = document.getElementById("server-context-menu");
+    const c = document.getElementById("channel-context-menu");
+    if (s) s.style.display = "none";
+    if (c) c.style.display = "none";
+}
+
+function showServerContextMenu(e, server) {
+    e.preventDefault();
+    closeContextMenus();
+    closeServerMenu();
+    selectServer(server); // make it active so edit/delete target this server
+    positionContextMenu(document.getElementById("server-context-menu"), e);
+}
+
+function showChannelContextMenu(e, ch) {
+    e.preventDefault();
+    closeContextMenus();
+    closeServerMenu();
+    contextChannelId = ch.id;
+    contextChannelName = ch.name;
+    positionContextMenu(document.getElementById("channel-context-menu"), e);
+}
+
+async function deleteContextChannel() {
+    closeContextMenus();
+    if (!contextChannelId) return;
+    if (!confirm(`Delete channel "${contextChannelName}"? This cannot be undone.`)) return;
+    try {
+        await api.delete(`/channels/${contextChannelId}`);
+        await loadChannels(activeServerId);
+    } catch (err) {
+        alert(`Could not delete channel: ${err.message}`);
+    }
+}
+
+function openRenameChannelModal() {
+    closeContextMenus();
+    if (!contextChannelId) return;
+    document.getElementById("rename-channel-name").value = contextChannelName || "";
+    document.getElementById("rename-channel-error").textContent = "";
+    document.getElementById("rename-channel-modal").style.display = "flex";
+    document.getElementById("rename-channel-name").focus();
+}
+
+function closeRenameChannelModal() {
+    document.getElementById("rename-channel-modal").style.display = "none";
+}
+
+async function submitRenameChannel() {
+    const errEl = document.getElementById("rename-channel-error");
+    const name = document.getElementById("rename-channel-name").value.trim();
+    if (name.length < 1) { errEl.textContent = "Enter a channel name."; return; }
+    try {
+        await api.put(`/channels/${contextChannelId}`, { name });
+        closeRenameChannelModal();
+        await loadChannels(activeServerId);
+    } catch (err) {
+        errEl.textContent = `Could not rename: ${err.message}`;
+    }
+}
+
+document.getElementById("ctx-server-edit").addEventListener("click", () => { closeContextMenus(); openEditServerModal(); });
+document.getElementById("ctx-server-delete").addEventListener("click", () => { closeContextMenus(); deleteServer(); });
+document.getElementById("ctx-channel-rename").addEventListener("click", openRenameChannelModal);
+document.getElementById("ctx-channel-delete").addEventListener("click", deleteContextChannel);
+document.getElementById("rename-channel-submit").addEventListener("click", submitRenameChannel);
+document.getElementById("rename-channel-cancel").addEventListener("click", closeRenameChannelModal);
+document.getElementById("rename-channel-name").addEventListener("keydown", (e) => { if (e.key === "Enter") submitRenameChannel(); });
+
+// Close context menus on a normal click, or on a right-click that isn't on a server/channel.
+document.addEventListener("click", closeContextMenus);
+document.addEventListener("contextmenu", (e) => {
+    if (!e.target.closest(".rail-icon") && !e.target.closest(".channel")) closeContextMenus();
+});
 
 document.getElementById("server-options-btn").addEventListener("click", toggleServerMenu);
 document.getElementById("server-edit-btn").addEventListener("click", openEditServerModal);
