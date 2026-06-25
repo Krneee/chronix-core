@@ -72,8 +72,11 @@ async function renderServerBar() {
         const el = document.createElement("div");
         el.className = "dm-item";
         el.title = s.name;
+        const avatar = s.iconUrl
+            ? `<div class="avatar" style="background-image:url('${s.iconUrl}'); background-size:cover; background-position:center;"></div>`
+            : `<div class="avatar" data-color="1">${initials(s.name)}</div>`;
         el.innerHTML = `
-            <div class="avatar" data-color="1">${initials(s.name)}</div>
+            ${avatar}
             <div class="dm-info"><div class="name">${escapeHtml(s.name)}</div></div>
         `;
         // Open the server view focused on this server.

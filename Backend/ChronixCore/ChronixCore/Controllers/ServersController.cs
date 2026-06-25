@@ -55,6 +55,7 @@ public class ServersController : ControllerBase
         {
             Name = request.Name,
             Description = request.Description,
+            IconUrl = request.IconUrl,
             // The creator becomes the server owner
             OwnerId = User.GetUserId(),
             IsPublic = request.IsPublic,
@@ -100,6 +101,7 @@ public class ServersController : ControllerBase
 
         if (request.Name is not null) server.Name = request.Name;
         if (request.Description is not null) server.Description = request.Description;
+        if (request.IconUrl is not null) server.IconUrl = request.IconUrl;
 
         await _dbContext.SaveChangesAsync();
 
@@ -198,10 +200,12 @@ public class ServersController : ControllerBase
 public record CreateServer(
     [Required, MinLength(2), MaxLength(100)] string? Name,
     [MaxLength(1024)] string? Description,
+    string? IconUrl = null,
     bool IsPublic = false
 );
 
 public record UpdateServer(
     [Required, MaxLength(100)] string? Name,
-    [MaxLength(1024)] string? Description
+    [MaxLength(1024)] string? Description,
+    string? IconUrl = null
 );
