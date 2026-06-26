@@ -11,6 +11,28 @@
     const VISIBLE_MS = 5000; // how long a toast stays before auto-dismissing
     const MAX_TOASTS = 4;    // keep the stack from growing without bound
 
+    // Notification sound. Resolved relative to THIS script (app/js/) so the path is
+    // correct regardless of which page loaded it. The tune lives in Frontend/Tunes.
+    const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || "";
+    const SOUND_URL = SCRIPT_SRC
+        ? new URL("../../../Tunes/notification_sound.m4a", SCRIPT_SRC).href
+        : "";
+    let soundEl = null;
+    let lastSoundAt = 0;
+    function playSound() {
+        if (!SOUND_URL) return;
+        // Throttle so a burst of messages doesn't machine-gun the sound.
+        const now = Date.now();
+        if (now - lastSoundAt < 250) return;
+        lastSoundAt = now;
+        try {
+            if (!soundEl) { soundEl = new Audio(SOUND_URL); soundEl.volume = 0.6; }
+            soundEl.currentTime = 0;
+            const p = soundEl.play();
+            if (p && p.catch) p.catch(() => {});
+        } catch (_) { /* best-effort */ }
+    }
+
     function initials(name) {
         return (name || "?").slice(0, 1).toUpperCase();
     }
@@ -173,6 +195,7 @@
         // Next frame so the entry transition runs.
         requestAnimationFrame(() => toast.classList.add("show"));
         setTimeout(() => dismiss(toast), VISIBLE_MS);
+        playSound();
 
         return toast;
     }
