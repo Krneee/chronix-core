@@ -5,11 +5,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 // (e.g. http://<your-lan-ip>:5278/api — Android emulators can't reach localhost).
 const DEFAULT_API_BASE_URL = "http://joqsfz2iotfe767mjoap45lv.173.249.10.33.sslip.io/api";
 
-// Hub is mapped at "/hubs/chat (no "api" prefix) - see Program.cs MapHub<ChatHub>
-export function getHubUrl() {
-    return `${apiBaseUrl.replace(/\/api$/, "")}/hubs/chat`;
-}
-
 const TOKEN_KEY = "chronix_token";
 const USER_KEY = "chronix_user";
 
