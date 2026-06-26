@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Mobile",
-    "slug": "Mobile",
+    "name": "ChronixCore",
+    "slug": "ChronixCore",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
