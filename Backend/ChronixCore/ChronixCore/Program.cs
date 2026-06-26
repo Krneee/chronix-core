@@ -42,13 +42,13 @@ public class Program
 
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
-                    ValidateIssuer           = true,
-                    ValidateAudience         = true,
-                    ValidateLifetime         = true,
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
-                    ValidIssuer              = builder.Configuration["Jwt:Issuer"],
-                    ValidAudience            = builder.Configuration["Jwt:Audience"],
-                    IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+                    ValidIssuer = builder.Configuration["Jwt:Issuer"],
+                    ValidAudience = builder.Configuration["Jwt:Audience"],
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
                 };
 
                 // SignalR clients can't set custom headers on the WebSocket/SSE transports,
@@ -64,6 +64,7 @@ public class Program
                         {
                             context.Token = accessToken;
                         }
+
                         return Task.CompletedTask;
                     }
                 };
@@ -84,8 +85,8 @@ public class Program
             options.AddPolicy("FrontendDev", policy =>
             {
                 policy.AllowAnyOrigin()
-                      .AllowAnyMethod()
-                      .AllowAnyHeader();
+                    .AllowAnyMethod()
+                    .AllowAnyHeader();
             });
         });
 
@@ -117,11 +118,11 @@ public class Program
             // Define the Bearer token scheme so the Swagger UI shows an "Authorize" button
             options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
             {
-                Name         = "Authorization",
-                Type         = SecuritySchemeType.Http,
-                Scheme       = "bearer",
+                Name = "Authorization",
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
                 BearerFormat = "JWT",
-                In           = ParameterLocation.Header,
+                In = ParameterLocation.Header,
             });
 
             // Apply the Bearer scheme to all endpoints globally.
@@ -160,11 +161,11 @@ public class Program
         // HTTP without trusting the dev certificate. In production HTTPS is enforced.
         if (!app.Environment.IsDevelopment())
             app.UseHttpsRedirection();
-        
-       
+
+
         app.UseCors("FrontendDev");
         app.MapHub<ChatHub>("/hubs/chat");
-        
+
         // Authentication must come before Authorization
         app.UseAuthentication();
         app.UseAuthorization();
