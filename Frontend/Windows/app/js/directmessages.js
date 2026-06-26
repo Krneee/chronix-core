@@ -210,6 +210,9 @@ function getHubConnection() {
     hubConnection.on("ReceiveDirectMessage", (msg) => {
         if (msg.conversationId === activeConversationId) appendMessage(msg);
     });
+    // Per-user push from the backend for every new message, independent of which
+    // conversation group we've joined. Drives the top-center toast.
+    hubConnection.on("ReceiveNotification", (n) => maybeNotify(n));
     hubConnection.on("DirectMessageEdited", (msg) => {
         if (msg.conversationId === activeConversationId) updateMessage(msg);
     });
@@ -236,6 +239,32 @@ function getHubConnection() {
     });
 
     return hubConnection;
+}
+
+// Pop a top-center toast for an incoming message, unless it's our own or it's
+// the DM conversation we're already viewing with the window focused.
+function maybeNotify(n) {
+    if (!window.chronixNotify || !n) return;
+    const me = currentUser();
+    if (me && n.authorId === me.id) return;
+    if (n.kind === "dm" && n.conversationId === activeConversationId && document.hasFocus()) return;
+
+    getAvatarUrl(n.authorId).then((url) => {
+        window.chronixNotify({
+            title: n.authorName,
+            text: n.content,
+            avatarName: n.authorName,
+            avatarUrl: url || null,
+            onClick: () => {
+                if (n.kind === "dm") {
+                    selectFriend(n.authorId);
+                } else {
+                    // A channel message — jump back to the server view to read it.
+                    window.location.href = `../../index.html`;
+                }
+            },
+        });
+    });
 }
 
 async function ensureHubStarted() {
