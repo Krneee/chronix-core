@@ -236,8 +236,39 @@ function getMsgHub() {
     msgHub.on("ReceiveMessage", (msg) => {
         if (msg.channelId === activeChannelId) appendChannelMessage(msg);
     });
+    // Per-user push from the backend for every new message in our servers/DMs,
+    // independent of which channel group we've joined. This is what drives the
+    // top-center toast.
+    msgHub.on("ReceiveNotification", (n) => maybeNotify(n));
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
     return msgHub;
+}
+
+// Pop a top-center toast for an incoming message, unless it's our own or we're
+// already looking at that exact channel with the window focused.
+function maybeNotify(n) {
+    if (!window.chronixNotify || !n) return;
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (me && n.authorId === me.id) return;
+    // Suppress only the channel we're actively viewing while focused.
+    if (n.kind === "channel" && n.channelId === activeChannelId && document.hasFocus()) return;
+
+    getAvatarUrl(n.authorId).then((url) => {
+        window.chronixNotify({
+            title: n.authorName,
+            text: n.content,
+            avatarName: n.authorName,
+            avatarUrl: url || null,
+            onClick: () => {
+                if (n.kind === "dm") {
+                    window.location.href = `html/directmessages/directmessages.html?friendId=${n.authorId}`;
+                    return;
+                }
+                const chEl = channelListEl.querySelector(`.channel[data-channel-id="${n.channelId}"]`);
+                if (chEl) chEl.click();
+            },
+        });
+    });
 }
 
 async function ensureMsgHub() {
