@@ -20,6 +20,8 @@ public class Message
 
     [ForeignKey("AuthorId")]
     public User Author { get; set; } = null!;
+
+    public ICollection<MessageAttachment> Attachments { get; set; } = [];
 }
 
 public class MessageAttachment

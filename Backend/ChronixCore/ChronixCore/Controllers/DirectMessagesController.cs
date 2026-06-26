@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
 using ChronixCore.Hubs;
 using ChronixCore.Model;
@@ -128,7 +129,12 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             .Take(50)
             .Select(m => new DirectMessageDto(
                 m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
-                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
+                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt)
+            {
+                Attachments = m.Attachments
+                    .Select(a => new DirectMessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType))
+                    .ToList()
+            })
             .ToListAsync();
 
         return Ok(messages);
@@ -142,7 +148,12 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             .Where(m => m.Id == id)
             .Select(m => new DirectMessageDto(
                 m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
-                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
+                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt)
+            {
+                Attachments = m.Attachments
+                    .Select(a => new DirectMessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType))
+                    .ToList()
+            })
             .FirstOrDefaultAsync();
 
         if (message is null) return NotFound();
@@ -152,7 +163,8 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
     }
 
     // ── POST /api/dm/conversations/{conversationId}/messages ──────────────────
-    public record SendDirectMessageRequest(string Content, long? ReplyToId);
+    // Reuses the channel controller's attachment input + validation (same limits).
+    public record SendDirectMessageRequest(string? Content, long? ReplyToId, List<MessagesController.AttachmentInput>? Attachments);
 
     [HttpPost("conversations/{conversationId:int}/messages")]
     public async Task<IActionResult> SendMessage(int conversationId, SendDirectMessageRequest req)
@@ -160,12 +172,15 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         var userId = User.GetUserId();
         if (!await IsMemberAsync(conversationId, userId)) return Forbid();
 
+        var error = MessagesController.ValidateAttachments(req.Content, req.Attachments);
+        if (error is not null) return BadRequest(error);
+
         var now = DateTime.UtcNow;
         var message = new DirectMessage
         {
             ConversationId = conversationId,
             AuthorId       = userId,
-            Content        = req.Content,
+            Content        = req.Content ?? "",
             ReplyToId      = req.ReplyToId,
             CreatedAt      = now,
             UpdatedAt      = now
@@ -173,9 +188,27 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
 
         db.DirectMessages.Add(message);
         await db.SaveChangesAsync();
-        await db.Entry(message).Reference(m => m.Author).LoadAsync();
 
-        var dto = ToDto(message);
+        if (req.Attachments is { Count: > 0 })
+        {
+            foreach (var a in req.Attachments)
+                db.DirectMessageAttachments.Add(new DirectMessageAttachment
+                {
+                    MessageId = message.Id, FileName = a.FileName, FileUrl = a.DataUrl,
+                    FileSize = a.FileSize, MimeType = a.MimeType
+                });
+            await db.SaveChangesAsync();
+        }
+
+        await db.Entry(message).Reference(m => m.Author).LoadAsync();
+        await db.Entry(message).Collection(m => m.Attachments).LoadAsync();
+
+        var dto = ToDto(message) with
+        {
+            Attachments = message.Attachments
+                .Select(a => new DirectMessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType))
+                .ToList()
+        };
         await hub.Clients.Group(Group(conversationId)).SendAsync("ReceiveDirectMessage", dto);
 
         // Also push a per-user notification to the other conversation members, so
@@ -241,6 +274,73 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         await db.SaveChangesAsync();
 
         await hub.Clients.Group(Group(conversationId)).SendAsync("DirectMessageDeleted", new { id, conversationId });
+
+        return NoContent();
+    }
+
+    // ── Reactions ─────────────────────────────────────────────────────────────
+    public record ReactRequest([Required, MinLength(1), MaxLength(32)] string Emoji);
+
+    // All reactions for a conversation's messages, so the client can render on load.
+    [HttpGet("conversations/{conversationId:int}/reactions")]
+    public async Task<IActionResult> GetConversationReactions(int conversationId)
+    {
+        if (!await IsMemberAsync(conversationId, User.GetUserId())) return Forbid();
+
+        var reactions = await db.DirectMessageReactions
+            .Where(r => r.Message.ConversationId == conversationId)
+            .Select(r => new DirectMessageReactionDto(
+                r.Id, r.MessageId, r.UserId, r.User.DisplayName, r.Emoji, r.CreatedAt))
+            .ToListAsync();
+        return Ok(reactions);
+    }
+
+    // Add the current user's reaction (idempotent: re-adding the same emoji is a no-op).
+    [HttpPost("messages/{id:long}/reactions")]
+    public async Task<IActionResult> AddReaction(long id, ReactRequest req)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.DirectMessages.FindAsync(id);
+        if (message is null) return NotFound();
+        if (!await IsMemberAsync(message.ConversationId, userId)) return Forbid();
+
+        var reaction = await db.DirectMessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == req.Emoji);
+        if (reaction is null)
+        {
+            reaction = new DirectMessageReaction { MessageId = id, UserId = userId, Emoji = req.Emoji, CreatedAt = DateTime.UtcNow };
+            db.DirectMessageReactions.Add(reaction);
+            await db.SaveChangesAsync();
+        }
+
+        await db.Entry(reaction).Reference(r => r.User).LoadAsync();
+        var dto = new DirectMessageReactionDto(
+            reaction.Id, reaction.MessageId, reaction.UserId, reaction.User.DisplayName, reaction.Emoji, reaction.CreatedAt);
+
+        await hub.Clients.Group(Group(message.ConversationId))
+                 .SendAsync("DirectReactionAdded", new { conversationId = message.ConversationId, reaction = dto });
+
+        return Ok(dto);
+    }
+
+    // Remove the current user's reaction with the given emoji (emoji as a query param).
+    [HttpDelete("messages/{id:long}/reactions")]
+    public async Task<IActionResult> RemoveReaction(long id, [FromQuery] string emoji)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.DirectMessages.FindAsync(id);
+        if (message is null) return NotFound();
+        if (!await IsMemberAsync(message.ConversationId, userId)) return Forbid();
+
+        var reaction = await db.DirectMessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == emoji);
+        if (reaction is null) return NoContent();
+
+        db.DirectMessageReactions.Remove(reaction);
+        await db.SaveChangesAsync();
+
+        await hub.Clients.Group(Group(message.ConversationId))
+                 .SendAsync("DirectReactionRemoved", new { conversationId = message.ConversationId, messageId = id, userId, emoji });
 
         return NoContent();
     }

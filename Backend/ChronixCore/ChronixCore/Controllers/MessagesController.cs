@@ -36,7 +36,12 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
             .Select(m => new MessageDto(
                 m.Id, m.ChannelId, m.AuthorId, m.Author.DisplayName,
                 m.Content, m.IsEdited, m.IsPinned, m.ReplyToId,
-                m.CreatedAt, m.UpdatedAt))
+                m.CreatedAt, m.UpdatedAt)
+            {
+                Attachments = m.Attachments
+                    .Select(a => new MessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType))
+                    .ToList()
+            })
             .ToListAsync();
 
         return Ok(messages);
@@ -46,7 +51,10 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetMessage(long id)
     {
-        var msg = await db.Messages.Include(m => m.Author).FirstOrDefaultAsync(m => m.Id == id);
+        var msg = await db.Messages
+            .Include(m => m.Author)
+            .Include(m => m.Attachments)
+            .FirstOrDefaultAsync(m => m.Id == id);
         if (msg is null) return NotFound();
 
         var channel = await db.Channels.FindAsync(msg.ChannelId);
@@ -56,7 +64,10 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
         return Ok(new MessageDto(
             msg.Id, msg.ChannelId, msg.AuthorId, msg.Author.DisplayName,
             msg.Content, msg.IsEdited, msg.IsPinned, msg.ReplyToId,
-            msg.CreatedAt, msg.UpdatedAt));
+            msg.CreatedAt, msg.UpdatedAt)
+        {
+            Attachments = ToAttachmentDtos(msg.Attachments)
+        });
     }
 
     // ── POST /api/messages ────────────────────────────────────────────────────
@@ -70,13 +81,16 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
         if (channel is null) return NotFound();
         if (!await db.IsServerMemberAsync(channel.ServerId, userId)) return Forbid();
 
+        var error = ValidateAttachments(req.Content, req.Attachments);
+        if (error is not null) return BadRequest(error);
+
         var now = DateTime.UtcNow;
 
         var message = new Message
         {
             ChannelId = req.ChannelId,
             AuthorId  = userId,
-            Content   = req.Content,
+            Content   = req.Content ?? "",
             ReplyToId = req.ReplyToId,
             CreatedAt = now,
             UpdatedAt = now
@@ -85,12 +99,27 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
         db.Messages.Add(message);
         await db.SaveChangesAsync();
 
+        if (req.Attachments is { Count: > 0 })
+        {
+            foreach (var a in req.Attachments)
+                db.MessageAttachments.Add(new MessageAttachment
+                {
+                    MessageId = message.Id, FileName = a.FileName, FileUrl = a.DataUrl,
+                    FileSize = a.FileSize, MimeType = a.MimeType
+                });
+            await db.SaveChangesAsync();
+        }
+
         await db.Entry(message).Reference(m => m.Author).LoadAsync();
+        await db.Entry(message).Collection(m => m.Attachments).LoadAsync();
 
         var dto = new MessageDto(
             message.Id, message.ChannelId, message.AuthorId, message.Author.DisplayName,
             message.Content, message.IsEdited, message.IsPinned, message.ReplyToId,
-            message.CreatedAt, message.UpdatedAt);
+            message.CreatedAt, message.UpdatedAt)
+        {
+            Attachments = ToAttachmentDtos(message.Attachments)
+        };
 
         await hub.Clients.Group(req.ChannelId.ToString())
                  .SendAsync("ReceiveMessage", dto);
@@ -160,11 +189,15 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
 
         await db.SaveChangesAsync();
         await db.Entry(message).Reference(m => m.Author).LoadAsync();
+        await db.Entry(message).Collection(m => m.Attachments).LoadAsync();
 
         var dto = new MessageDto(
             message.Id, message.ChannelId, message.AuthorId, message.Author.DisplayName,
             message.Content, message.IsEdited, message.IsPinned, message.ReplyToId,
-            message.CreatedAt, message.UpdatedAt);
+            message.CreatedAt, message.UpdatedAt)
+        {
+            Attachments = ToAttachmentDtos(message.Attachments)
+        };
 
         await hub.Clients.Group(message.ChannelId.ToString())
                  .SendAsync("MessageEdited", dto);
@@ -192,15 +225,113 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
 
         return NoContent();
     }
-    
-    public record SendMessageRequest(                                                                          
-        [Required]                              int    ChannelId,                                              
-        [Required, MinLength(1), MaxLength(4000)] string Content,                                              
-        long?  ReplyToId                                               
-    );                                                                                                         
-                                                                                                             
-    public record EditMessageRequest(                                                                          
-        [Required, MinLength(1), MaxLength(4000)] string Content                                               
-    );                                                                                                         
 
+    // ── Reactions ─────────────────────────────────────────────────────────────
+    public record ReactRequest([Required, MinLength(1), MaxLength(32)] string Emoji);
+
+    // All reactions for a channel's messages, so the client can render them on load.
+    [HttpGet("channel/{channelId:int}/reactions")]
+    public async Task<IActionResult> GetChannelReactions(int channelId)
+    {
+        var channel = await db.Channels.FindAsync(channelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, User.GetUserId())) return Forbid();
+
+        var reactions = await db.MessageReactions
+            .Where(r => r.Message.ChannelId == channelId)
+            .Select(r => new MessageReactionDto(
+                r.Id, r.MessageId, r.UserId, r.User.DisplayName, r.Emoji, r.CreatedAt))
+            .ToListAsync();
+        return Ok(reactions);
+    }
+
+    // Add the current user's reaction (idempotent: re-adding the same emoji is a no-op).
+    [HttpPost("{id:long}/reactions")]
+    public async Task<IActionResult> AddReaction(long id, ReactRequest req)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.Messages.FindAsync(id);
+        if (message is null) return NotFound();
+
+        var channel = await db.Channels.FindAsync(message.ChannelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, userId)) return Forbid();
+
+        var reaction = await db.MessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == req.Emoji);
+        if (reaction is null)
+        {
+            reaction = new MessageReaction { MessageId = id, UserId = userId, Emoji = req.Emoji, CreatedAt = DateTime.UtcNow };
+            db.MessageReactions.Add(reaction);
+            await db.SaveChangesAsync();
+        }
+
+        await db.Entry(reaction).Reference(r => r.User).LoadAsync();
+        var dto = new MessageReactionDto(
+            reaction.Id, reaction.MessageId, reaction.UserId, reaction.User.DisplayName, reaction.Emoji, reaction.CreatedAt);
+
+        await hub.Clients.Group(message.ChannelId.ToString())
+                 .SendAsync("ReactionAdded", new { channelId = message.ChannelId, reaction = dto });
+
+        return Ok(dto);
+    }
+
+    // Remove the current user's reaction with the given emoji (emoji as a query
+    // param so multi-byte emoji don't have to live in the URL path).
+    [HttpDelete("{id:long}/reactions")]
+    public async Task<IActionResult> RemoveReaction(long id, [FromQuery] string emoji)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.Messages.FindAsync(id);
+        if (message is null) return NotFound();
+
+        var channel = await db.Channels.FindAsync(message.ChannelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, userId)) return Forbid();
+
+        var reaction = await db.MessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == emoji);
+        if (reaction is null) return NoContent();
+
+        db.MessageReactions.Remove(reaction);
+        await db.SaveChangesAsync();
+
+        await hub.Clients.Group(message.ChannelId.ToString())
+                 .SendAsync("ReactionRemoved", new { channelId = message.ChannelId, messageId = id, userId, emoji });
+
+        return NoContent();
+    }
+
+    public record SendMessageRequest(
+        [Required]                int     ChannelId,
+        [MaxLength(4000)]         string? Content,
+        long?  ReplyToId,
+        List<AttachmentInput>? Attachments
+    );
+
+    public record AttachmentInput(string FileName, string MimeType, int FileSize, string DataUrl);
+
+    public record EditMessageRequest(
+        [Required, MinLength(1), MaxLength(4000)] string Content
+    );
+
+    // Max size for a single uploaded attachment (data URL), in bytes.
+    public const int MaxAttachmentBytes = 10 * 1024 * 1024;
+
+    public static List<MessageAttachmentDto> ToAttachmentDtos(IEnumerable<MessageAttachment> atts) =>
+        atts.Select(a => new MessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType)).ToList();
+
+    // Returns an error string if the message has neither text nor a (valid-sized)
+    // attachment, otherwise null.
+    public static string? ValidateAttachments(string? content, List<AttachmentInput>? attachments)
+    {
+        var hasText = !string.IsNullOrWhiteSpace(content);
+        var hasFiles = attachments is { Count: > 0 };
+        if (!hasText && !hasFiles) return "Message must have text or an attachment.";
+        if (attachments is not null)
+            foreach (var a in attachments)
+                if (a.FileSize > MaxAttachmentBytes || (a.DataUrl?.Length ?? 0) > MaxAttachmentBytes * 2)
+                    return $"\"{a.FileName}\" is too large (max {MaxAttachmentBytes / (1024 * 1024)} MB).";
+        return null;
+    }
 }

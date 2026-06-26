@@ -3,6 +3,7 @@ const HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 
 const convoByFriend = {};      // friendId -> conversationId
 const renderedIds = new Set(); // message ids currently on screen (reset on conversation switch)
+let reactionsByMessage = {};   // messageId -> [{ id, messageId, userId, username, emoji }]
 let friends = [];
 let activeFriendId = null;
 let activeConversationId = null;
@@ -187,12 +188,105 @@ function appendMessage(msg) {
                 <span class="time">${formatTime(msg.createdAt)}${msg.isEdited ? " (edited)" : ""}</span>
             </div>
             <div class="text">${escapeHtml(msg.content)}</div>
+            <div class="attachments"></div>
+            <div class="reactions"></div>
         </div>
     `;
+    if (window.ChronixCompose) ChronixCompose.renderAttachments(el.querySelector(".attachments"), msg.attachments);
     applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
     messagesEl.appendChild(el);
+    renderMessageReactions(msg.id);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
+
+// ── Reactions ────────────────────────────────────────────────────────────────
+const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🔥", "👀"];
+let emojiPickerEl = null;
+
+function myUserId() {
+    const me = currentUser();
+    return me ? me.id : null;
+}
+
+// Rebuild the reaction chips (grouped by emoji) + the "add" button for one message.
+function renderMessageReactions(messageId) {
+    const row = messagesEl.querySelector(`.message[data-message-id="${messageId}"] .reactions`);
+    if (!row) return;
+    row.innerHTML = "";
+
+    const me = myUserId();
+    const list = reactionsByMessage[messageId] || [];
+    const groups = {}; // emoji -> { count, mine, who: [names] }
+    list.forEach((r) => {
+        const g = groups[r.emoji] || (groups[r.emoji] = { count: 0, mine: false, who: [] });
+        g.count++;
+        g.who.push(r.username);
+        if (r.userId === me) g.mine = true;
+    });
+
+    Object.keys(groups).forEach((emoji) => {
+        const g = groups[emoji];
+        const chip = document.createElement("span");
+        chip.className = "reaction" + (g.mine ? " mine" : "");
+        chip.textContent = `${emoji} ${g.count}`;
+        chip.title = g.who.join(", ");
+        chip.addEventListener("click", () => toggleReaction(messageId, emoji, g.mine));
+        row.appendChild(chip);
+    });
+
+    const add = document.createElement("span");
+    add.className = "reaction add-reaction";
+    add.textContent = "＋";
+    add.title = "Reaktion hinzufügen";
+    add.addEventListener("click", (e) => openEmojiPicker(e, messageId));
+    row.appendChild(add);
+}
+
+// Add or remove the current user's reaction; the realtime broadcast updates the UI.
+async function toggleReaction(messageId, emoji, mine) {
+    if (mine === undefined) {
+        const me = myUserId();
+        mine = (reactionsByMessage[messageId] || []).some((r) => r.userId === me && r.emoji === emoji);
+    }
+    try {
+        if (mine) {
+            await api.delete(`/dm/messages/${messageId}/reactions?emoji=${encodeURIComponent(emoji)}`);
+        } else {
+            await api.post(`/dm/messages/${messageId}/reactions`, { emoji });
+        }
+    } catch (err) {
+        alert(`Reaktion fehlgeschlagen: ${err.message}`);
+    }
+}
+
+function closeEmojiPicker() {
+    if (emojiPickerEl) { emojiPickerEl.remove(); emojiPickerEl = null; }
+}
+
+function openEmojiPicker(e, messageId) {
+    e.stopPropagation();
+    closeEmojiPicker();
+
+    emojiPickerEl = document.createElement("div");
+    emojiPickerEl.className = "emoji-picker";
+    REACTION_EMOJIS.forEach((em) => {
+        const opt = document.createElement("span");
+        opt.className = "emoji-option";
+        opt.textContent = em;
+        opt.addEventListener("click", () => { toggleReaction(messageId, em); closeEmojiPicker(); });
+        emojiPickerEl.appendChild(opt);
+    });
+    document.body.appendChild(emojiPickerEl);
+
+    const r = e.target.getBoundingClientRect();
+    const pw = emojiPickerEl.offsetWidth || 240;
+    emojiPickerEl.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pw - 8))}px`;
+    emojiPickerEl.style.top = `${Math.max(8, r.top - emojiPickerEl.offsetHeight - 6)}px`;
+}
+
+document.addEventListener("click", (e) => {
+    if (emojiPickerEl && !emojiPickerEl.contains(e.target)) closeEmojiPicker();
+});
 
 function updateMessage(msg) {
     const row = messagesEl.querySelector(`[data-message-id="${msg.id}"]`);
@@ -230,6 +324,20 @@ function getHubConnection() {
     });
     hubConnection.on("DirectMessageDeleted", ({ id, conversationId }) => {
         if (conversationId === activeConversationId) removeMessage(id);
+    });
+    // Live reaction updates for the open conversation.
+    hubConnection.on("DirectReactionAdded", ({ conversationId, reaction }) => {
+        if (conversationId !== activeConversationId || !reaction) return;
+        const arr = reactionsByMessage[reaction.messageId] || (reactionsByMessage[reaction.messageId] = []);
+        if (!arr.some((r) => r.id === reaction.id)) arr.push(reaction);
+        renderMessageReactions(reaction.messageId);
+    });
+    hubConnection.on("DirectReactionRemoved", ({ conversationId, messageId, userId, emoji }) => {
+        if (conversationId !== activeConversationId) return;
+        const arr = reactionsByMessage[messageId];
+        if (!arr) return;
+        reactionsByMessage[messageId] = arr.filter((r) => !(r.userId === userId && r.emoji === emoji));
+        renderMessageReactions(messageId);
     });
     hubConnection.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
@@ -310,6 +418,8 @@ async function selectFriend(friendId) {
 
     messagesEl.innerHTML = "";
     renderedIds.clear();
+    reactionsByMessage = {};
+    closeEmojiPicker();
 
     try {
         // Opens the 1:1 conversation (returns the existing one if it already exists).
@@ -327,22 +437,32 @@ async function selectFriend(friendId) {
         // History comes back newest-first; reverse so the oldest is at the top.
         const history = await api.get(`/dm/conversations/${convo.id}/messages`);
         history.reverse().forEach(appendMessage);
+
+        try {
+            const reactions = await api.get(`/dm/conversations/${convo.id}/reactions`);
+            reactions.forEach((r) => {
+                (reactionsByMessage[r.messageId] = reactionsByMessage[r.messageId] || []).push(r);
+            });
+            Object.keys(reactionsByMessage).forEach((mid) => renderMessageReactions(mid));
+        } catch (_) { /* no reactions / ignore */ }
     } catch (err) {
         chatSubtitleEl.textContent = `Error loading conversation: ${err.message}`;
     }
 }
 
-async function sendMessage() {
+async function sendMessage(extra) {
+    if (!activeConversationId) return;
     const text = chatInputEl.value.trim();
-    if (!text || !activeConversationId) return;
+    const attachments = (extra && extra.attachments) || [];
+    if (!text && !attachments.length) return;
 
     chatInputEl.value = "";
     try {
-        const msg = await api.post(`/dm/conversations/${activeConversationId}/messages`, { content: text });
+        const msg = await api.post(`/dm/conversations/${activeConversationId}/messages`, { content: text, attachments });
         appendMessage(msg); // realtime echo for the same id is deduped
     } catch (err) {
         chatSubtitleEl.textContent = `Could not send: ${err.message}`;
-        chatInputEl.value = text; // restore so the user doesn't lose their text
+        if (text) chatInputEl.value = text; // restore so the user doesn't lose their text
     }
 }
 
@@ -563,6 +683,12 @@ sendBtn.addEventListener("click", sendMessage);
 chatInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendMessage();
 });
+
+// Emoji insertion + file attachment from the composer buttons.
+if (window.ChronixCompose) {
+    ChronixCompose.attachEmojiButton(document.getElementById("dm-emoji-btn"), chatInputEl);
+    ChronixCompose.attachFileButton(document.getElementById("dm-attach-btn"), (att) => sendMessage({ attachments: [att] }));
+}
 
 document.getElementById("home-link").addEventListener("click", () => {
     window.location.href = "../../index.html";
