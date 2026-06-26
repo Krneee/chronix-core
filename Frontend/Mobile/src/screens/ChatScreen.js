@@ -16,11 +16,17 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import ProfileModal from "../components/ProfileModal";
+import { channelsApi } from "../api/channels";
 import { dmApi } from "../api/dm";
 import { messagesApi } from "../api/messages";
+import { serversApi } from "../api/servers";
 import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
+
+// Matches an "@" plus whatever's been typed after it, only if it's the very
+// end of the text — that's the part we offer autocomplete suggestions for.
+const MENTION_QUERY_REGEX = /@([A-Za-z0-9_.\-]*)$/;
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -28,7 +34,7 @@ export default function ChatScreen({ route, navigation }) {
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, insets.bottom), [colors, insets.bottom]);
-    const { mode, friendId, channelId, title, subtitle } = route.params;
+    const { mode, friendId, channelId, serverId: routeServerId, title, subtitle } = route.params;
     const isDm = mode === "dm";
     const { user } = useAuth();
 
@@ -44,6 +50,8 @@ export default function ChatScreen({ route, navigation }) {
     const [profileUserId, setProfileUserId] = useState(null);
     // When set, the input bar is in "edit mode" for this message id instead of sending a new message.
     const [editingMessageId, setEditingMessageId] = useState(null);
+    // All members of the channel's server, used to build @mention suggestions.
+    const [serverMembers, setServerMembers] = useState([]);
     const listRef = useRef(null);
     const headerHeight = useHeaderHeight();
 
@@ -62,6 +70,27 @@ export default function ChatScreen({ route, navigation }) {
             active = false;
         };
     }, [isDm, friendId]);
+
+    // Loads the list of members in this channel's server, so we know who to
+    // offer when the user types "@". If the caller already knows the
+    // serverId (e.g. coming from ServerDetailScreen) we skip the extra
+    // GET /channels/{id} lookup and go straight to the members list.
+    useEffect(() => {
+        if (isDm) return;
+        let active = true;
+        (async () => {
+            try {
+                const serverId = routeServerId ?? (await channelsApi.get(channelId)).serverId;
+                const members = await serversApi.members(serverId);
+                if (active) setServerMembers(members);
+            } catch {
+                // best-effort — @mentions just won't autocomplete if this fails
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, [isDm, channelId, routeServerId]);
 
     useEffect(() => {
         navigation.setOptions({
@@ -207,6 +236,21 @@ export default function ChatScreen({ route, navigation }) {
         }
     };
 
+    // While typing, look at whatever comes after the last "@" to build the
+    // mention suggestion list. Empty query (just "@") shows everyone.
+    const mentionQuery = input.match(MENTION_QUERY_REGEX)?.[1] ?? null;
+    const mentionSuggestions = mentionQuery === null
+        ? []
+        : serverMembers
+              .filter((m) => m.user.id !== user?.id)
+              .filter((m) => (m.user.username || "").toLowerCase().startsWith(mentionQuery.toLowerCase()))
+              .slice(0, 6);
+
+    // Replaces the "@query" the user was typing with the picked username and a trailing space.
+    const pickMention = (member) => {
+        setInput((prev) => prev.replace(MENTION_QUERY_REGEX, `@${member.user.username} `));
+    };
+
     const renderItem = ({ item }) => {
         const authorName = item.authorName;
         const time = new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
@@ -290,6 +334,20 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ) : null}
 
+            {mentionSuggestions.length > 0 ? (
+                // Pops up right above the input bar while typing "@..." — tap a
+                // name to drop it into the message in place of the partial query.
+                <View style={styles.mentionList}>
+                    {mentionSuggestions.map((m) => (
+                        <Pressable key={m.user.id} style={styles.mentionRow} onPress={() => pickMention(m)}>
+                            <Avatar name={m.user.displayName || m.user.username} uri={m.user.avatarUrl} size={26} fontSize={11} />
+                            <Text style={styles.mentionName}>{m.user.displayName || m.user.username}</Text>
+                            <Text style={styles.mentionHandle}>@{m.user.username}</Text>
+                        </Pressable>
+                    ))}
+                </View>
+            ) : null}
+
             <View style={styles.inputBar}>
                 <TextInput
                     style={styles.input}
@@ -349,6 +407,21 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     },
     editBannerText: { color: colors.textMuted, fontSize: 12 },
     editBannerCancel: { color: colors.accentEnd, fontSize: 12, fontWeight: "700" },
+    mentionList: {
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        backgroundColor: colors.bgElevated,
+        paddingVertical: 4,
+    },
+    mentionRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+    },
+    mentionName: { color: colors.text, fontSize: 13, fontWeight: "600" },
+    mentionHandle: { color: colors.textMuted, fontSize: 12, marginLeft: "auto" },
     inputBar: {
         flexDirection: "row",
         alignItems: "center",

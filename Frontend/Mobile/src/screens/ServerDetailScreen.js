@@ -277,6 +277,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                                 navigation.navigate("Chat", {
                                     mode: "channel",
                                     channelId: c.id,
+                                    serverId,
                                     title: `# ${c.name}`,
                                     subtitle: c.topic,
                                 })

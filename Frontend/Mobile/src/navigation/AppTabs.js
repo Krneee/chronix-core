@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { friendshipsApi } from "../api/friendships";
 import { invitesApi } from "../api/servers";
+import { usePresence } from "../realtime/PresenceContext";
 import DirectMessagesScreen from "../screens/DirectMessagesScreen";
 import FriendsScreen from "../screens/FriendsScreen";
 import ServersScreen from "../screens/ServersScreen";
@@ -41,6 +42,7 @@ const BADGE_POLL_MS = 15000;
 const FULLSCREEN_ROUTES = ["Chat", "ServerDetail"];
 
 function useBadgeCounts() {
+    const { mentions } = usePresence();
     const [counts, setCounts] = useState({ pendingFriends: 0, pendingInvites: 0 });
 
     useEffect(() => {
@@ -68,7 +70,8 @@ function useBadgeCounts() {
         };
     }, []);
 
-    return counts;
+    // Unseen @mentions also light up the Notifications tab, on top of invites.
+    return { ...counts, pendingInvites: counts.pendingInvites + mentions.length };
 }
 
 function DockTabBar({ state, navigation }) {

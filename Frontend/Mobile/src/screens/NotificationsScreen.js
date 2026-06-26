@@ -3,11 +3,13 @@ import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { invitesApi } from "../api/servers";
+import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 
-export default function NotificationsScreen() {
+export default function NotificationsScreen({ navigation }) {
     const { colors } = useTheme();
     const styles = useMemo(() => createStyles(colors), [colors]);
+    const { mentions, clearMentions } = usePresence();
     const [invites, setInvites] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
@@ -29,7 +31,9 @@ export default function NotificationsScreen() {
     useFocusEffect(
         useCallback(() => {
             load();
-        }, [load])
+            // Opening this screen counts as having seen the pending mentions.
+            return () => clearMentions();
+        }, [load, clearMentions])
     );
 
     const acceptInvite = async (id) => {
@@ -58,6 +62,13 @@ export default function NotificationsScreen() {
         }
     };
 
+    // Both lists are small, so just merge them into one feed instead of
+    // building separate sections — invites first since they need action.
+    const items = [
+        ...invites.map((inv) => ({ ...inv, _type: "invite" })),
+        ...mentions.map((m) => ({ ...m, _type: "mention" })),
+    ];
+
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <View style={styles.header}>
@@ -71,26 +82,43 @@ export default function NotificationsScreen() {
                 <>
                     {error ? <Text style={styles.error}>{error}</Text> : null}
                     <FlatList
-                        data={invites}
-                        keyExtractor={(item) => String(item.id)}
+                        data={items}
+                        keyExtractor={(item) => `${item._type}-${item.id}`}
                         contentContainerStyle={styles.list}
-                        ListEmptyComponent={<Text style={styles.empty}>No new invites right now.</Text>}
-                        renderItem={({ item }) => (
-                            <View style={styles.card}>
-                                <Text style={styles.cardText}>
-                                    <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
-                                    <Text style={styles.bold}>{item.serverName}</Text>
-                                </Text>
-                                <View style={styles.actions}>
-                                    <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
-                                        <Text style={styles.acceptBtnText}>{processingId === item.id ? "…" : "Accept"}</Text>
-                                    </Pressable>
-                                    <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
-                                        <Text style={styles.declineBtnText}>{processingId === item.id ? "…" : "Decline"}</Text>
-                                    </Pressable>
+                        ListEmptyComponent={<Text style={styles.empty}>Nothing new right now.</Text>}
+                        renderItem={({ item }) =>
+                            item._type === "invite" ? (
+                                <View style={styles.card}>
+                                    <Text style={styles.cardText}>
+                                        <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
+                                        <Text style={styles.bold}>{item.serverName}</Text>
+                                    </Text>
+                                    <View style={styles.actions}>
+                                        <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
+                                            <Text style={styles.acceptBtnText}>{processingId === item.id ? "…" : "Accept"}</Text>
+                                        </Pressable>
+                                        <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
+                                            <Text style={styles.declineBtnText}>{processingId === item.id ? "…" : "Decline"}</Text>
+                                        </Pressable>
+                                    </View>
                                 </View>
-                            </View>
-                        )}
+                            ) : (
+                                <Pressable
+                                    style={styles.card}
+                                    onPress={() =>
+                                        navigation.navigate("Servers", {
+                                            screen: "Chat",
+                                            params: { mode: "channel", channelId: item.channelId },
+                                        })
+                                    }
+                                >
+                                    <Text style={styles.cardText}>
+                                        <Text style={styles.bold}>{item.authorName}</Text> mentioned you
+                                    </Text>
+                                    <Text style={styles.mentionBody} numberOfLines={2}>{item.content}</Text>
+                                </Pressable>
+                            )
+                        }
                     />
                 </>
             )}
@@ -113,6 +141,7 @@ const createStyles = (colors) => StyleSheet.create({
         gap: 10,
     },
     cardText: { color: colors.textBody, fontSize: 13, lineHeight: 18 },
+    mentionBody: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
     bold: { fontWeight: "700", color: colors.text },
     actions: { flexDirection: "row", gap: 8 },
     acceptBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },

@@ -1,52 +1,131 @@
 import * as signalR from "@microsoft/signalr";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { getHubUrl, getToken } from "../api/api";
 import { useAuth } from "../auth/AuthContext";
 
+// How many @mentions we keep around for the Alerts screen. Older ones just fall off.
+const MAX_STORED_MENTIONS = 50;
 
-const PresenceContext = createContext({ presence: {}, updateStatus: async () => {} });
+const PresenceContext = createContext({
+    presence: {},
+    updateStatus: async () => {},
+    notification: null,
+    dismissNotification: () => {},
+    mentions: [],
+    clearMentions: () => {},
+});
 
 export function PresenceProvider({ children }) {
     const { user } = useAuth();
     const [presence, setPresence] = useState({});
+    // Latest unread notification to show as a toast (DM, or a channel message that @mentions us).
+    const [notification, setNotification] = useState(null);
+    // Persisted list of mentions so they still show up in the Alerts screen
+    // after the toast has disappeared (or the app was restarted).
+    const [mentions, setMentions] = useState([]);
     const connectionRef = useRef(null);
 
+    // Only the id matters for the effects below — using it instead of the whole
+    // `user` object means we don't tear down/reconnect the socket every time
+    // AuthContext re-creates the user object (e.g. after a profile edit).
+    const userId = user?.id ?? null;
+
+    // Each account gets its own saved mention list on this device.
+    const mentionsKey = userId ? `chronix_mentions_${userId}` : null;
+
     useEffect(() => {
-        if (!user) return;
+        if (!mentionsKey) {
+            setMentions([]);
+            return;
+        }
+        (async () => {
+            const raw = await AsyncStorage.getItem(mentionsKey);
+            setMentions(raw ? JSON.parse(raw) : []);
+        })();
+    }, [mentionsKey]);
+
+    useEffect(() => {
+        if (!userId) return;
 
         const connection = new signalR.HubConnectionBuilder()
         .withUrl(getHubUrl(), { accessTokenFactory: () => getToken() })
         .withAutomaticReconnect()
         .build();
 
-        connection.on("PresenceChanged", ({ userId, status}) => {
-            setPresence(prev => ({ ...prev, [userId]: status }));
+        connection.on("PresenceChanged", ({ userId: changedId, status }) => {
+            setPresence(prev => ({ ...prev, [changedId]: status }));
         });
 
-        connection.start().catch(() => {});
+        // The backend sends this for every new DM and every new channel message.
+        // We only want to surface a toast for DMs (always) and channel messages
+        // that actually @mention us — anything else would be too noisy.
+        // Ids are compared with Number(...) because one side can come back as a
+        // string depending on how it was round-tripped through JSON/storage.
+        connection.on("ReceiveNotification", (n) => {
+            const isMention = n.kind === "channel" &&
+                (n.mentionedUserIds || []).some((id) => Number(id) === Number(userId));
+            const isDm = n.kind === "dm";
+            if (!isDm && !isMention) return;
+
+            setNotification({ ...n, isMention });
+
+            if (isMention) {
+                setMentions((prev) => {
+                    const next = [{ ...n, id: `${n.channelId}-${n.createdAt}-${n.authorId}` }, ...prev]
+                        .slice(0, MAX_STORED_MENTIONS);
+                    if (mentionsKey) AsyncStorage.setItem(mentionsKey, JSON.stringify(next)).catch(() => {});
+                    return next;
+                });
+            }
+        });
+
+        // Tracks the in-flight start() call so stop() never races against it —
+        // calling stop() while start() is still negotiating throws "The
+        // connection was stopped during negotiation."
+        let startPromise = connection.start().catch(() => {});
         connectionRef.current = connection;
 
-       // Don't keep a socket open while the app is backgrounded — disconnect
+        // Don't keep a socket open while the app is backgrounded — disconnect
         // and reconnect explicitly so we don't sit in a half-dead connection.
         const sub = AppState.addEventListener("change", (state) => {
-            if (state === "active") connection.start().catch(() => {});
-            else connection.stop();
+            if (state === "active") {
+                if (connection.state === signalR.HubConnectionState.Disconnected) {
+                    startPromise = connection.start().catch(() => {});
+                }
+            } else {
+                // Wait for any pending start() before stopping, instead of firing
+                // both at once.
+                startPromise.finally(() => {
+                    if (connection.state !== signalR.HubConnectionState.Disconnected) {
+                        connection.stop().catch(() => {});
+                    }
+                });
+            }
         });
 
         return () => {
             sub.remove();
-            connection.stop();
+            startPromise.finally(() => connection.stop().catch(() => {}));
             connectionRef.current = null;
         };
-    }, [user]);
+    }, [userId, mentionsKey]);
 
     const updateStatus = async (status) => {
         await connectionRef.current?.invoke("UpdatePresence", status);
     };
 
+    const dismissNotification = () => setNotification(null);
+
+    // Called once the user has opened the Alerts screen and seen the mentions.
+    const clearMentions = () => {
+        setMentions([]);
+        if (mentionsKey) AsyncStorage.setItem(mentionsKey, JSON.stringify([])).catch(() => {});
+    };
+
     return (
-        <PresenceContext.Provider value={{ presence, updateStatus }}>
+        <PresenceContext.Provider value={{ presence, updateStatus, notification, dismissNotification, mentions, clearMentions }}>
             {children}
         </PresenceContext.Provider>
     );
