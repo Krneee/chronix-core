@@ -15,7 +15,10 @@ public class VoiceController(IConfiguration config) : ControllerBase
     [HttpGet("turn-credentials")]
     public IActionResult GetTurnCredentials()
     {
-        var secret = config["Turn:Secret"]!;
+        var secret = config["Turn:Secret"];
+        if (string.IsNullOrEmpty(secret))
+            return StatusCode(503, new { error = "TURN not configured" });
+
         const int ttlSeconds = 3600;
 
         var username = DateTimeOffset.UtcNow.AddSeconds(ttlSeconds).ToUnixTimeSeconds().ToString();
