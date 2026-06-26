@@ -4,6 +4,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "./src/auth/AuthContext";
 import RootNavigator from "./src/navigation/RootNavigator";
 import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
+import { PresenceProvider } from "./src/realtime/PresenceContext";
 
 function ThemedStatusBar() {
     const { colors } = useTheme();
@@ -14,12 +15,14 @@ export default function App() {
     return (
         <SafeAreaProvider>
             <ThemeProvider>
-                <AuthProvider>
-                    <NavigationContainer>
-                        <RootNavigator />
-                    </NavigationContainer>
-                    <ThemedStatusBar />
-                </AuthProvider>
+                <PresenceProvider>
+                    <AuthProvider>
+                        <NavigationContainer>
+                            <RootNavigator />
+                        </NavigationContainer>
+                        <ThemedStatusBar />
+                    </AuthProvider>
+                </PresenceProvider>
             </ThemeProvider>
         </SafeAreaProvider>
     );

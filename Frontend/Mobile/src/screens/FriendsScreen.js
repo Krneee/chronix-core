@@ -21,6 +21,7 @@ const TABS = [
 ];
 
 export default function FriendsScreen({ navigation }) {
+    const { presence } = usePresence();
     const { colors } = useTheme();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [tab, setTab] = useState("friends");
@@ -127,11 +128,11 @@ export default function FriendsScreen({ navigation }) {
                                         name={item.friend.displayName || item.friend.username}
                                         uri={item.friend.avatarUrl}
                                         colorIndex={index + 1}
-                                        status={item.friend.status}
+                                        status={presence[item.friend.id] ?? item.friend.status}
                                     />
                                     <View style={styles.rowInfo}>
                                         <Text style={styles.rowName}>{item.friend.displayName || item.friend.username}</Text>
-                                        <Text style={styles.rowSub}>{item.friend.status === 1 ? "Online" : "Offline"}</Text>
+                                        <Text style={styles.rowSub}>{presence[item.friend.id] === 1 ? "Online" : "Offline"}</Text>
                                     </View>
                                     <Text style={styles.chevron}>›</Text>
                                 </Pressable>

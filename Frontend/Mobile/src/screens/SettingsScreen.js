@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Te
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
+import { usePresence } from "../realtime/PresenceContext";
 
 const SECTIONS = [
     { key: "account", label: "My Account" },
@@ -17,6 +18,7 @@ const SECTIONS = [
 export default function SettingsScreen() {
     const { user, logout, updateUser } = useAuth();
     const { colors, palettes, paletteKey, setPaletteKey } = useTheme();
+    const { updateStatus } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [panel, setPanel] = useState("account");
     const [density, setDensity] = useState("standard");
@@ -25,6 +27,13 @@ export default function SettingsScreen() {
     const [desktopNotifs, setDesktopNotifs] = useState(true);
     const [notifSounds, setNotifSounds] = useState(true);
     const [mentionsOnly, setMentionsOnly] = useState(false);
+
+    const STATUS_OPTIONS = [
+    { value: 1, label: "Online" },
+    { value: 2, label: "Away" },
+    { value: 3, label: "Busy" },
+    { value: 4, label: "Offline" }
+];
 
     const [displayName, setDisplayName] = useState(user?.displayName || "");
     const [isSavingName, setIsSavingName] = useState(false);
