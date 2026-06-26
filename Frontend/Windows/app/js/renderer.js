@@ -302,6 +302,7 @@ function appendChannelMessage(msg) {
                 <span class="time">${time}</span>
             </div>
             <div class="text"></div>
+            <div class="attachments"></div>
             <div class="reactions"></div>
         </div>
     `;
@@ -309,6 +310,7 @@ function appendChannelMessage(msg) {
     const textEl = el.querySelector(".text");
     if (window.ChronixMentions) ChronixMentions.renderText(textEl, msg.content, serverMembers);
     else textEl.textContent = msg.content;
+    if (window.ChronixCompose) ChronixCompose.renderAttachments(el.querySelector(".attachments"), msg.attachments);
     applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
     messagesEl.appendChild(el);
     renderMessageReactions(msg.id);
@@ -431,15 +433,17 @@ async function loadChannelMessages(channelId) {
     } catch (_) { /* no reactions / ignore */ }
 }
 
-async function sendMessage() {
+async function sendMessage(extra) {
+    if (!activeChannelId) return;
     const text = chatInputEl.value.trim();
-    if (!text || !activeChannelId) return;
+    const attachments = (extra && extra.attachments) || [];
+    if (!text && !attachments.length) return;
     chatInputEl.value = "";
     try {
-        const msg = await api.post("/messages", { channelId: activeChannelId, content: text });
+        const msg = await api.post("/messages", { channelId: activeChannelId, content: text, attachments });
         appendChannelMessage(msg); // realtime echo with the same id is deduped
     } catch (err) {
-        chatInputEl.value = text;
+        if (text) chatInputEl.value = text;
         alert(`Could not send: ${err.message}`);
     }
 }
@@ -822,6 +826,12 @@ chatInputEl.addEventListener("keydown", (e) => {
 // swallows Enter/Tab itself (capture-phase), so they won't also send the message.
 if (window.ChronixMentions) {
     ChronixMentions.attachAutocomplete({ input: chatInputEl, getMembers: () => serverMembers });
+}
+
+// Emoji insertion + file attachment from the composer buttons.
+if (window.ChronixCompose) {
+    ChronixCompose.attachEmojiButton(document.getElementById("emoji-btn"), chatInputEl);
+    ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => sendMessage({ attachments: [att] }));
 }
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {

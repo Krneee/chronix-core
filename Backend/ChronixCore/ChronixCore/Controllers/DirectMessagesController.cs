@@ -129,7 +129,12 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             .Take(50)
             .Select(m => new DirectMessageDto(
                 m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
-                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
+                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt)
+            {
+                Attachments = m.Attachments
+                    .Select(a => new DirectMessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType))
+                    .ToList()
+            })
             .ToListAsync();
 
         return Ok(messages);
@@ -143,7 +148,12 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             .Where(m => m.Id == id)
             .Select(m => new DirectMessageDto(
                 m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
-                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt))
+                m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt)
+            {
+                Attachments = m.Attachments
+                    .Select(a => new DirectMessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType))
+                    .ToList()
+            })
             .FirstOrDefaultAsync();
 
         if (message is null) return NotFound();
@@ -153,7 +163,8 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
     }
 
     // ── POST /api/dm/conversations/{conversationId}/messages ──────────────────
-    public record SendDirectMessageRequest(string Content, long? ReplyToId);
+    // Reuses the channel controller's attachment input + validation (same limits).
+    public record SendDirectMessageRequest(string? Content, long? ReplyToId, List<MessagesController.AttachmentInput>? Attachments);
 
     [HttpPost("conversations/{conversationId:int}/messages")]
     public async Task<IActionResult> SendMessage(int conversationId, SendDirectMessageRequest req)
@@ -161,12 +172,15 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         var userId = User.GetUserId();
         if (!await IsMemberAsync(conversationId, userId)) return Forbid();
 
+        var error = MessagesController.ValidateAttachments(req.Content, req.Attachments);
+        if (error is not null) return BadRequest(error);
+
         var now = DateTime.UtcNow;
         var message = new DirectMessage
         {
             ConversationId = conversationId,
             AuthorId       = userId,
-            Content        = req.Content,
+            Content        = req.Content ?? "",
             ReplyToId      = req.ReplyToId,
             CreatedAt      = now,
             UpdatedAt      = now
@@ -174,9 +188,27 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
 
         db.DirectMessages.Add(message);
         await db.SaveChangesAsync();
-        await db.Entry(message).Reference(m => m.Author).LoadAsync();
 
-        var dto = ToDto(message);
+        if (req.Attachments is { Count: > 0 })
+        {
+            foreach (var a in req.Attachments)
+                db.DirectMessageAttachments.Add(new DirectMessageAttachment
+                {
+                    MessageId = message.Id, FileName = a.FileName, FileUrl = a.DataUrl,
+                    FileSize = a.FileSize, MimeType = a.MimeType
+                });
+            await db.SaveChangesAsync();
+        }
+
+        await db.Entry(message).Reference(m => m.Author).LoadAsync();
+        await db.Entry(message).Collection(m => m.Attachments).LoadAsync();
+
+        var dto = ToDto(message) with
+        {
+            Attachments = message.Attachments
+                .Select(a => new DirectMessageAttachmentDto(a.Id, a.MessageId, a.FileName, a.FileUrl, a.FileSize, a.MimeType))
+                .ToList()
+        };
         await hub.Clients.Group(Group(conversationId)).SendAsync("ReceiveDirectMessage", dto);
 
         // Also push a per-user notification to the other conversation members, so

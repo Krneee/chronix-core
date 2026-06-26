@@ -188,9 +188,11 @@ function appendMessage(msg) {
                 <span class="time">${formatTime(msg.createdAt)}${msg.isEdited ? " (edited)" : ""}</span>
             </div>
             <div class="text">${escapeHtml(msg.content)}</div>
+            <div class="attachments"></div>
             <div class="reactions"></div>
         </div>
     `;
+    if (window.ChronixCompose) ChronixCompose.renderAttachments(el.querySelector(".attachments"), msg.attachments);
     applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
     messagesEl.appendChild(el);
     renderMessageReactions(msg.id);
@@ -448,17 +450,19 @@ async function selectFriend(friendId) {
     }
 }
 
-async function sendMessage() {
+async function sendMessage(extra) {
+    if (!activeConversationId) return;
     const text = chatInputEl.value.trim();
-    if (!text || !activeConversationId) return;
+    const attachments = (extra && extra.attachments) || [];
+    if (!text && !attachments.length) return;
 
     chatInputEl.value = "";
     try {
-        const msg = await api.post(`/dm/conversations/${activeConversationId}/messages`, { content: text });
+        const msg = await api.post(`/dm/conversations/${activeConversationId}/messages`, { content: text, attachments });
         appendMessage(msg); // realtime echo for the same id is deduped
     } catch (err) {
         chatSubtitleEl.textContent = `Could not send: ${err.message}`;
-        chatInputEl.value = text; // restore so the user doesn't lose their text
+        if (text) chatInputEl.value = text; // restore so the user doesn't lose their text
     }
 }
 
@@ -679,6 +683,12 @@ sendBtn.addEventListener("click", sendMessage);
 chatInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendMessage();
 });
+
+// Emoji insertion + file attachment from the composer buttons.
+if (window.ChronixCompose) {
+    ChronixCompose.attachEmojiButton(document.getElementById("dm-emoji-btn"), chatInputEl);
+    ChronixCompose.attachFileButton(document.getElementById("dm-attach-btn"), (att) => sendMessage({ attachments: [att] }));
+}
 
 document.getElementById("home-link").addEventListener("click", () => {
     window.location.href = "../../index.html";

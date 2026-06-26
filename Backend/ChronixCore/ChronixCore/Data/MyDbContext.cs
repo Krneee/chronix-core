@@ -30,8 +30,13 @@ public record RolePermissionDto(int RoleId, string PermissionId);
 
 public record ChannelDto(int Id, int ServerId, string Name, ChannelType Type, int Position, string? Topic, bool IsPrivate, DateTime CreatedAt);
 
-// AuthorName is included so clients don't need a second request
-public record MessageDto(long Id, int ChannelId, int AuthorId, string AuthorName, string Content, bool IsEdited, bool IsPinned, long? ReplyToId, DateTime CreatedAt, DateTime UpdatedAt);
+// AuthorName is included so clients don't need a second request.
+// Attachments is an init-property (defaults to empty) so existing constructions
+// stay valid; set it via an object initializer where attachments are loaded.
+public record MessageDto(long Id, int ChannelId, int AuthorId, string AuthorName, string Content, bool IsEdited, bool IsPinned, long? ReplyToId, DateTime CreatedAt, DateTime UpdatedAt)
+{
+    public List<MessageAttachmentDto> Attachments { get; init; } = [];
+}
 
 public record MessageAttachmentDto(int Id, long MessageId, string FileName, string FileUrl, int FileSize, string MimeType);
 
@@ -41,7 +46,12 @@ public record DirectMessageReactionDto(int Id, long MessageId, int UserId, strin
 
 public record DirectConversationDto(int Id, bool IsGroup, string? GroupName, DateTime CreatedAt, List<UserDto> Members);
 
-public record DirectMessageDto(long Id, int ConversationId, int AuthorId, string AuthorName, string Content, bool IsEdited, long? ReplyToId, DateTime CreatedAt, DateTime UpdatedAt);
+public record DirectMessageDto(long Id, int ConversationId, int AuthorId, string AuthorName, string Content, bool IsEdited, long? ReplyToId, DateTime CreatedAt, DateTime UpdatedAt)
+{
+    public List<DirectMessageAttachmentDto> Attachments { get; init; } = [];
+}
+
+public record DirectMessageAttachmentDto(int Id, long MessageId, string FileName, string FileUrl, int FileSize, string MimeType);
 
 public record NotificationDto(long Id, int UserId, NotificationType Type, long ReferenceId, bool IsRead, DateTime CreatedAt);
 
@@ -69,6 +79,7 @@ public class MyDbContext : DbContext
     public DbSet<DirectConversation> DirectConversations { get; set; }
     public DbSet<DirectConversationMember> DirectConversationMembers { get; set; }
     public DbSet<DirectMessage> DirectMessages { get; set; }
+    public DbSet<DirectMessageAttachment> DirectMessageAttachments { get; set; }
     public DbSet<DirectMessageReaction> DirectMessageReactions { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<NotificationSettings> NotificationSettings { get; set; }

@@ -46,6 +46,21 @@ public class DirectMessage
 
     [ForeignKey("AuthorId")]
     public User Author { get; set; } = null!;
+
+    public ICollection<DirectMessageAttachment> Attachments { get; set; } = [];
+}
+
+public class DirectMessageAttachment
+{
+    public int Id { get; set; }
+    public long MessageId { get; set; }
+    public required string FileName { get; set; }
+    public required string FileUrl { get; set; }
+    public int FileSize { get; set; }
+    public required string MimeType { get; set; }
+
+    [ForeignKey("MessageId")]
+    public DirectMessage Message { get; set; } = null!;
 }
 
 public class DirectMessageReaction
