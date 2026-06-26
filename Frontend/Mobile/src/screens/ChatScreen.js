@@ -3,7 +3,6 @@ import {
     ActivityIndicator,
     FlatList,
     KeyboardAvoidingView,
-    Modal,
     Platform,
     Pressable,
     StyleSheet,
@@ -15,6 +14,7 @@ import { useHeaderHeight } from "@react-navigation/elements";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
+import ProfileModal from "../components/ProfileModal";
 import { dmApi } from "../api/dm";
 import { messagesApi } from "../api/messages";
 import { usersApi } from "../api/users";
@@ -37,7 +37,7 @@ export default function ChatScreen({ route, navigation }) {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
     const [friendProfile, setFriendProfile] = useState(null);
-    const [showProfile, setShowProfile] = useState(false);
+    const [profileUserId, setProfileUserId] = useState(null);
     const listRef = useRef(null);
     const headerHeight = useHeaderHeight();
 
@@ -62,7 +62,7 @@ export default function ChatScreen({ route, navigation }) {
             title: title || (isDm ? "Direct Message" : `# ${channelId}`),
             headerRight: isDm
                 ? () => (
-                      <Pressable onPress={() => setShowProfile(true)} style={styles.headerBtn} hitSlop={8}>
+                      <Pressable onPress={() => setProfileUserId(friendId)} style={styles.headerBtn} hitSlop={8}>
                           <Avatar
                               name={friendProfile?.displayName || friendProfile?.username || title}
                               uri={friendProfile?.avatarUrl}
@@ -72,7 +72,7 @@ export default function ChatScreen({ route, navigation }) {
                   )
                 : undefined,
         });
-    }, [navigation, title, isDm, channelId, friendProfile, styles]);
+    }, [navigation, title, isDm, channelId, friendId, friendProfile, styles]);
 
     // Loads the conversation/channel history once, then keeps it in sync by
     // re-fetching on an interval while this screen is focused — no SignalR
@@ -138,9 +138,9 @@ export default function ChatScreen({ route, navigation }) {
     };
 
     const renderItem = ({ item }) => {
-        const authorName = isDm ? item.authorName : item.authorName;
+        const authorName = item.authorName;
         const time = new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-        const text = isDm ? item.content : item.content;
+        const text = item.content;
         const isOwn = item.authorId === user?.id;
 
         const bubbleContent = (
@@ -155,7 +155,11 @@ export default function ChatScreen({ route, navigation }) {
 
         return (
             <View style={[styles.message, isOwn && styles.messageOwn]}>
-                {!isOwn ? <Avatar name={authorName} colorIndex={2} size={34} /> : null}
+                {!isOwn ? (
+                    <Pressable onPress={() => setProfileUserId(item.authorId)} hitSlop={6}>
+                        <Avatar name={authorName} colorIndex={2} size={34} />
+                    </Pressable>
+                ) : null}
                 {isOwn ? (
                     <LinearGradient
                         colors={[colors.accentStart, colors.accentEnd]}
@@ -209,33 +213,12 @@ export default function ChatScreen({ route, navigation }) {
                 </Pressable>
             </View>
 
-            {isDm ? (
-                <Modal visible={showProfile} transparent animationType="fade" onRequestClose={() => setShowProfile(false)}>
-                    <Pressable style={styles.modalBackdrop} onPress={() => setShowProfile(false)}>
-                        <Pressable style={styles.profileCard} onPress={(e) => e.stopPropagation()}>
-                            <Avatar
-                                name={friendProfile?.displayName || friendProfile?.username || title}
-                                uri={friendProfile?.avatarUrl}
-                                size={72}
-                                fontSize={26}
-                            />
-                            <Text style={styles.profileName}>{friendProfile?.displayName || title}</Text>
-                            <Text style={styles.profileUsername}>
-                                {friendProfile?.username ? `@${friendProfile.username}` : ""}
-                            </Text>
-                            {friendProfile?.pronouns ? (
-                                <Text style={styles.profilePronouns}>{friendProfile.pronouns}</Text>
-                            ) : null}
-                            {friendProfile?.aboutMe ? (
-                                <Text style={styles.profileAboutMe}>{friendProfile.aboutMe}</Text>
-                            ) : null}
-                            <Pressable style={styles.profileCloseBtn} onPress={() => setShowProfile(false)}>
-                                <Text style={styles.profileCloseBtnText}>Close</Text>
-                            </Pressable>
-                        </Pressable>
-                    </Pressable>
-                </Modal>
-            ) : null}
+            <ProfileModal
+                visible={profileUserId != null}
+                userId={profileUserId}
+                fallbackName={isDm ? title : undefined}
+                onClose={() => setProfileUserId(null)}
+            />
         </KeyboardAvoidingView>
     );
 }
@@ -291,21 +274,4 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
         justifyContent: "center",
     },
     sendBtnText: { color: "white", fontSize: 16 },
-    modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center", padding: 24 },
-    profileCard: {
-        backgroundColor: colors.bgSidebar,
-        borderRadius: 20,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: 24,
-        alignItems: "center",
-        gap: 4,
-        minWidth: 220,
-    },
-    profileName: { color: colors.text, fontSize: 17, fontWeight: "800", marginTop: 12 },
-    profileUsername: { color: colors.textMuted, fontSize: 13 },
-    profilePronouns: { color: colors.textSecondary, fontSize: 12, fontStyle: "italic", marginTop: 6 },
-    profileAboutMe: { color: colors.textBody, fontSize: 13, lineHeight: 18, marginTop: 10, textAlign: "center" },
-    profileCloseBtn: { marginTop: 18, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 10, backgroundColor: colors.bgInput },
-    profileCloseBtnText: { color: colors.text, fontSize: 13, fontWeight: "600" },
 });

@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import Avatar from "../components/Avatar";
+import ProfileModal from "../components/ProfileModal";
 import { serversApi } from "../api/servers";
 import { channelsApi } from "../api/channels";
 import { friendshipsApi } from "../api/friendships";
@@ -33,6 +34,7 @@ export default function ServerDetailScreen({ route, navigation }) {
     const [showInvite, setShowInvite] = useState(false);
     const [friends, setFriends] = useState([]);
     const [inviteStatus, setInviteStatus] = useState("");
+    const [profileUserId, setProfileUserId] = useState(null);
 
     useEffect(() => {
         navigation.setOptions({
@@ -174,10 +176,10 @@ export default function ServerDetailScreen({ route, navigation }) {
                     renderItem={({ item, index }) => {
                         const name = item.nickname || item.user.displayName || item.user.username;
                         return (
-                            <View style={styles.memberRow}>
+                            <Pressable style={styles.memberRow} onPress={() => setProfileUserId(item.user.id)}>
                                 <Avatar name={name} uri={item.user.avatarUrl} colorIndex={index + 1} size={32} fontSize={13} status={item.user.status} />
                                 <Text style={styles.memberName}>{name}</Text>
-                            </View>
+                            </Pressable>
                         );
                     }}
                 />
@@ -209,6 +211,12 @@ export default function ServerDetailScreen({ route, navigation }) {
                     </Pressable>
                 </Pressable>
             </Modal>
+
+            <ProfileModal
+                visible={profileUserId != null}
+                userId={profileUserId}
+                onClose={() => setProfileUserId(null)}
+            />
         </View>
     );
 }
