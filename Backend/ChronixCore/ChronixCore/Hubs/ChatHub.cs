@@ -182,6 +182,16 @@ public class ChatHub(MyDbContext db) : Hub
             .SendAsync("ReceiveIceCandidate", new { channelId, fromUserId, candidate });
     }
 
+    // Tell the other party a 1:1 call was declined or hung up, so their "Calling…"
+    // UI tears down instead of ringing forever.
+    public async Task EndCall(string channelId, string targetUserId)
+    {
+        var fromUserId = Context.UserIdentifier;
+
+        await Clients.User(targetUserId)
+            .SendAsync("CallEnded", new { channelId, fromUserId });
+    }
+
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     // Safety net for unexpected disconnects (browser tab closed, network drop, crash).

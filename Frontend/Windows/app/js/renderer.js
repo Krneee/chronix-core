@@ -23,6 +23,8 @@ let pendingChannelType = 0;
 let activeChannelId = null;
 let msgHub = null;
 let serverMembers = []; // members of the active server, used for @-mention autocomplete/highlighting
+let incomingOffer = null;        // pending incoming DM call offer received on the server view
+const incomingCandidates = [];   // ICE candidates buffered until the call is accepted/forwarded
 const renderedMsgIds = new Set();
 const MSG_HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 const serverRailItems = document.getElementById("server-rail-items");
@@ -177,7 +179,60 @@ function getMsgHub() {
     // top-center toast.
     msgHub.on("ReceiveNotification", (n) => maybeNotify(n));
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
+
+    // Incoming 1:1 calls can arrive while we're on the server view (not in any DM).
+    // Show the ringing card here too, buffering ICE candidates so the call still
+    // connects once we hand off to the DM page on accept.
+    msgHub.on("ReceiveOffer", (o) => onIncomingCallOffer(o));
+    msgHub.on("ReceiveIceCandidate", ({ candidate }) => {
+        if (candidate && incomingOffer) incomingCandidates.push(candidate);
+    });
+    // Caller cancelled before we answered — stop ringing here on the server view.
+    msgHub.on("CallEnded", () => {
+        incomingOffer = null;
+        incomingCandidates.length = 0;
+        if (window.ChronixCallUI) window.ChronixCallUI.hideIncoming();
+    });
     return msgHub;
+}
+
+function onIncomingCallOffer({ channelId, fromUserId, sdpOffer }) {
+    incomingOffer = { channelId, fromUserId, sdpOffer };
+    incomingCandidates.length = 0;
+    if (!window.ChronixCallUI) return;
+    api.get(`/users/${fromUserId}`)
+        .then((u) => window.ChronixCallUI.showIncoming({
+            name: u.displayName || u.username,
+            avatarUrl: u.avatarUrl || null,
+            onAccept: acceptIncomingCall,
+            onDecline: declineIncomingCall,
+        }))
+        .catch(() => window.ChronixCallUI.showIncoming({
+            name: `User ${fromUserId}`,
+            onAccept: acceptIncomingCall,
+            onDecline: declineIncomingCall,
+        }));
+}
+
+// Hand the accepted call (offer + buffered candidates) to the DM page, which has
+// the full WebRTC machinery to answer it, then navigate there.
+function acceptIncomingCall() {
+    if (!incomingOffer) return;
+    const fromUserId = incomingOffer.fromUserId;
+    const payload = { ...incomingOffer, candidates: incomingCandidates.slice() };
+    try { sessionStorage.setItem("chronix_incoming_call", JSON.stringify(payload)); } catch (_) {}
+    incomingOffer = null;
+    incomingCandidates.length = 0;
+    window.location.href = `html/directmessages/directmessages.html?friendId=${fromUserId}`;
+}
+
+function declineIncomingCall() {
+    // Tell the caller we declined so their "Calling…" UI clears.
+    if (incomingOffer) {
+        getMsgHub().invoke("EndCall", String(incomingOffer.channelId), String(incomingOffer.fromUserId)).catch(() => {});
+    }
+    incomingOffer = null;
+    incomingCandidates.length = 0;
 }
 
 // Pop a top-center toast for an incoming message, unless it's our own or we're

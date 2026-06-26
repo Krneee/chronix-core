@@ -252,6 +252,12 @@ function getHubConnection() {
             pendingCandidates.push(candidate);
         }
     });
+    // The other party declined or hung up — stop ringing and tear down locally
+    // (notify=false so we don't bounce an EndCall straight back at them).
+    hubConnection.on("CallEnded", () => {
+        hideIncomingCall();
+        endCall(false);
+    });
 
     return hubConnection;
 }
@@ -439,13 +445,22 @@ async function acceptCall() {
     showCallBar("In call");
 }
 
+// Notify the other party that we declined/hung up so their "Calling…" UI clears.
+function signalEndCall(conversationId, targetUserId) {
+    if (conversationId == null || targetUserId == null) return;
+    getHubConnection().invoke("EndCall", String(conversationId), String(targetUserId)).catch(() => {});
+}
+
 function declineCall() {
+    if (pendingOffer) signalEndCall(pendingOffer.channelId, pendingOffer.fromUserId);
     pendingOffer = null;
     pendingCandidates = [];
     hideIncomingCall();
 }
 
-function endCall() {
+// notify=false when we're tearing down because the *other* side already ended it.
+function endCall(notify = true) {
+    if (notify) signalEndCall(callConversationId, callPartnerId);
     if (callPeer) { callPeer.close(); callPeer = null; }
     if (callLocalStream) { callLocalStream.getTracks().forEach((t) => t.stop()); callLocalStream = null; }
     if (remoteCallAudio) { remoteCallAudio.srcObject = null; remoteCallAudio.remove(); remoteCallAudio = null; }
@@ -469,11 +484,26 @@ function hideCallBar() {
     document.getElementById("dm-call-bar").style.display = "none";
 }
 function showIncomingCall(fromUserId) {
-    document.getElementById("dm-incoming-text").textContent = `Incoming call from ${friendName(fromUserId)}`;
+    const name = friendName(fromUserId);
+    if (window.ChronixCallUI) {
+        getAvatarUrl(fromUserId).then((url) => {
+            window.ChronixCallUI.showIncoming({
+                name,
+                avatarUrl: url || null,
+                onAccept: acceptCall,
+                onDecline: declineCall,
+            });
+        });
+        return;
+    }
+    // Fallback to the old inline banner if the module didn't load.
+    document.getElementById("dm-incoming-text").textContent = `Incoming call from ${name}`;
     document.getElementById("dm-incoming-call").style.display = "flex";
 }
 function hideIncomingCall() {
-    document.getElementById("dm-incoming-call").style.display = "none";
+    if (window.ChronixCallUI) window.ChronixCallUI.hideIncoming();
+    const banner = document.getElementById("dm-incoming-call");
+    if (banner) banner.style.display = "none";
 }
 
 async function init() {
@@ -491,6 +521,10 @@ async function init() {
     // first conversation is opened.
     try { await ensureHubStarted(); } catch (_) {}
 
+    // A call accepted from the server view is forwarded here — pick it up and
+    // connect it, so the user lands directly in the call.
+    const forwarded = consumeForwardedCall();
+
     if (!friends.length) {
         chatTitleEl.textContent = "No friends yet";
         chatSubtitleEl.textContent = "Add a friend to start a conversation.";
@@ -498,10 +532,31 @@ async function init() {
         return;
     }
 
+    if (forwarded) return; // consumeForwardedCall already opened the caller's chat
+
     const params = new URLSearchParams(window.location.search);
     const requestedId = parseInt(params.get("friendId"), 10);
     const initialFriend = friends.find((f) => f.friend.id === requestedId) || friends[0];
     selectFriend(initialFriend.friend.id);
+}
+
+// If the server view forwarded an accepted incoming call (offer + buffered ICE
+// candidates) via sessionStorage, restore that state and answer it here.
+function consumeForwardedCall() {
+    let raw = null;
+    try { raw = sessionStorage.getItem("chronix_incoming_call"); } catch (_) { return false; }
+    if (!raw) return false;
+    try { sessionStorage.removeItem("chronix_incoming_call"); } catch (_) {}
+
+    let data;
+    try { data = JSON.parse(raw); } catch (_) { return false; }
+    if (!data || !data.sdpOffer || !data.fromUserId) return false;
+
+    pendingOffer = { channelId: data.channelId, fromUserId: data.fromUserId, sdpOffer: data.sdpOffer };
+    pendingCandidates = Array.isArray(data.candidates) ? data.candidates.slice() : [];
+    selectFriend(data.fromUserId); // show the caller's conversation
+    acceptCall();                  // we already agreed to the call on the server view
+    return true;
 }
 
 sendBtn.addEventListener("click", sendMessage);
