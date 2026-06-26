@@ -2,8 +2,14 @@ import { api } from "./api";
 
 export const serversApi = {
     mine: () => api.get("/servers/mine"),
+    get: (serverId) => api.get(`/servers/${serverId}`),
     members: (serverId) => api.get(`/servers/${serverId}/members`),
-    create: (name) => api.post("/servers", { name, isPublic: false }),
+    create: (data) => {
+        const payload = typeof data === "string" ? { name: data } : data;
+        return api.post("/servers", { isPublic: false, ...payload });
+    },
+    update: (serverId, data) => api.put(`/servers/${serverId}`, data),
+    remove: (serverId) => api.delete(`/servers/${serverId}`),
     invite: (serverId, targetUserId) => api.post(`/servers/${serverId}/invites/send`, { targetUserId }),
 };
 

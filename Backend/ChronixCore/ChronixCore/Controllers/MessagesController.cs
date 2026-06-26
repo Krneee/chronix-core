@@ -94,6 +94,31 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
         await hub.Clients.Group(req.ChannelId.ToString())
                  .SendAsync("ReceiveMessage", dto);
 
+        // Also push a per-user notification to every other server member, so they
+        // get a toast even when they haven't joined this channel's SignalR group
+        // (i.e. they're viewing a different channel/server). The client decides
+        // whether to actually show it based on what's currently open.
+        var serverId = await db.Channels
+            .Where(c => c.Id == req.ChannelId)
+            .Select(c => c.ServerId)
+            .FirstOrDefaultAsync();
+        var recipientIds = await db.ServerMembers
+            .Where(m => m.ServerId == serverId && m.UserId != userId)
+            .Select(m => m.UserId.ToString())
+            .ToListAsync();
+        if (recipientIds.Count > 0)
+        {
+            await hub.Clients.Users(recipientIds).SendAsync("ReceiveNotification", new
+            {
+                kind = "channel",
+                channelId = message.ChannelId,
+                authorId = message.AuthorId,
+                authorName = message.Author.DisplayName,
+                content = message.Content,
+                createdAt = message.CreatedAt
+            });
+        }
+
         return CreatedAtAction(nameof(GetMessage), new { id = message.Id }, dto);
     }
 

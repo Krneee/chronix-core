@@ -26,12 +26,16 @@ public class VoiceController(IConfiguration config) : ControllerBase
         using var hmac = new HMACSHA1(Encoding.UTF8.GetBytes(secret));
         var password = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(username)));
 
+        var turnUrl = config["Turn:Url"] ?? "turn:173.249.10.33:3478";
+
         return Ok(new
         {
             username,
             password,
             ttl = ttlSeconds,
-            urls = new[] { config["Turn:Url"] ?? "turn:173.249.10.33:3478" }
+            // Include both UDP (default) and TCP so the browser can fall back to TCP
+            // when a mobile carrier blocks UDP 3478, which is common with CGNAT.
+            urls = new[] { turnUrl, $"{turnUrl}?transport=tcp" }
         });
     }
 }

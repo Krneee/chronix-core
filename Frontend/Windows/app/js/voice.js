@@ -37,9 +37,9 @@ function getHubConnection() {
 
     hubConnection.on("UserJoinedVoice", async ({ channelId, userId }) => {
         if (channelId !== currentVoiceChannelId || !userId) return;
-        await addRemoteParticipant(userId);
         const pc = createPeerConnection(userId);
         await negotiate(pc, userId);
+        addRemoteParticipant(userId);
     });
 
     hubConnection.on("UserLeftVoice", ({ channelId, userId }) => {
@@ -56,12 +56,12 @@ function getHubConnection() {
     });
 
     hubConnection.on("ReceiveOffer", async ({ fromUserId, sdpOffer }) => {
-        await addRemoteParticipant(fromUserId);
         const pc = createPeerConnection(fromUserId);
         await pc.setRemoteDescription(sdpOffer);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await hubConnection.invoke("SendAnswer", currentVoiceChannelId, fromUserId, answer);
+        addRemoteParticipant(fromUserId);
     });
 
     hubConnection.on("ReceiveAnswer", async ({ fromUserId, sdpAnswer }) => {

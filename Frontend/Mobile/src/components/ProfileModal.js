@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { usersApi } from "../api/users";
+import { usePresence } from "../realtime/PresenceContext";
+import { statusColor, statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 import Avatar from "./Avatar";
 
@@ -9,6 +11,7 @@ import Avatar from "./Avatar";
 // up to date, not just whatever fields the calling list happened to include.
 export default function ProfileModal({ visible, userId, fallbackName, onClose }) {
     const { colors } = useTheme();
+    const { presence } = usePresence();
     const styles = createStyles(colors);
     const [profile, setProfile] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -33,6 +36,7 @@ export default function ProfileModal({ visible, userId, fallbackName, onClose })
     }, [visible, userId]);
 
     const name = profile?.displayName || fallbackName || "";
+    const liveStatus = profile ? presence[profile.id] ?? profile.status : null;
 
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -45,6 +49,12 @@ export default function ProfileModal({ visible, userId, fallbackName, onClose })
                             <Avatar name={name} uri={profile?.avatarUrl} size={72} fontSize={26} />
                             <Text style={styles.name}>{name}</Text>
                             <Text style={styles.username}>{profile?.username ? `@${profile.username}` : ""}</Text>
+                            {liveStatus != null ? (
+                                <View style={styles.statusRow}>
+                                    <View style={[styles.statusDot, { backgroundColor: statusColor(liveStatus, colors) }]} />
+                                    <Text style={styles.statusText}>{statusLabel(liveStatus)}</Text>
+                                </View>
+                            ) : null}
                             {profile?.pronouns ? <Text style={styles.pronouns}>{profile.pronouns}</Text> : null}
                             {profile?.aboutMe ? <Text style={styles.aboutMe}>{profile.aboutMe}</Text> : null}
                         </>
@@ -73,6 +83,9 @@ const createStyles = (colors) => StyleSheet.create({
     },
     name: { color: colors.text, fontSize: 17, fontWeight: "800", marginTop: 12 },
     username: { color: colors.textMuted, fontSize: 13 },
+    statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
+    statusDot: { width: 8, height: 8, borderRadius: 4 },
+    statusText: { color: colors.textSecondary, fontSize: 12, fontWeight: "600" },
     pronouns: { color: colors.textSecondary, fontSize: 12, fontStyle: "italic", marginTop: 6 },
     aboutMe: { color: colors.textBody, fontSize: 13, lineHeight: 18, marginTop: 10, textAlign: "center" },
     closeBtn: { marginTop: 18, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 10, backgroundColor: colors.bgInput },
