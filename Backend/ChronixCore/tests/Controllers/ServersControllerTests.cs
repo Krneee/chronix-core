@@ -36,7 +36,7 @@ public class ServersControllerTests
     public async Task CreateServer_ReturnsCreated_AndOwnerIsMember()
     {
         using var db = await SeedAsync(ownerId: 1);
-        var result = await CreateController(db, 1).CreateServer(new CreateServer("My Server", "desc", true));
+        var result = await CreateController(db, 1).CreateServer(new CreateServer("My Server", "desc", IsPublic: true));
 
         var created = Assert.IsType<CreatedAtActionResult>(result);
         var dto = Assert.IsType<ServerDto>(created.Value);
