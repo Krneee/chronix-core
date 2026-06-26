@@ -19,6 +19,11 @@ export function setApiBaseUrl(url) {
     apiBaseUrl = url;
 }
 
+// Hub is mapped at "/hubs/chat" (no "/api" prefix) — see Program.cs MapHub<ChatHub>
+export function getHubUrl() {
+    return `${apiBaseUrl.replace(/\/api$/, "")}/hubs/chat`;
+}
+
 export async function getToken() {
     return AsyncStorage.getItem(TOKEN_KEY);
 }

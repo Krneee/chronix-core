@@ -12,6 +12,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { friendshipsApi } from "../api/friendships";
+import { usePresence } from "../realtime/PresenceContext";
+import { statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
 const TABS = [
@@ -21,8 +23,8 @@ const TABS = [
 ];
 
 export default function FriendsScreen({ navigation }) {
-    const { presence } = usePresence();
     const { colors } = useTheme();
+    const { presence } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [tab, setTab] = useState("friends");
     const [friends, setFriends] = useState([]);
@@ -132,7 +134,9 @@ export default function FriendsScreen({ navigation }) {
                                     />
                                     <View style={styles.rowInfo}>
                                         <Text style={styles.rowName}>{item.friend.displayName || item.friend.username}</Text>
-                                        <Text style={styles.rowSub}>{presence[item.friend.id] === 1 ? "Online" : "Offline"}</Text>
+                                        <Text style={styles.rowSub}>
+                                            {statusLabel(presence[item.friend.id] ?? item.friend.status)}
+                                        </Text>
                                     </View>
                                     <Text style={styles.chevron}>›</Text>
                                 </Pressable>

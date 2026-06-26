@@ -1,3 +1,34 @@
+// ── Keep presence alive while the settings page is open ──────────────────────
+// Navigating here from the main window tears down that page's hub connection,
+// which would otherwise drop the user to Offline. We hold our own connection so
+// the user keeps showing their real status (Online/Away/Busy) the whole time.
+(function keepPresenceAlive() {
+    if (typeof signalR === "undefined") return;
+
+    const HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
+    const conn = new signalR.HubConnectionBuilder()
+        .withUrl(HUB_URL, { accessTokenFactory: () => localStorage.getItem("chronix_token") })
+        .withAutomaticReconnect()
+        .build();
+
+    // Mirror presence updates for ourselves back into storage so the rest of the
+    // app stays in sync when we navigate back out of settings.
+    conn.on("PresenceChanged", ({ userId, status }) => {
+        const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+        if (me && me.id === userId) localStorage.setItem("chronix_user", JSON.stringify({ ...me, status }));
+    });
+
+    conn.start()
+        .then(() => {
+            // Re-assert the status the user actually had, in case the connect was
+            // treated as a fresh "came online" and overwrote a manual Busy/Offline.
+            const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+            const status = me && typeof me.status === "number" ? me.status : 1; // default Online
+            return conn.invoke("UpdatePresence", status);
+        })
+        .catch(() => { /* offline; presence will sync on reconnect */ });
+})();
+
 document.querySelectorAll(".settings-nav-item[data-panel]").forEach((item) => {
     item.addEventListener("click", () => {
         const panel = item.dataset.panel;
