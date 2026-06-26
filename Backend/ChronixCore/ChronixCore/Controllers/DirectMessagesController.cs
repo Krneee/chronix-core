@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
 using ChronixCore.Hubs;
 using ChronixCore.Model;
@@ -241,6 +242,73 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         await db.SaveChangesAsync();
 
         await hub.Clients.Group(Group(conversationId)).SendAsync("DirectMessageDeleted", new { id, conversationId });
+
+        return NoContent();
+    }
+
+    // ── Reactions ─────────────────────────────────────────────────────────────
+    public record ReactRequest([Required, MinLength(1), MaxLength(32)] string Emoji);
+
+    // All reactions for a conversation's messages, so the client can render on load.
+    [HttpGet("conversations/{conversationId:int}/reactions")]
+    public async Task<IActionResult> GetConversationReactions(int conversationId)
+    {
+        if (!await IsMemberAsync(conversationId, User.GetUserId())) return Forbid();
+
+        var reactions = await db.DirectMessageReactions
+            .Where(r => r.Message.ConversationId == conversationId)
+            .Select(r => new DirectMessageReactionDto(
+                r.Id, r.MessageId, r.UserId, r.User.DisplayName, r.Emoji, r.CreatedAt))
+            .ToListAsync();
+        return Ok(reactions);
+    }
+
+    // Add the current user's reaction (idempotent: re-adding the same emoji is a no-op).
+    [HttpPost("messages/{id:long}/reactions")]
+    public async Task<IActionResult> AddReaction(long id, ReactRequest req)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.DirectMessages.FindAsync(id);
+        if (message is null) return NotFound();
+        if (!await IsMemberAsync(message.ConversationId, userId)) return Forbid();
+
+        var reaction = await db.DirectMessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == req.Emoji);
+        if (reaction is null)
+        {
+            reaction = new DirectMessageReaction { MessageId = id, UserId = userId, Emoji = req.Emoji, CreatedAt = DateTime.UtcNow };
+            db.DirectMessageReactions.Add(reaction);
+            await db.SaveChangesAsync();
+        }
+
+        await db.Entry(reaction).Reference(r => r.User).LoadAsync();
+        var dto = new DirectMessageReactionDto(
+            reaction.Id, reaction.MessageId, reaction.UserId, reaction.User.DisplayName, reaction.Emoji, reaction.CreatedAt);
+
+        await hub.Clients.Group(Group(message.ConversationId))
+                 .SendAsync("DirectReactionAdded", new { conversationId = message.ConversationId, reaction = dto });
+
+        return Ok(dto);
+    }
+
+    // Remove the current user's reaction with the given emoji (emoji as a query param).
+    [HttpDelete("messages/{id:long}/reactions")]
+    public async Task<IActionResult> RemoveReaction(long id, [FromQuery] string emoji)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.DirectMessages.FindAsync(id);
+        if (message is null) return NotFound();
+        if (!await IsMemberAsync(message.ConversationId, userId)) return Forbid();
+
+        var reaction = await db.DirectMessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == emoji);
+        if (reaction is null) return NoContent();
+
+        db.DirectMessageReactions.Remove(reaction);
+        await db.SaveChangesAsync();
+
+        await hub.Clients.Group(Group(message.ConversationId))
+                 .SendAsync("DirectReactionRemoved", new { conversationId = message.ConversationId, messageId = id, userId, emoji });
 
         return NoContent();
     }

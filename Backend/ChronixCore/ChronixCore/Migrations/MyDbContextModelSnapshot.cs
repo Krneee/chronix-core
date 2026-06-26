@@ -170,6 +170,36 @@ namespace ChronixCore.Migrations
                     b.ToTable("DirectMessages");
                 });
 
+            modelBuilder.Entity("ChronixCore.Model.DirectMessageReaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Emoji")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("DirectMessageReactions");
+                });
+
             modelBuilder.Entity("ChronixCore.Model.Friendship", b =>
                 {
                     b.Property<int>("Id")
@@ -693,6 +723,25 @@ namespace ChronixCore.Migrations
                     b.Navigation("Conversation");
 
                     b.Navigation("ReplyTo");
+                });
+
+            modelBuilder.Entity("ChronixCore.Model.DirectMessageReaction", b =>
+                {
+                    b.HasOne("ChronixCore.Model.DirectMessage", "Message")
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ChronixCore.Model.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ChronixCore.Model.Friendship", b =>

@@ -47,3 +47,18 @@ public class DirectMessage
     [ForeignKey("AuthorId")]
     public User Author { get; set; } = null!;
 }
+
+public class DirectMessageReaction
+{
+    public int Id { get; set; }
+    public long MessageId { get; set; }
+    public int UserId { get; set; }
+    public required string Emoji { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    [ForeignKey("UserId")]
+    public User User { get; set; } = null!;
+
+    [ForeignKey("MessageId")]
+    public DirectMessage Message { get; set; } = null!;
+}

@@ -37,6 +37,8 @@ public record MessageAttachmentDto(int Id, long MessageId, string FileName, stri
 
 public record MessageReactionDto(int Id, long MessageId, int UserId, string Username, string Emoji, DateTime CreatedAt);
 
+public record DirectMessageReactionDto(int Id, long MessageId, int UserId, string Username, string Emoji, DateTime CreatedAt);
+
 public record DirectConversationDto(int Id, bool IsGroup, string? GroupName, DateTime CreatedAt, List<UserDto> Members);
 
 public record DirectMessageDto(long Id, int ConversationId, int AuthorId, string AuthorName, string Content, bool IsEdited, long? ReplyToId, DateTime CreatedAt, DateTime UpdatedAt);
@@ -67,6 +69,7 @@ public class MyDbContext : DbContext
     public DbSet<DirectConversation> DirectConversations { get; set; }
     public DbSet<DirectConversationMember> DirectConversationMembers { get; set; }
     public DbSet<DirectMessage> DirectMessages { get; set; }
+    public DbSet<DirectMessageReaction> DirectMessageReactions { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<NotificationSettings> NotificationSettings { get; set; }
 
