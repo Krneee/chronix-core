@@ -178,6 +178,25 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         var dto = ToDto(message);
         await hub.Clients.Group(Group(conversationId)).SendAsync("ReceiveDirectMessage", dto);
 
+        // Also push a per-user notification to the other conversation members, so
+        // they get a toast even when they haven't opened (joined) this conversation.
+        var recipientIds = await db.DirectConversationMembers
+            .Where(m => m.ConversationId == conversationId && m.UserId != userId)
+            .Select(m => m.UserId.ToString())
+            .ToListAsync();
+        if (recipientIds.Count > 0)
+        {
+            await hub.Clients.Users(recipientIds).SendAsync("ReceiveNotification", new
+            {
+                kind = "dm",
+                conversationId,
+                authorId = message.AuthorId,
+                authorName = message.Author.DisplayName,
+                content = message.Content,
+                createdAt = message.CreatedAt
+            });
+        }
+
         return CreatedAtAction(nameof(GetMessage), new { id = message.Id }, dto);
     }
 
