@@ -1,3 +1,7 @@
+function escapeHtml(str) {
+    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 const chatArea = document.querySelector(".chat-area");
 const friendsPanel = document.getElementById("friends-panel");
 const friendsList = document.getElementById("friends-list");
