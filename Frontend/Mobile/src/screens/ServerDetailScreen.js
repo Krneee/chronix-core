@@ -16,10 +16,12 @@ import ProfileModal from "../components/ProfileModal";
 import { serversApi } from "../api/servers";
 import { channelsApi } from "../api/channels";
 import { friendshipsApi } from "../api/friendships";
+import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 
 export default function ServerDetailScreen({ route, navigation }) {
     const { colors } = useTheme();
+    const { presence } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const { serverId, serverName } = route.params;
     const [members, setMembers] = useState([]);
@@ -177,7 +179,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                         const name = item.nickname || item.user.displayName || item.user.username;
                         return (
                             <Pressable style={styles.memberRow} onPress={() => setProfileUserId(item.user.id)}>
-                                <Avatar name={name} uri={item.user.avatarUrl} colorIndex={index + 1} size={32} fontSize={13} status={item.user.status} />
+                                <Avatar name={name} uri={item.user.avatarUrl} colorIndex={index + 1} size={32} fontSize={13} status={presence[item.user.id] ?? item.user.status} />
                                 <Text style={styles.memberName}>{name}</Text>
                             </Pressable>
                         );
