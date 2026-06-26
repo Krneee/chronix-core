@@ -4,10 +4,13 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "
 import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { friendshipsApi } from "../api/friendships";
+import { usePresence } from "../realtime/PresenceContext";
+import { statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
 export default function DirectMessagesScreen({ navigation }) {
     const { colors } = useTheme();
+    const { presence } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [friends, setFriends] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -52,7 +55,7 @@ export default function DirectMessagesScreen({ navigation }) {
                     ListEmptyComponent={<Text style={styles.empty}>Add a friend to start a conversation.</Text>}
                     renderItem={({ item, index }) => {
                         const name = item.friend.displayName || item.friend.username;
-                        const isOnline = item.friend.status === 1;
+                        const liveStatus = presence[item.friend.id] ?? item.friend.status;
                         return (
                             <Pressable
                                 style={styles.row}
@@ -60,10 +63,10 @@ export default function DirectMessagesScreen({ navigation }) {
                                     navigation.navigate("Chat", { mode: "dm", friendId: item.friend.id, title: name })
                                 }
                             >
-                                <Avatar name={name} uri={item.friend.avatarUrl} colorIndex={index + 1} status={item.friend.status} size={46} />
+                                <Avatar name={name} uri={item.friend.avatarUrl} colorIndex={index + 1} status={liveStatus} size={46} />
                                 <View style={styles.rowInfo}>
                                     <Text style={styles.rowName}>{name}</Text>
-                                    <Text style={styles.rowSub}>{isOnline ? "Active now" : "Offline"}</Text>
+                                    <Text style={styles.rowSub}>{statusLabel(liveStatus)}</Text>
                                 </View>
                                 <Text style={styles.chevron}>›</Text>
                             </Pressable>

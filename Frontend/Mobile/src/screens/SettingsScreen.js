@@ -3,7 +3,18 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
+import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
+
+// Matches the UserStatus enum in the backend (Model/users.cs).
+// Offline is included here as a manual "appear offline" choice — picking it
+// sends UpdatePresence(0) over the still-open connection, it does not disconnect.
+const STATUS_OPTIONS = [
+    { value: 1, label: "Online", color: "#3fc66e" },
+    { value: 2, label: "Away", color: "#f6c343" },
+    { value: 3, label: "Busy", color: "#ff5c5c" },
+    { value: 0, label: "Offline", color: "#5b5f6b" },
+];
 
 const SECTIONS = [
     { key: "account", label: "My Account" },
@@ -17,7 +28,9 @@ const SECTIONS = [
 export default function SettingsScreen() {
     const { user, logout, updateUser } = useAuth();
     const { colors, palettes, paletteKey, setPaletteKey } = useTheme();
+    const { presence, updateStatus } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
+    const currentStatus = presence[user?.id] ?? user?.status ?? 1;
     const [panel, setPanel] = useState("account");
     const [density, setDensity] = useState("standard");
     const [friendRequests, setFriendRequests] = useState(true);
@@ -133,7 +146,7 @@ export default function SettingsScreen() {
 
                         <View style={styles.accountCard}>
                             <Pressable onPress={pickAvatar} disabled={isUploadingAvatar} style={styles.avatarPressable}>
-                                <Avatar name={name} uri={user?.avatarUrl} colorIndex={1} size={56} fontSize={20} />
+                                <Avatar name={name} uri={user?.avatarUrl} colorIndex={1} size={56} fontSize={20} status={currentStatus} />
                                 <View style={styles.avatarEditBadge}>
                                     {isUploadingAvatar ? (
                                         <ActivityIndicator size="small" color="#fff" />
@@ -146,6 +159,23 @@ export default function SettingsScreen() {
                                 <Text style={styles.accountName}>{name}</Text>
                                 <Text style={styles.accountTag}>{user?.username ? `@${user.username}` : ""}</Text>
                             </View>
+                        </View>
+
+                        <Text style={styles.label}>Status</Text>
+                        <View style={styles.statusRow}>
+                            {STATUS_OPTIONS.map((opt) => {
+                                const active = currentStatus === opt.value;
+                                return (
+                                    <Pressable
+                                        key={opt.value}
+                                        style={[styles.statusPill, active && styles.statusPillActive]}
+                                        onPress={() => updateStatus(opt.value)}
+                                    >
+                                        <View style={[styles.statusDot, { backgroundColor: opt.color }]} />
+                                        <Text style={[styles.statusPillText, active && styles.statusPillTextActive]}>{opt.label}</Text>
+                                    </Pressable>
+                                );
+                            })}
                         </View>
 
                         <Field styles={styles} label="Username" value={user?.username || ""} />
@@ -400,6 +430,22 @@ const createStyles = (colors) => StyleSheet.create({
     },
     accountName: { color: colors.text, fontSize: 16, fontWeight: "800" },
     accountTag: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    statusRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 4 },
+    statusPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingVertical: 7,
+        paddingHorizontal: 12,
+        borderRadius: 18,
+        backgroundColor: colors.bgInput,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    statusPillActive: { borderColor: colors.accentStart, backgroundColor: colors.accentStart + "1a" },
+    statusDot: { width: 8, height: 8, borderRadius: 4 },
+    statusPillText: { color: colors.textSecondary, fontSize: 12, fontWeight: "600" },
+    statusPillTextActive: { color: colors.text },
     avatarPressable: { position: "relative" },
     avatarEditBadge: {
         position: "absolute",

@@ -119,8 +119,17 @@ export function avatarColorFor(colorIndex = 1) {
     return avatarGradients[idx];
 }
 
+// Matches the backend UserStatus enum: 0 Offline, 1 Online, 2 Idle (Away), 3 DoNotDisturb (Busy)
 export function statusColor(status, palette = colors) {
     if (status === 1) return palette.online;
     if (status === 2) return palette.away;
+    if (status === 3) return palette.danger;
     return palette.offline;
+}
+
+export function statusLabel(status) {
+    if (status === 1) return "Online";
+    if (status === 2) return "Away";
+    if (status === 3) return "Busy";
+    return "Offline";
 }
