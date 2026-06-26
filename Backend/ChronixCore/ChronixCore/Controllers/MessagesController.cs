@@ -192,8 +192,84 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
 
         return NoContent();
     }
-    
-    public record SendMessageRequest(                                                                          
+
+    // ── Reactions ─────────────────────────────────────────────────────────────
+    public record ReactRequest([Required, MinLength(1), MaxLength(32)] string Emoji);
+
+    // All reactions for a channel's messages, so the client can render them on load.
+    [HttpGet("channel/{channelId:int}/reactions")]
+    public async Task<IActionResult> GetChannelReactions(int channelId)
+    {
+        var channel = await db.Channels.FindAsync(channelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, User.GetUserId())) return Forbid();
+
+        var reactions = await db.MessageReactions
+            .Where(r => r.Message.ChannelId == channelId)
+            .Select(r => new MessageReactionDto(
+                r.Id, r.MessageId, r.UserId, r.User.DisplayName, r.Emoji, r.CreatedAt))
+            .ToListAsync();
+        return Ok(reactions);
+    }
+
+    // Add the current user's reaction (idempotent: re-adding the same emoji is a no-op).
+    [HttpPost("{id:long}/reactions")]
+    public async Task<IActionResult> AddReaction(long id, ReactRequest req)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.Messages.FindAsync(id);
+        if (message is null) return NotFound();
+
+        var channel = await db.Channels.FindAsync(message.ChannelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, userId)) return Forbid();
+
+        var reaction = await db.MessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == req.Emoji);
+        if (reaction is null)
+        {
+            reaction = new MessageReaction { MessageId = id, UserId = userId, Emoji = req.Emoji, CreatedAt = DateTime.UtcNow };
+            db.MessageReactions.Add(reaction);
+            await db.SaveChangesAsync();
+        }
+
+        await db.Entry(reaction).Reference(r => r.User).LoadAsync();
+        var dto = new MessageReactionDto(
+            reaction.Id, reaction.MessageId, reaction.UserId, reaction.User.DisplayName, reaction.Emoji, reaction.CreatedAt);
+
+        await hub.Clients.Group(message.ChannelId.ToString())
+                 .SendAsync("ReactionAdded", new { channelId = message.ChannelId, reaction = dto });
+
+        return Ok(dto);
+    }
+
+    // Remove the current user's reaction with the given emoji (emoji as a query
+    // param so multi-byte emoji don't have to live in the URL path).
+    [HttpDelete("{id:long}/reactions")]
+    public async Task<IActionResult> RemoveReaction(long id, [FromQuery] string emoji)
+    {
+        var userId  = User.GetUserId();
+        var message = await db.Messages.FindAsync(id);
+        if (message is null) return NotFound();
+
+        var channel = await db.Channels.FindAsync(message.ChannelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, userId)) return Forbid();
+
+        var reaction = await db.MessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == id && r.UserId == userId && r.Emoji == emoji);
+        if (reaction is null) return NoContent();
+
+        db.MessageReactions.Remove(reaction);
+        await db.SaveChangesAsync();
+
+        await hub.Clients.Group(message.ChannelId.ToString())
+                 .SendAsync("ReactionRemoved", new { channelId = message.ChannelId, messageId = id, userId, emoji });
+
+        return NoContent();
+    }
+
+    public record SendMessageRequest(
         [Required]                              int    ChannelId,                                              
         [Required, MinLength(1), MaxLength(4000)] string Content,                                              
         long?  ReplyToId                                               

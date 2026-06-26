@@ -23,6 +23,7 @@ let pendingChannelType = 0;
 let activeChannelId = null;
 let msgHub = null;
 let serverMembers = []; // members of the active server, used for @-mention autocomplete/highlighting
+let reactionsByMessage = {};     // messageId -> [{ id, messageId, userId, username, emoji }]
 let incomingOffer = null;        // pending incoming DM call offer received on the server view
 const incomingCandidates = [];   // ICE candidates buffered until the call is accepted/forwarded
 const renderedMsgIds = new Set();
@@ -180,6 +181,21 @@ function getMsgHub() {
     msgHub.on("ReceiveNotification", (n) => maybeNotify(n));
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
+    // Live reaction updates for the open channel.
+    msgHub.on("ReactionAdded", ({ channelId, reaction }) => {
+        if (channelId !== activeChannelId || !reaction) return;
+        const arr = reactionsByMessage[reaction.messageId] || (reactionsByMessage[reaction.messageId] = []);
+        if (!arr.some((r) => r.id === reaction.id)) arr.push(reaction);
+        renderMessageReactions(reaction.messageId);
+    });
+    msgHub.on("ReactionRemoved", ({ channelId, messageId, userId, emoji }) => {
+        if (channelId !== activeChannelId) return;
+        const arr = reactionsByMessage[messageId];
+        if (!arr) return;
+        reactionsByMessage[messageId] = arr.filter((r) => !(r.userId === userId && r.emoji === emoji));
+        renderMessageReactions(messageId);
+    });
+
     // Incoming 1:1 calls can arrive while we're on the server view (not in any DM).
     // Show the ringing card here too, buffering ICE candidates so the call still
     // connects once we hand off to the DM page on accept.
@@ -277,6 +293,7 @@ function appendChannelMessage(msg) {
     const time = new Date(msg.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
     const el = document.createElement("div");
     el.className = "message";
+    el.dataset.messageId = msg.id;
     el.innerHTML = `
         <div class="avatar" data-color="1"></div>
         <div class="message-content">
@@ -285,6 +302,7 @@ function appendChannelMessage(msg) {
                 <span class="time">${time}</span>
             </div>
             <div class="text"></div>
+            <div class="reactions"></div>
         </div>
     `;
     // Render the body with @mentions highlighted (falls back to plain text).
@@ -293,12 +311,105 @@ function appendChannelMessage(msg) {
     else textEl.textContent = msg.content;
     applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
     messagesEl.appendChild(el);
+    renderMessageReactions(msg.id);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
+
+// ── Reactions ────────────────────────────────────────────────────────────────
+const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🔥", "👀"];
+let emojiPickerEl = null;
+
+function myUserId() {
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    return me ? me.id : null;
+}
+
+// Rebuild the reaction chips (grouped by emoji) + the "add" button for one message.
+function renderMessageReactions(messageId) {
+    const row = messagesEl.querySelector(`.message[data-message-id="${messageId}"] .reactions`);
+    if (!row) return;
+    row.innerHTML = "";
+
+    const me = myUserId();
+    const list = reactionsByMessage[messageId] || [];
+    const groups = {}; // emoji -> { count, mine, who: [names] }
+    list.forEach((r) => {
+        const g = groups[r.emoji] || (groups[r.emoji] = { count: 0, mine: false, who: [] });
+        g.count++;
+        g.who.push(r.username);
+        if (r.userId === me) g.mine = true;
+    });
+
+    Object.keys(groups).forEach((emoji) => {
+        const g = groups[emoji];
+        const chip = document.createElement("span");
+        chip.className = "reaction" + (g.mine ? " mine" : "");
+        chip.textContent = `${emoji} ${g.count}`;
+        chip.title = g.who.join(", ");
+        chip.addEventListener("click", () => toggleReaction(messageId, emoji, g.mine));
+        row.appendChild(chip);
+    });
+
+    const add = document.createElement("span");
+    add.className = "reaction add-reaction";
+    add.textContent = "＋";
+    add.title = "Reaktion hinzufügen";
+    add.addEventListener("click", (e) => openEmojiPicker(e, messageId));
+    row.appendChild(add);
+}
+
+// Add or remove the current user's reaction; the realtime broadcast updates the UI.
+async function toggleReaction(messageId, emoji, mine) {
+    if (mine === undefined) {
+        const me = myUserId();
+        mine = (reactionsByMessage[messageId] || []).some((r) => r.userId === me && r.emoji === emoji);
+    }
+    try {
+        if (mine) {
+            await api.delete(`/messages/${messageId}/reactions?emoji=${encodeURIComponent(emoji)}`);
+        } else {
+            await api.post(`/messages/${messageId}/reactions`, { emoji });
+        }
+    } catch (err) {
+        alert(`Reaktion fehlgeschlagen: ${err.message}`);
+    }
+}
+
+function closeEmojiPicker() {
+    if (emojiPickerEl) { emojiPickerEl.remove(); emojiPickerEl = null; }
+}
+
+function openEmojiPicker(e, messageId) {
+    e.stopPropagation();
+    closeEmojiPicker();
+
+    emojiPickerEl = document.createElement("div");
+    emojiPickerEl.className = "emoji-picker";
+    REACTION_EMOJIS.forEach((em) => {
+        const opt = document.createElement("span");
+        opt.className = "emoji-option";
+        opt.textContent = em;
+        opt.addEventListener("click", () => { toggleReaction(messageId, em); closeEmojiPicker(); });
+        emojiPickerEl.appendChild(opt);
+    });
+    document.body.appendChild(emojiPickerEl);
+
+    // Position above the "+" button, kept within the viewport.
+    const r = e.target.getBoundingClientRect();
+    const pw = emojiPickerEl.offsetWidth || 240;
+    emojiPickerEl.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pw - 8))}px`;
+    emojiPickerEl.style.top = `${Math.max(8, r.top - emojiPickerEl.offsetHeight - 6)}px`;
+}
+
+document.addEventListener("click", (e) => {
+    if (emojiPickerEl && !emojiPickerEl.contains(e.target)) closeEmojiPicker();
+});
 
 async function loadChannelMessages(channelId) {
     messagesEl.innerHTML = "";
     renderedMsgIds.clear();
+    reactionsByMessage = {};
+    closeEmojiPicker();
     try {
         const conn = await ensureMsgHub();
         // Leave the previous channel group before joining the new one
@@ -311,6 +422,13 @@ async function loadChannelMessages(channelId) {
         const history = await api.get(`/messages/channel/${channelId}`);
         history.reverse().forEach(appendChannelMessage); // history comes newest-first
     } catch (_) { /* empty / ignore */ }
+    try {
+        const reactions = await api.get(`/messages/channel/${channelId}/reactions`);
+        reactions.forEach((r) => {
+            (reactionsByMessage[r.messageId] = reactionsByMessage[r.messageId] || []).push(r);
+        });
+        Object.keys(reactionsByMessage).forEach((mid) => renderMessageReactions(mid));
+    } catch (_) { /* no reactions / ignore */ }
 }
 
 async function sendMessage() {

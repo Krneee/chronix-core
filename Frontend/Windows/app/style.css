@@ -544,6 +544,48 @@ body {
     border-color: #7c5cff;
 }
 
+/* The current user's own reaction is highlighted. */
+.reaction.mine {
+    background: rgba(124, 92, 255, 0.22);
+    border-color: #7c5cff;
+    color: #d9d0ff;
+}
+
+/* The small "+" button to open the emoji picker. */
+.reaction.add-reaction {
+    color: #8a93a6;
+    font-weight: 700;
+    line-height: 1;
+}
+.reaction.add-reaction:hover {
+    color: #fff;
+}
+
+/* The emoji picker popup. */
+.emoji-picker {
+    position: fixed;
+    z-index: 4600;
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    max-width: 240px;
+    padding: 8px;
+    background: #1f2233;
+    border: 1px solid #3a3f55;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.emoji-option {
+    cursor: pointer;
+    font-size: 20px;
+    line-height: 1;
+    padding: 4px 6px;
+    border-radius: 6px;
+}
+.emoji-option:hover {
+    background: #2f3450;
+}
+
 .chat-input-bar {
     display: flex;
     align-items: center;
