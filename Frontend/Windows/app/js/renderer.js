@@ -1,7 +1,5 @@
-// Channels are loaded per-server from the backend. channelInfo/channels hold
-// in-memory UI state (subtitles + locally shown messages) keyed per channel.
+// channelInfo holds in-memory UI state (subtitles) keyed per channel.
 const channelInfo = {};
-const channels = {};
 
 const messagesEl = document.getElementById("chat-messages");
 const chatTitleEl = document.getElementById("chat-title");
@@ -99,7 +97,7 @@ function renderCurrentUser() {
 
     const profileNameEl = document.querySelector(".profile-name");
     if (profileNameEl) {
-        profileNameEl.innerHTML = `${displayName} <span class="caret">▾</span>`;
+        profileNameEl.innerHTML = `${escapeHtml(displayName)} <span class="caret">▾</span>`;
     }
 
     applyOwnStatus(user.status);
@@ -132,58 +130,6 @@ function applyOwnStatus(status) {
     if (userbar) { userbar.className = `user-status ${st.cls}`; userbar.textContent = st.label; }
 }
 
-function renderMessages(channel) {
-    messagesEl.innerHTML = "";
-    let lastDate = null;
-
-    (channels[channel] || []).forEach((msg) => {
-        if (msg.dateLabel && msg.dateLabel !== lastDate) {
-            lastDate = msg.dateLabel;
-            const divider = document.createElement("div");
-            divider.className = "date-divider";
-            divider.textContent = msg.dateLabel;
-            messagesEl.appendChild(divider);
-        }
-
-        const el = document.createElement("div");
-        el.className = "message";
-
-        let codeHtml = "";
-        if (msg.code) {
-            codeHtml = `
-                <div class="code-block">
-                    <span class="code-lang">${msg.code.lang}</span>
-                    ${msg.code.lines.map((l) => l || "&nbsp;").join("<br>")}
-                </div>
-            `;
-        }
-
-        let reactionsHtml = "";
-        if (msg.reactions && msg.reactions.length) {
-            reactionsHtml = `
-                <div class="reactions">
-                    ${msg.reactions.map((r) => `<span class="reaction">${r.emoji} ${r.count}</span>`).join("")}
-                </div>
-            `;
-        }
-
-        el.innerHTML = `
-            <div class="avatar" data-color="${msg.color}">${initials(msg.author)}</div>
-            <div class="message-content">
-                <div class="message-header">
-                    <span class="author">${msg.author}</span>
-                    ${msg.bot ? '<span class="bot-badge">BOT</span>' : ""}
-                    <span class="time">${msg.time}</span>
-                </div>
-                <div class="text">${msg.html}</div>
-                ${codeHtml}
-                ${reactionsHtml}
-            </div>
-        `;
-        messagesEl.appendChild(el);
-    });
-    messagesEl.scrollTop = messagesEl.scrollHeight;
-}
 
 async function renderDirectMessages() {
     try {
@@ -199,7 +145,7 @@ async function renderDirectMessages() {
             el.innerHTML = `
                 <div class="avatar" data-color="1"></div>
                 <div class="dm-info">
-                    <div class="name">${name}</div>
+                    <div class="name">${escapeHtml(name)}</div>
                     <div class="sub"><span class="status-dot ${st.cls}"></span> ${st.label}</div>
                 </div>
             `;
@@ -212,17 +158,6 @@ async function renderDirectMessages() {
     } catch (err) {
         dmListEl.innerHTML = `<div class="dm-item">Error loading friends: ${err.message}</div>`;
     }
-}
-
-function switchChannel(channel) {
-    activeChannel = channel;
-    document.querySelectorAll(".channel[data-channel]").forEach((el) => {
-        el.classList.toggle("active", el.dataset.channel === channel);
-    });
-    chatTitleEl.textContent = `# ${channel}`;
-    chatSubtitleEl.textContent = (channelInfo[channel] && channelInfo[channel].subtitle) || "";
-    chatInputEl.placeholder = `Message #${channel}`;
-    renderMessages(channel);
 }
 
 // ── Channel messages (real, backed by the API + realtime hub) ───────────────
@@ -303,7 +238,11 @@ async function loadChannelMessages(channelId) {
     renderedMsgIds.clear();
     try {
         const conn = await ensureMsgHub();
-        await conn.invoke("JoinChannel", String(channelId)); // realtime for this channel
+        // Leave the previous channel group before joining the new one
+        if (activeChannelId && activeChannelId !== channelId) {
+            try { await conn.invoke("LeaveChannel", String(activeChannelId)); } catch (_) {}
+        }
+        await conn.invoke("JoinChannel", String(channelId));
     } catch (_) { /* realtime is best-effort */ }
     try {
         const history = await api.get(`/messages/channel/${channelId}`);
@@ -978,6 +917,5 @@ document.getElementById("create-channel-name").addEventListener("keydown", (e) =
 
 renderCurrentUser();
 renderDirectMessages();
-renderMessages(activeChannel);
 loadServers();
 loadReceivedInvites();

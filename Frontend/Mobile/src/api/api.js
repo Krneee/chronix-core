@@ -9,6 +9,7 @@ const TOKEN_KEY = "chronix_token";
 const USER_KEY = "chronix_user";
 
 let apiBaseUrl = DEFAULT_API_BASE_URL;
+let _unauthorizedCallback = null;
 
 export function setApiBaseUrl(url) {
     apiBaseUrl = url;
@@ -17,6 +18,10 @@ export function setApiBaseUrl(url) {
 // Hub is mapped at "/hubs/chat" (no "/api" prefix) — see Program.cs MapHub<ChatHub>
 export function getHubUrl() {
     return `${apiBaseUrl.replace(/\/api$/, "")}/hubs/chat`;
+}
+
+export function setUnauthorizedCallback(cb) {
+    _unauthorizedCallback = cb;
 }
 
 export async function getToken() {
@@ -46,6 +51,12 @@ async function apiRequest(path, options = {}) {
         },
         ...options,
     });
+
+    if (res.status === 401) {
+        await clearSession();
+        if (_unauthorizedCallback) _unauthorizedCallback();
+        throw new Error("Session expired. Please log in again.");
+    }
 
     if (!res.ok) {
         const message = await res.text();

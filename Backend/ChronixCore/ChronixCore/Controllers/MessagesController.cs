@@ -19,6 +19,10 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
     [HttpGet("channel/{channelId:int}")]
     public async Task<IActionResult> GetChannelMessages(int channelId, [FromQuery] long? before)
     {
+        var channel = await db.Channels.FindAsync(channelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, User.GetUserId())) return Forbid();
+
         var query = db.Messages
             .Where(m => m.ChannelId == channelId);
 
@@ -41,16 +45,17 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetMessage(long id)
     {
-        var message = await db.Messages
-            .Where(m => m.Id == id)
-            .Select(m => new MessageDto(
-                m.Id, m.ChannelId, m.AuthorId, m.Author.DisplayName,
-                m.Content, m.IsEdited, m.IsPinned, m.ReplyToId,
-                m.CreatedAt, m.UpdatedAt))
-            .FirstOrDefaultAsync();
+        var msg = await db.Messages.Include(m => m.Author).FirstOrDefaultAsync(m => m.Id == id);
+        if (msg is null) return NotFound();
 
-        if (message is null) return NotFound();
-        return Ok(message);
+        var channel = await db.Channels.FindAsync(msg.ChannelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, User.GetUserId())) return Forbid();
+
+        return Ok(new MessageDto(
+            msg.Id, msg.ChannelId, msg.AuthorId, msg.Author.DisplayName,
+            msg.Content, msg.IsEdited, msg.IsPinned, msg.ReplyToId,
+            msg.CreatedAt, msg.UpdatedAt));
     }
 
     // ── POST /api/messages ────────────────────────────────────────────────────
@@ -59,6 +64,11 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
     public async Task<IActionResult> SendMessage(SendMessageRequest req)
     {
         var userId = User.GetUserId();
+
+        var channel = await db.Channels.FindAsync(req.ChannelId);
+        if (channel is null) return NotFound();
+        if (!await db.IsServerMemberAsync(channel.ServerId, userId)) return Forbid();
+
         var now = DateTime.UtcNow;
 
         var message = new Message

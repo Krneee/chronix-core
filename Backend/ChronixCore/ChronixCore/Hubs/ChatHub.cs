@@ -2,6 +2,7 @@ using ChronixCore.Data;
 using ChronixCore.Model;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Hubs;
 
@@ -54,6 +55,10 @@ public class ChatHub(MyDbContext db) : Hub
 
     public async Task JoinChannel(string channelId)
     {
+        if (!int.TryParse(channelId, out var id)) return;
+        var channel = await db.Channels.FindAsync(id);
+        if (channel is null) return;
+        if (!await db.IsServerMemberAsync(channel.ServerId, CurrentUserId())) return;
         await Groups.AddToGroupAsync(Context.ConnectionId, channelId);
     }
 
@@ -71,6 +76,10 @@ public class ChatHub(MyDbContext db) : Hub
 
     public async Task JoinConversation(string conversationId)
     {
+        if (!int.TryParse(conversationId, out var id)) return;
+        var isMember = await db.DirectConversationMembers
+            .AnyAsync(m => m.ConversationId == id && m.UserId == CurrentUserId());
+        if (!isMember) return;
         await Groups.AddToGroupAsync(Context.ConnectionId, ConversationGroup(conversationId));
     }
 
@@ -89,6 +98,11 @@ public class ChatHub(MyDbContext db) : Hub
     // The joining client should then call SendOffer for each userId in the response's participant list.
     public async Task JoinVoiceChannel(string channelId)
     {
+        if (!int.TryParse(channelId, out var id)) return;
+        var channel = await db.Channels.FindAsync(id);
+        if (channel is null) return;
+        if (!await db.IsServerMemberAsync(channel.ServerId, CurrentUserId())) return;
+
         var group = VoiceGroup(channelId);
         var userId = Context.UserIdentifier;
 
@@ -102,6 +116,10 @@ public class ChatHub(MyDbContext db) : Hub
     // Client calls this when leaving a voice channel intentionally.
     public async Task LeaveVoiceChannel(string channelId)
     {
+        // Reject if the client sends a channelId that doesn't match the registered one
+        if (!_voiceConnections.TryGetValue(Context.ConnectionId, out var registered) || registered != channelId)
+            return;
+
         var group = VoiceGroup(channelId);
         var userId = Context.UserIdentifier;
 
@@ -115,6 +133,10 @@ public class ChatHub(MyDbContext db) : Hub
     // Client calls this to broadcast mute/deaf state changes to others in the same voice channel.
     public async Task UpdateVoiceState(string channelId, bool isMuted, bool isDeafened)
     {
+        // Only forward if the user is actually registered in this voice channel
+        if (!_voiceConnections.TryGetValue(Context.ConnectionId, out var registered) || registered != channelId)
+            return;
+
         var userId = Context.UserIdentifier;
 
         await Clients.OthersInGroup(VoiceGroup(channelId))

@@ -41,14 +41,15 @@ async function loadFriends() {
         }
 
         friends.forEach((f) => {
+            const name = f.friend.displayName || f.friend.username || "?";
             const row = document.createElement("div");
             row.className = "friend-row";
             row.dataset.userId = f.friend.id;
             row.style.cursor = "pointer";
             row.title = "Open chat";
             row.innerHTML = `
-                <div class="avatar" data-color="1">${(f.friend.displayName || f.friend.username || "?").slice(0, 1).toUpperCase()}</div>
-                <div class="name">${f.friend.displayName || f.friend.username}</div>
+                <div class="avatar" data-color="1">${name.slice(0, 1).toUpperCase()}</div>
+                <div class="name">${escapeHtml(name)}</div>
                 <div class="sub"><span class="status-dot ${statusInfo(f.friend.status).cls}"></span> ${statusInfo(f.friend.status).label}</div>
             `;
             row.addEventListener("click", () => openChatWithFriend(f.friend.id));
@@ -70,11 +71,12 @@ async function loadPendingRequests() {
         }
 
         pending.forEach((p) => {
+            const pName = p.friend.displayName || p.friend.username || "?";
             const row = document.createElement("div");
             row.className = "friend-row";
             row.innerHTML = `
-                <div class="avatar" data-color="2">${(p.friend.displayName || p.friend.username || "?").slice(0, 1).toUpperCase()}</div>
-                <div class="name">${p.friend.displayName || p.friend.username}</div>
+                <div class="avatar" data-color="2">${pName.slice(0, 1).toUpperCase()}</div>
+                <div class="name">${escapeHtml(pName)}</div>
                 <div class="friend-row-actions">
                     <button class="friend-action-btn accept" data-id="${p.id}" title="Accept">✓</button>
                     <button class="friend-action-btn decline" data-id="${p.id}" title="Decline">✕</button>

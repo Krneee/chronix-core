@@ -34,6 +34,8 @@ export default function FriendsScreen({ navigation }) {
 
     const [username, setUsername] = useState("");
     const [addStatus, setAddStatus] = useState("");
+    const [isSending, setIsSending] = useState(false);
+    const [respondingId, setRespondingId] = useState(null);
 
     const load = useCallback(async () => {
         setIsLoading(true);
@@ -56,27 +58,35 @@ export default function FriendsScreen({ navigation }) {
     );
 
     const respond = async (id, action) => {
+        if (respondingId) return;
+        setRespondingId(id);
         try {
             if (action === "accept") await friendshipsApi.accept(id);
             else await friendshipsApi.decline(id);
             load();
         } catch (err) {
             setError(err.message || "Action failed");
+        } finally {
+            setRespondingId(null);
         }
     };
 
     const sendRequest = async () => {
+        if (isSending) return;
         const trimmed = username.trim();
         if (!trimmed) {
             setAddStatus("Please enter a username.");
             return;
         }
+        setIsSending(true);
         try {
             await friendshipsApi.sendByUsername(trimmed);
             setAddStatus("Request sent!");
             setUsername("");
         } catch (err) {
             setAddStatus(`Error: ${err.message}`);
+        } finally {
+            setIsSending(false);
         }
     };
 
@@ -158,11 +168,11 @@ export default function FriendsScreen({ navigation }) {
                                         <Text style={styles.rowSub}>Wants to connect</Text>
                                     </View>
                                     <View style={styles.rowActions}>
-                                        <Pressable style={styles.acceptBtn} onPress={() => respond(item.id, "accept")}>
-                                            <Text style={styles.acceptBtnText}>✓</Text>
+                                        <Pressable style={styles.acceptBtn} onPress={() => respond(item.id, "accept")} disabled={!!respondingId}>
+                                            <Text style={styles.acceptBtnText}>{respondingId === item.id ? "…" : "✓"}</Text>
                                         </Pressable>
-                                        <Pressable style={styles.declineBtn} onPress={() => respond(item.id, "decline")}>
-                                            <Text style={styles.declineBtnText}>✕</Text>
+                                        <Pressable style={styles.declineBtn} onPress={() => respond(item.id, "decline")} disabled={!!respondingId}>
+                                            <Text style={styles.declineBtnText}>{respondingId === item.id ? "…" : "✕"}</Text>
                                         </Pressable>
                                     </View>
                                 </View>
@@ -182,8 +192,8 @@ export default function FriendsScreen({ navigation }) {
                                     value={username}
                                     onChangeText={setUsername}
                                 />
-                                <Pressable style={styles.submitBtn} onPress={sendRequest}>
-                                    <Text style={styles.submitBtnText}>Send</Text>
+                                <Pressable style={styles.submitBtn} onPress={sendRequest} disabled={isSending}>
+                                    <Text style={styles.submitBtnText}>{isSending ? "…" : "Send"}</Text>
                                 </Pressable>
                             </View>
                             {addStatus ? <Text style={styles.addStatus}>{addStatus}</Text> : null}

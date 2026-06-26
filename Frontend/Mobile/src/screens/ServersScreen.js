@@ -30,6 +30,7 @@ export default function ServersScreen({ navigation }) {
     const [newServerName, setNewServerName] = useState("");
     const [newServerIcon, setNewServerIcon] = useState(null);
     const [isCreating, setIsCreating] = useState(false);
+    const [processingInviteId, setProcessingInviteId] = useState(null);
 
     const [manageServer, setManageServer] = useState(null);
     const [editName, setEditName] = useState("");
@@ -70,7 +71,7 @@ export default function ServersScreen({ navigation }) {
 
     const createServer = async () => {
         const name = newServerName.trim();
-        if (name.length < 2) return;
+        if (name.length < 2 || isCreating) return;
         setIsCreating(true);
         try {
             const server = await serversApi.create({ name, iconUrl: newServerIcon || undefined });
@@ -87,20 +88,28 @@ export default function ServersScreen({ navigation }) {
     };
 
     const acceptInvite = async (id) => {
+        if (processingInviteId) return;
+        setProcessingInviteId(id);
         try {
             await invitesApi.accept(id);
             load();
         } catch (err) {
             Alert.alert("Could not accept invite", err.message);
+        } finally {
+            setProcessingInviteId(null);
         }
     };
 
     const declineInvite = async (id) => {
+        if (processingInviteId) return;
+        setProcessingInviteId(id);
         try {
             await invitesApi.decline(id);
             load();
         } catch (err) {
             Alert.alert("Could not decline invite", err.message);
+        } finally {
+            setProcessingInviteId(null);
         }
     };
 
@@ -214,11 +223,11 @@ export default function ServersScreen({ navigation }) {
                                             <Text style={{ fontWeight: "700", color: colors.text }}>{inv.serverName}</Text>
                                         </Text>
                                         <View style={styles.inviteActions}>
-                                            <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(inv.id)}>
-                                                <Text style={styles.acceptBtnText}>Accept</Text>
+                                            <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(inv.id)} disabled={!!processingInviteId}>
+                                                <Text style={styles.acceptBtnText}>{processingInviteId === inv.id ? "…" : "Accept"}</Text>
                                             </Pressable>
-                                            <Pressable style={styles.declineBtn} onPress={() => declineInvite(inv.id)}>
-                                                <Text style={styles.declineBtnText}>Decline</Text>
+                                            <Pressable style={styles.declineBtn} onPress={() => declineInvite(inv.id)} disabled={!!processingInviteId}>
+                                                <Text style={styles.declineBtnText}>{processingInviteId === inv.id ? "…" : "Decline"}</Text>
                                             </Pressable>
                                         </View>
                                     </View>
