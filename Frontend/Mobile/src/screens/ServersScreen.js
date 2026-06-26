@@ -4,6 +4,7 @@ import {
     ActivityIndicator,
     Alert,
     FlatList,
+    Modal,
     Pressable,
     StyleSheet,
     Text,
@@ -12,11 +13,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
+import { useAuth } from "../auth/AuthContext";
 import { serversApi, invitesApi } from "../api/servers";
 import { useTheme } from "../theme/ThemeContext";
+import { pickImageAsDataUrl } from "../utils/pickImage";
 
 export default function ServersScreen({ navigation }) {
     const { colors } = useTheme();
+    const { user } = useAuth();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [servers, setServers] = useState([]);
     const [invites, setInvites] = useState([]);
@@ -24,6 +28,13 @@ export default function ServersScreen({ navigation }) {
     const [error, setError] = useState("");
     const [showCreate, setShowCreate] = useState(false);
     const [newServerName, setNewServerName] = useState("");
+    const [newServerIcon, setNewServerIcon] = useState(null);
+    const [isCreating, setIsCreating] = useState(false);
+
+    const [manageServer, setManageServer] = useState(null);
+    const [editName, setEditName] = useState("");
+    const [editIcon, setEditIcon] = useState(null);
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
 
     const load = useCallback(async () => {
         setIsLoading(true);
@@ -48,17 +59,30 @@ export default function ServersScreen({ navigation }) {
         }, [load])
     );
 
+    const pickNewServerIcon = async () => {
+        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+        if (pickError) {
+            Alert.alert("Could not pick image", pickError);
+            return;
+        }
+        if (dataUrl) setNewServerIcon(dataUrl);
+    };
+
     const createServer = async () => {
         const name = newServerName.trim();
         if (name.length < 2) return;
+        setIsCreating(true);
         try {
-            const server = await serversApi.create(name);
+            const server = await serversApi.create({ name, iconUrl: newServerIcon || undefined });
             setShowCreate(false);
             setNewServerName("");
+            setNewServerIcon(null);
             await load();
-            navigation.navigate("ServerDetail", { serverId: server.id, serverName: server.name });
+            navigation.navigate("ServerDetail", { serverId: server.id, serverName: server.name, ownerId: server.ownerId });
         } catch (err) {
             Alert.alert("Could not create server", err.message);
+        } finally {
+            setIsCreating(false);
         }
     };
 
@@ -80,6 +104,62 @@ export default function ServersScreen({ navigation }) {
         }
     };
 
+    const openManage = (server) => {
+        if (server.ownerId !== user?.id) return;
+        setManageServer(server);
+        setEditName(server.name);
+        setEditIcon(null);
+    };
+
+    const pickEditIcon = async () => {
+        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+        if (pickError) {
+            Alert.alert("Could not pick image", pickError);
+            return;
+        }
+        if (dataUrl) setEditIcon(dataUrl);
+    };
+
+    const saveServerEdit = async () => {
+        const name = editName.trim();
+        if (name.length < 2) return;
+        setIsSavingEdit(true);
+        try {
+            const patch = { name };
+            if (editIcon) patch.iconUrl = editIcon;
+            const updated = await serversApi.update(manageServer.id, patch);
+            setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+            setManageServer(null);
+        } catch (err) {
+            Alert.alert("Could not update server", err.message);
+        } finally {
+            setIsSavingEdit(false);
+        }
+    };
+
+    const deleteServer = () => {
+        Alert.alert(
+            "Delete server?",
+            `"${manageServer.name}" and all of its channels will be permanently deleted.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            await serversApi.remove(manageServer.id);
+                            setServers((prev) => prev.filter((s) => s.id !== manageServer.id));
+                            setManageServer(null);
+                        } catch (err) {
+                            Alert.alert("Could not delete server", err.message);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <View style={styles.header}>
@@ -93,16 +173,22 @@ export default function ServersScreen({ navigation }) {
             </View>
 
             {showCreate && (
-                <View style={styles.createRow}>
-                    <TextInput
-                        style={styles.input}
-                        placeholder="Server name"
-                        placeholderTextColor={colors.textMuted}
-                        value={newServerName}
-                        onChangeText={setNewServerName}
-                    />
-                    <Pressable style={styles.submitBtn} onPress={createServer}>
-                        <Text style={styles.submitBtnText}>Create</Text>
+                <View style={styles.createBox}>
+                    <View style={styles.createRow}>
+                        <Pressable style={styles.iconPicker} onPress={pickNewServerIcon}>
+                            <Avatar name={newServerName || "?"} uri={newServerIcon} colorIndex={2} size={44} fontSize={16} />
+                            <Text style={styles.iconPickerLabel}>Icon</Text>
+                        </Pressable>
+                        <TextInput
+                            style={styles.input}
+                            placeholder="Server name"
+                            placeholderTextColor={colors.textMuted}
+                            value={newServerName}
+                            onChangeText={setNewServerName}
+                        />
+                    </View>
+                    <Pressable style={styles.submitBtn} onPress={createServer} disabled={isCreating}>
+                        {isCreating ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>Create</Text>}
                     </Pressable>
                 </View>
             )}
@@ -144,17 +230,50 @@ export default function ServersScreen({ navigation }) {
                     renderItem={({ item, index }) => (
                         <Pressable
                             style={styles.card}
-                            onPress={() => navigation.navigate("ServerDetail", { serverId: item.id, serverName: item.name })}
+                            onPress={() => navigation.navigate("ServerDetail", { serverId: item.id, serverName: item.name, ownerId: item.ownerId })}
+                            onLongPress={() => openManage(item)}
                         >
-                            <Avatar name={item.name} colorIndex={index + 1} size={50} fontSize={20} />
+                            <Avatar name={item.name} uri={item.iconUrl} colorIndex={index + 1} size={50} fontSize={20} />
                             <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
                             <Text style={styles.cardSub} numberOfLines={2}>
                                 {item.description || "Tap to open"}
                             </Text>
+                            {item.ownerId === user?.id ? <Text style={styles.cardHint}>Hold to edit</Text> : null}
                         </Pressable>
                     )}
                 />
             )}
+
+            <Modal visible={!!manageServer} transparent animationType="fade" onRequestClose={() => setManageServer(null)}>
+                <Pressable style={styles.modalBackdrop} onPress={() => setManageServer(null)}>
+                    <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+                        <Text style={styles.modalTitle}>Edit Server</Text>
+                        <View style={styles.editIconRow}>
+                            <Pressable onPress={pickEditIcon}>
+                                <Avatar name={editName || "?"} uri={editIcon || manageServer?.iconUrl} colorIndex={3} size={56} fontSize={20} />
+                            </Pressable>
+                            <Pressable style={styles.changeIconBtn} onPress={pickEditIcon}>
+                                <Text style={styles.changeIconBtnText}>Change Icon</Text>
+                            </Pressable>
+                        </View>
+                        <TextInput
+                            style={styles.input}
+                            value={editName}
+                            onChangeText={setEditName}
+                            placeholderTextColor={colors.textMuted}
+                        />
+                        <Pressable style={styles.submitBtn} onPress={saveServerEdit} disabled={isSavingEdit}>
+                            {isSavingEdit ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>Save</Text>}
+                        </Pressable>
+                        <Pressable style={styles.deleteBtn} onPress={deleteServer}>
+                            <Text style={styles.deleteBtnText}>Delete Server</Text>
+                        </Pressable>
+                        <Pressable style={styles.modalCloseBtn} onPress={() => setManageServer(null)}>
+                            <Text style={styles.modalCloseBtnText}>Cancel</Text>
+                        </Pressable>
+                    </Pressable>
+                </Pressable>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -178,7 +297,10 @@ const createStyles = (colors) => StyleSheet.create({
         paddingVertical: 9,
     },
     addBtnText: { color: "#fff", fontSize: 13, fontWeight: "700" },
-    createRow: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
+    createBox: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
+    createRow: { flexDirection: "row", gap: 10, alignItems: "center" },
+    iconPicker: { alignItems: "center", gap: 4 },
+    iconPickerLabel: { color: colors.textMuted, fontSize: 10, fontWeight: "600" },
     input: {
         flex: 1,
         backgroundColor: colors.bgInput,
@@ -190,7 +312,7 @@ const createStyles = (colors) => StyleSheet.create({
         paddingVertical: 11,
         fontSize: 14,
     },
-    submitBtn: { backgroundColor: colors.accentStart, borderRadius: 12, paddingHorizontal: 18, justifyContent: "center" },
+    submitBtn: { backgroundColor: colors.accentStart, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 12, alignItems: "center", justifyContent: "center" },
     submitBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
     list: { padding: 14 },
     gridRow: { gap: 12, marginBottom: 12 },
@@ -206,6 +328,7 @@ const createStyles = (colors) => StyleSheet.create({
     },
     cardName: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 10 },
     cardSub: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
+    cardHint: { color: colors.textMuted, fontSize: 10, marginTop: 4, fontStyle: "italic" },
     empty: { color: colors.textMuted, fontSize: 13, padding: 12 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
     inviteBanner: {
@@ -222,4 +345,14 @@ const createStyles = (colors) => StyleSheet.create({
     acceptBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
     declineBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
     declineBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 24 },
+    modalCard: { backgroundColor: colors.bgSidebar, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18, gap: 12 },
+    modalTitle: { color: colors.text, fontSize: 16, fontWeight: "800" },
+    editIconRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+    changeIconBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+    changeIconBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    deleteBtn: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, paddingVertical: 11, alignItems: "center" },
+    deleteBtnText: { color: colors.danger, fontWeight: "700", fontSize: 13 },
+    modalCloseBtn: { alignItems: "center", paddingVertical: 6 },
+    modalCloseBtnText: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
 });

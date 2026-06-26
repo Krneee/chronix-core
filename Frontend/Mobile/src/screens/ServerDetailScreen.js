@@ -13,17 +13,21 @@ import {
 import { useFocusEffect } from "@react-navigation/native";
 import Avatar from "../components/Avatar";
 import ProfileModal from "../components/ProfileModal";
+import { useAuth } from "../auth/AuthContext";
 import { serversApi } from "../api/servers";
 import { channelsApi } from "../api/channels";
 import { friendshipsApi } from "../api/friendships";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
+import { pickImageAsDataUrl } from "../utils/pickImage";
 
 export default function ServerDetailScreen({ route, navigation }) {
     const { colors } = useTheme();
+    const { user } = useAuth();
     const { presence } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
-    const { serverId, serverName } = route.params;
+    const { serverId, serverName, ownerId: routeOwnerId } = route.params;
+    const [server, setServer] = useState(routeOwnerId != null ? { id: serverId, name: serverName, ownerId: routeOwnerId } : null);
     const [members, setMembers] = useState([]);
     const [channels, setChannels] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -38,25 +42,52 @@ export default function ServerDetailScreen({ route, navigation }) {
     const [inviteStatus, setInviteStatus] = useState("");
     const [profileUserId, setProfileUserId] = useState(null);
 
+    const [showServerSettings, setShowServerSettings] = useState(false);
+    const [editName, setEditName] = useState(serverName);
+    const [editIcon, setEditIcon] = useState(null);
+    const [isSavingServer, setIsSavingServer] = useState(false);
+
+    const [editChannel, setEditChannel] = useState(null);
+    const [editChannelName, setEditChannelName] = useState("");
+    const [isSavingChannel, setIsSavingChannel] = useState(false);
+
+    const isOwner = server?.ownerId === user?.id;
+
     useEffect(() => {
         navigation.setOptions({
             title: serverName,
             headerRight: () => (
-                <Pressable onPress={() => setShowInvite(true)} style={styles.headerBtn}>
-                    <Text style={styles.headerBtnText}>Invite</Text>
-                </Pressable>
+                <View style={{ flexDirection: "row" }}>
+                    {isOwner ? (
+                        <Pressable
+                            onPress={() => {
+                                setEditName(server?.name || serverName);
+                                setEditIcon(null);
+                                setShowServerSettings(true);
+                            }}
+                            style={styles.headerBtn}
+                        >
+                            <Text style={styles.headerBtnText}>⚙︎</Text>
+                        </Pressable>
+                    ) : null}
+                    <Pressable onPress={() => setShowInvite(true)} style={styles.headerBtn}>
+                        <Text style={styles.headerBtnText}>Invite</Text>
+                    </Pressable>
+                </View>
             ),
         });
-    }, [navigation, serverName]);
+    }, [navigation, serverName, isOwner, server]);
 
     const load = useCallback(async () => {
         setIsLoading(true);
         setError("");
         try {
-            const [memberData, channelData] = await Promise.all([
+            const [serverData, memberData, channelData] = await Promise.all([
+                serversApi.get(serverId),
                 serversApi.members(serverId),
                 channelsApi.list(serverId),
             ]);
+            setServer(serverData);
             setMembers(memberData);
             setChannels(channelData);
         } catch (err) {
@@ -112,6 +143,99 @@ export default function ServerDetailScreen({ route, navigation }) {
         }
     };
 
+    const pickServerIcon = async () => {
+        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+        if (pickError) {
+            Alert.alert("Could not pick image", pickError);
+            return;
+        }
+        if (dataUrl) setEditIcon(dataUrl);
+    };
+
+    const saveServerSettings = async () => {
+        const name = editName.trim();
+        if (name.length < 2) return;
+        setIsSavingServer(true);
+        try {
+            const patch = { name };
+            if (editIcon) patch.iconUrl = editIcon;
+            const updated = await serversApi.update(serverId, patch);
+            setServer(updated);
+            navigation.setParams({ serverName: updated.name });
+            setShowServerSettings(false);
+        } catch (err) {
+            Alert.alert("Could not update server", err.message);
+        } finally {
+            setIsSavingServer(false);
+        }
+    };
+
+    const deleteServer = () => {
+        Alert.alert(
+            "Delete server?",
+            `"${server?.name}" and all of its channels will be permanently deleted.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            await serversApi.remove(serverId);
+                            setShowServerSettings(false);
+                            navigation.goBack();
+                        } catch (err) {
+                            Alert.alert("Could not delete server", err.message);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const openEditChannel = (channel) => {
+        setEditChannel(channel);
+        setEditChannelName(channel.name);
+    };
+
+    const saveChannelEdit = async () => {
+        const name = editChannelName.trim();
+        if (name.length < 2) return;
+        setIsSavingChannel(true);
+        try {
+            const updated = await channelsApi.update(editChannel.id, { name });
+            setChannels((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            setEditChannel(null);
+        } catch (err) {
+            Alert.alert("Could not update channel", err.message);
+        } finally {
+            setIsSavingChannel(false);
+        }
+    };
+
+    const deleteChannel = () => {
+        Alert.alert(
+            "Delete channel?",
+            `"#${editChannel.name}" and its messages will be permanently deleted.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            await channelsApi.remove(editChannel.id);
+                            setChannels((prev) => prev.filter((c) => c.id !== editChannel.id));
+                            setEditChannel(null);
+                        } catch (err) {
+                            Alert.alert("Could not delete channel", err.message);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
     return (
         <View style={styles.container}>
             <View style={styles.sectionHeader}>
@@ -157,9 +281,15 @@ export default function ServerDetailScreen({ route, navigation }) {
                                     subtitle: c.topic,
                                 })
                             }
+                            onLongPress={isOwner ? () => openEditChannel(c) : undefined}
                         >
                             <Text style={styles.hash}>#</Text>
                             <Text style={styles.channelName}>{c.name}</Text>
+                            {isOwner ? (
+                                <Pressable onPress={() => openEditChannel(c)} style={styles.channelEditBtn}>
+                                    <Text style={styles.channelEditBtnText}>⋯</Text>
+                                </Pressable>
+                            ) : null}
                         </Pressable>
                     ))
                 )}
@@ -209,6 +339,69 @@ export default function ServerDetailScreen({ route, navigation }) {
                         />
                         <Pressable style={styles.modalCloseBtn} onPress={() => setShowInvite(false)}>
                             <Text style={styles.modalCloseBtnText}>Close</Text>
+                        </Pressable>
+                    </Pressable>
+                </Pressable>
+            </Modal>
+
+            <Modal visible={showServerSettings} transparent animationType="fade" onRequestClose={() => setShowServerSettings(false)}>
+                <Pressable style={styles.modalBackdrop} onPress={() => setShowServerSettings(false)}>
+                    <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+                        <Text style={styles.modalTitle}>Server Settings</Text>
+                        <View style={styles.editIconRow}>
+                            <Pressable onPress={pickServerIcon}>
+                                <Avatar name={editName || "?"} uri={editIcon || server?.iconUrl} colorIndex={3} size={56} fontSize={20} />
+                            </Pressable>
+                            <Pressable style={styles.changeIconBtn} onPress={pickServerIcon}>
+                                <Text style={styles.changeIconBtnText}>Change Icon</Text>
+                            </Pressable>
+                        </View>
+                        <TextInput
+                            style={[styles.input, { flex: 0, marginBottom: 10 }]}
+                            value={editName}
+                            onChangeText={setEditName}
+                            placeholderTextColor={colors.textMuted}
+                        />
+                        <Pressable style={[styles.submitBtn, { paddingVertical: 11 }]} onPress={saveServerSettings} disabled={isSavingServer}>
+                            {isSavingServer ? (
+                                <ActivityIndicator size="small" color="#fff" />
+                            ) : (
+                                <Text style={styles.submitBtnText}>Save</Text>
+                            )}
+                        </Pressable>
+                        <Pressable style={styles.deleteBtn} onPress={deleteServer}>
+                            <Text style={styles.deleteBtnText}>Delete Server</Text>
+                        </Pressable>
+                        <Pressable style={styles.modalCloseBtn} onPress={() => setShowServerSettings(false)}>
+                            <Text style={styles.modalCloseBtnText}>Cancel</Text>
+                        </Pressable>
+                    </Pressable>
+                </Pressable>
+            </Modal>
+
+            <Modal visible={!!editChannel} transparent animationType="fade" onRequestClose={() => setEditChannel(null)}>
+                <Pressable style={styles.modalBackdrop} onPress={() => setEditChannel(null)}>
+                    <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+                        <Text style={styles.modalTitle}>Edit Channel</Text>
+                        <TextInput
+                            style={[styles.input, { flex: 0, marginBottom: 10 }]}
+                            value={editChannelName}
+                            onChangeText={setEditChannelName}
+                            autoCapitalize="none"
+                            placeholderTextColor={colors.textMuted}
+                        />
+                        <Pressable style={[styles.submitBtn, { paddingVertical: 11 }]} onPress={saveChannelEdit} disabled={isSavingChannel}>
+                            {isSavingChannel ? (
+                                <ActivityIndicator size="small" color="#fff" />
+                            ) : (
+                                <Text style={styles.submitBtnText}>Save</Text>
+                            )}
+                        </Pressable>
+                        <Pressable style={styles.deleteBtn} onPress={deleteChannel}>
+                            <Text style={styles.deleteBtnText}>Delete Channel</Text>
+                        </Pressable>
+                        <Pressable style={styles.modalCloseBtn} onPress={() => setEditChannel(null)}>
+                            <Text style={styles.modalCloseBtnText}>Cancel</Text>
                         </Pressable>
                     </Pressable>
                 </Pressable>
@@ -273,7 +466,9 @@ const createStyles = (colors) => StyleSheet.create({
         borderColor: colors.border,
     },
     hash: { color: colors.accentEnd, fontSize: 15, fontWeight: "700" },
-    channelName: { color: colors.textBody, fontSize: 14, fontWeight: "600" },
+    channelName: { color: colors.textBody, fontSize: 14, fontWeight: "600", flex: 1 },
+    channelEditBtn: { paddingHorizontal: 8, paddingVertical: 2 },
+    channelEditBtnText: { color: colors.textMuted, fontSize: 16, fontWeight: "700" },
     memberList: { paddingHorizontal: 16, gap: 12, paddingBottom: 16 },
     memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 2 },
     memberName: { color: colors.text, fontSize: 13, fontWeight: "600" },
@@ -288,4 +483,9 @@ const createStyles = (colors) => StyleSheet.create({
     inviteAction: { color: colors.accentEnd, fontSize: 13, fontWeight: "700" },
     modalCloseBtn: { marginTop: 12, alignItems: "center", paddingVertical: 10 },
     modalCloseBtnText: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
+    editIconRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 12 },
+    changeIconBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+    changeIconBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    deleteBtn: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, paddingVertical: 11, alignItems: "center", marginTop: 10 },
+    deleteBtnText: { color: colors.danger, fontWeight: "700", fontSize: 13 },
 });
