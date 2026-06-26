@@ -37,6 +37,8 @@ describe("friends.js", () => {
             delete: vi.fn(),
         };
         global.alert = vi.fn();
+        // friends.js relies on the global statusInfo helper that api.js defines.
+        global.statusInfo = (s) => (s === 1 ? { cls: "online", label: "Online" } : { cls: "offline", label: "Offline" });
     });
 
     it("shows an empty state when there are no friends", async () => {

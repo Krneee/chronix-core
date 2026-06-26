@@ -62,6 +62,24 @@ function applyAvatar(avatarEl, userId, name) {
     });
 }
 
+// Live presence updates pushed from the hub.
+function updatePresenceDots(userId, status) {
+    const st = statusInfo(status);
+    document.querySelectorAll(`[data-user-id="${userId}"]`).forEach((row) => {
+        const sub = row.querySelector(".sub");
+        if (sub) sub.innerHTML = `<span class="status-dot ${st.cls}"></span> ${st.label}`;
+    });
+}
+
+function onPresenceChanged(userId, status) {
+    updatePresenceDots(userId, status);
+    if (userId === activeFriendId) chatSubtitleEl.textContent = statusInfo(status).label;
+    const me = currentUser();
+    if (me && me.id === userId) {
+        localStorage.setItem("chronix_user", JSON.stringify({ ...me, status }));
+    }
+}
+
 function formatTime(iso) {
     const d = new Date(iso);
     return isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
@@ -198,6 +216,7 @@ function getHubConnection() {
     hubConnection.on("DirectMessageDeleted", ({ id, conversationId }) => {
         if (conversationId === activeConversationId) removeMessage(id);
     });
+    hubConnection.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
     // ── Voice-call signaling (reuses the hub's user-targeted offer/answer) ──
     hubConnection.on("ReceiveOffer", ({ channelId, fromUserId, sdpOffer }) => {
@@ -236,7 +255,7 @@ async function selectFriend(friendId) {
 
     const name = friend.friend.displayName || friend.friend.username;
     chatTitleEl.textContent = name;
-    chatSubtitleEl.textContent = friend.friend.status === 1 ? "Online" : "Offline";
+    chatSubtitleEl.textContent = statusInfo(friend.friend.status).label;
     renderFriendRail();
 
     messagesEl.innerHTML = "";
@@ -453,5 +472,27 @@ document.getElementById("dm-call-btn").addEventListener("click", startCall);
 document.getElementById("dm-hangup-btn").addEventListener("click", endCall);
 document.getElementById("dm-accept-call").addEventListener("click", acceptCall);
 document.getElementById("dm-decline-call").addEventListener("click", declineCall);
+
+// ── Automatic presence: away after 5 min idle, back online on activity ───────
+let dmIdleTimer = null;
+const DM_IDLE_MS = 5 * 60 * 1000;
+async function dmSetPresence(status) {
+    try {
+        const conn = await ensureHubStarted();
+        await conn.invoke("UpdatePresence", status);
+    } catch (_) { /* offline */ }
+}
+function dmResetIdle() {
+    clearTimeout(dmIdleTimer);
+    dmIdleTimer = setTimeout(() => dmSetPresence(2), DM_IDLE_MS); // → Away
+}
+function dmOnActivity() {
+    const me = currentUser();
+    if (me && me.status === 2) dmSetPresence(1); // Away → Online
+    dmResetIdle();
+}
+["mousemove", "keydown", "mousedown", "touchstart", "wheel"].forEach((ev) =>
+    document.addEventListener(ev, dmOnActivity, { passive: true }));
+ensureHubStarted().then(dmResetIdle).catch(() => {});
 
 init();
