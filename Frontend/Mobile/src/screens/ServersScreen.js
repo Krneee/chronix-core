@@ -24,6 +24,8 @@ export default function ServersScreen({ navigation }) {
     const [error, setError] = useState("");
     const [showCreate, setShowCreate] = useState(false);
     const [newServerName, setNewServerName] = useState("");
+    const [isCreating, setIsCreating] = useState(false);
+    const [processingInviteId, setProcessingInviteId] = useState(null);
 
     const load = useCallback(async () => {
         setIsLoading(true);
@@ -50,7 +52,8 @@ export default function ServersScreen({ navigation }) {
 
     const createServer = async () => {
         const name = newServerName.trim();
-        if (name.length < 2) return;
+        if (name.length < 2 || isCreating) return;
+        setIsCreating(true);
         try {
             const server = await serversApi.create(name);
             setShowCreate(false);
@@ -59,24 +62,34 @@ export default function ServersScreen({ navigation }) {
             navigation.navigate("ServerDetail", { serverId: server.id, serverName: server.name });
         } catch (err) {
             Alert.alert("Could not create server", err.message);
+        } finally {
+            setIsCreating(false);
         }
     };
 
     const acceptInvite = async (id) => {
+        if (processingInviteId) return;
+        setProcessingInviteId(id);
         try {
             await invitesApi.accept(id);
             load();
         } catch (err) {
             Alert.alert("Could not accept invite", err.message);
+        } finally {
+            setProcessingInviteId(null);
         }
     };
 
     const declineInvite = async (id) => {
+        if (processingInviteId) return;
+        setProcessingInviteId(id);
         try {
             await invitesApi.decline(id);
             load();
         } catch (err) {
             Alert.alert("Could not decline invite", err.message);
+        } finally {
+            setProcessingInviteId(null);
         }
     };
 
@@ -101,8 +114,8 @@ export default function ServersScreen({ navigation }) {
                         value={newServerName}
                         onChangeText={setNewServerName}
                     />
-                    <Pressable style={styles.submitBtn} onPress={createServer}>
-                        <Text style={styles.submitBtnText}>Create</Text>
+                    <Pressable style={styles.submitBtn} onPress={createServer} disabled={isCreating}>
+                        <Text style={styles.submitBtnText}>{isCreating ? "…" : "Create"}</Text>
                     </Pressable>
                 </View>
             )}
@@ -128,11 +141,11 @@ export default function ServersScreen({ navigation }) {
                                             <Text style={{ fontWeight: "700", color: colors.text }}>{inv.serverName}</Text>
                                         </Text>
                                         <View style={styles.inviteActions}>
-                                            <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(inv.id)}>
-                                                <Text style={styles.acceptBtnText}>Accept</Text>
+                                            <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(inv.id)} disabled={!!processingInviteId}>
+                                                <Text style={styles.acceptBtnText}>{processingInviteId === inv.id ? "…" : "Accept"}</Text>
                                             </Pressable>
-                                            <Pressable style={styles.declineBtn} onPress={() => declineInvite(inv.id)}>
-                                                <Text style={styles.declineBtnText}>Decline</Text>
+                                            <Pressable style={styles.declineBtn} onPress={() => declineInvite(inv.id)} disabled={!!processingInviteId}>
+                                                <Text style={styles.declineBtnText}>{processingInviteId === inv.id ? "…" : "Decline"}</Text>
                                             </Pressable>
                                         </View>
                                     </View>

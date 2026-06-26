@@ -11,6 +11,7 @@ export default function NotificationsScreen() {
     const [invites, setInvites] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
+    const [processingId, setProcessingId] = useState(null);
 
     const load = useCallback(async () => {
         setIsLoading(true);
@@ -32,20 +33,28 @@ export default function NotificationsScreen() {
     );
 
     const acceptInvite = async (id) => {
+        if (processingId) return;
+        setProcessingId(id);
         try {
             await invitesApi.accept(id);
             load();
         } catch (err) {
             setError(err.message || "Could not accept invite");
+        } finally {
+            setProcessingId(null);
         }
     };
 
     const declineInvite = async (id) => {
+        if (processingId) return;
+        setProcessingId(id);
         try {
             await invitesApi.decline(id);
             load();
         } catch (err) {
             setError(err.message || "Could not decline invite");
+        } finally {
+            setProcessingId(null);
         }
     };
 
@@ -73,11 +82,11 @@ export default function NotificationsScreen() {
                                     <Text style={styles.bold}>{item.serverName}</Text>
                                 </Text>
                                 <View style={styles.actions}>
-                                    <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)}>
-                                        <Text style={styles.acceptBtnText}>Accept</Text>
+                                    <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
+                                        <Text style={styles.acceptBtnText}>{processingId === item.id ? "…" : "Accept"}</Text>
                                     </Pressable>
-                                    <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)}>
-                                        <Text style={styles.declineBtnText}>Decline</Text>
+                                    <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
+                                        <Text style={styles.declineBtnText}>{processingId === item.id ? "…" : "Decline"}</Text>
                                     </Pressable>
                                 </View>
                             </View>

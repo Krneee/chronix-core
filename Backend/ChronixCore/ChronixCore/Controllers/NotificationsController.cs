@@ -71,9 +71,10 @@ public class NotificationsController(MyDbContext db) : ControllerBase
     [HttpGet("settings/{serverId:int}")]
     public async Task<IActionResult> GetSettings(int serverId)
     {
-        var userId   = User.GetUserId();
-        var settings = await db.GetNotificationSettingsAsync(userId, serverId);
+        var userId = User.GetUserId();
+        if (!await db.IsServerMemberAsync(serverId, userId)) return Forbid();
 
+        var settings = await db.GetNotificationSettingsAsync(userId, serverId);
         if (settings is null) return NotFound();
         return Ok(settings);
     }
@@ -82,7 +83,8 @@ public class NotificationsController(MyDbContext db) : ControllerBase
     [HttpPut("settings/{serverId:int}")]
     public async Task<IActionResult> UpsertSettings(int serverId, UpdateNotificationSettingsRequest req)
     {
-        var userId   = User.GetUserId();
+        var userId = User.GetUserId();
+        if (!await db.IsServerMemberAsync(serverId, userId)) return Forbid();
         var settings = await db.NotificationSettings
             .FirstOrDefaultAsync(s => s.UserId == userId && s.ServerId == serverId);
 

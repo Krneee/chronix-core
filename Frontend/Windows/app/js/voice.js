@@ -151,11 +151,12 @@ function renderVoiceCallUI() {
 
     grid.innerHTML = "";
     Object.values(voiceParticipants).forEach((p) => {
+        const safeName = (p.name || "?").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         const tile = document.createElement("div");
         tile.className = "voice-call-tile";
         tile.innerHTML = `
-            <div class="avatar" data-color="1">${(p.name || "?").slice(0, 1).toUpperCase()}</div>
-            <div class="name">${p.name}</div>
+            <div class="avatar" data-color="1">${safeName.slice(0, 1).toUpperCase()}</div>
+            <div class="name">${safeName}</div>
             <div class="voice-tile-status">${p.self ? "You" : p.muted ? "Muted" : "Speaking..."}</div>
         `;
         grid.appendChild(tile);
@@ -172,9 +173,10 @@ function renderVoiceCallUI() {
         if (!isActive) return;
 
         Object.values(voiceParticipants).forEach((p) => {
+            const safeName = (p.name || "?").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
             const row = document.createElement("div");
             row.className = "voice-participant";
-            row.innerHTML = `<div class="avatar" data-color="1">${(p.name || "?").slice(0, 1).toUpperCase()}</div><span>${p.name}</span>`;
+            row.innerHTML = `<div class="avatar" data-color="1">${safeName.slice(0, 1).toUpperCase()}</div><span>${safeName}</span>`;
             participantsEl.appendChild(row);
         });
     });
@@ -199,13 +201,21 @@ async function joinVoiceChannel(channelId, channelName, locked) {
         await conn.start();
     }
 
-    currentVoiceChannelId = channelId;
-
     const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
     const selfName = user ? (user.displayName || user.username) : "You";
     voiceParticipants.self = { name: selfName, muted: voiceMuted, deafened: voiceDeafened, self: true };
 
-    await conn.invoke("JoinVoiceChannel", channelId);
+    try {
+        currentVoiceChannelId = channelId;
+        await conn.invoke("JoinVoiceChannel", channelId);
+    } catch (err) {
+        currentVoiceChannelId = null;
+        delete voiceParticipants.self;
+        localStream.getTracks().forEach((t) => t.stop());
+        localStream = null;
+        alert(`Could not join voice channel: ${err.message}`);
+        return;
+    }
 
     document.getElementById("voice-status-channel").textContent = channelName;
     document.getElementById("voice-status-bar").classList.add("active");

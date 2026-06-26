@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
     ActivityIndicator,
     FlatList,
@@ -33,6 +33,9 @@ export default function ChatScreen({ route, navigation }) {
 
     const [messages, setMessages] = useState([]);
     const [conversationId, setConversationId] = useState(null);
+    // Ref keeps the conversationId readable inside the polling closure
+    // without requiring the effect to re-run on every state update.
+    const conversationIdRef = useRef(null);
     const [input, setInput] = useState("");
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
@@ -86,9 +89,15 @@ export default function ChatScreen({ route, navigation }) {
             if (showSpinner) setIsLoading(true);
             try {
                 if (isDm) {
-                    const convo = conversationId ?? (await dmApi.openConversation(friendId)).id;
-                    if (!active) return;
-                    if (!conversationId) setConversationId(convo);
+                    // Use the ref so the closure always reads the latest value,
+                    // even though conversationId is excluded from the effect deps.
+                    let convo = conversationIdRef.current;
+                    if (!convo) {
+                        convo = (await dmApi.openConversation(friendId)).id;
+                        if (!active) return;
+                        conversationIdRef.current = convo;
+                        setConversationId(convo);
+                    }
                     const history = await dmApi.messages(convo);
                     if (active) setMessages(history.slice().reverse());
                 } else {
@@ -118,23 +127,24 @@ export default function ChatScreen({ route, navigation }) {
     const send = async () => {
         const text = input.trim();
         if (!text) return;
-        setInput("");
 
         try {
             if (isDm) {
+                // Guard before clearing input so text is never lost
                 if (!conversationId) return;
+                setInput("");
                 const msg = await dmApi.send(conversationId, text);
                 setMessages((prev) => [...prev, msg]);
             } else {
+                setInput("");
                 const msg = await messagesApi.send(channelId, text);
                 setMessages((prev) => [...prev, msg]);
             }
+            requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
         } catch (err) {
             setError(err.message || "Could not send message");
             setInput(text);
         }
-
-        requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     };
 
     const renderItem = ({ item }) => {

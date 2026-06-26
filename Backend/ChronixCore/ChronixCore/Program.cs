@@ -164,12 +164,9 @@ public class Program
 
 
         app.UseCors("FrontendDev");
-        app.MapHub<ChatHub>("/hubs/chat");
-
-        // Authentication must come before Authorization
         app.UseAuthentication();
         app.UseAuthorization();
-
+        app.MapHub<ChatHub>("/hubs/chat");
         app.MapControllers();
 
         app.Run();

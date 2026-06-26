@@ -107,7 +107,7 @@ function renderCurrentUser() {
     });
 
     const profileNameEl = document.querySelector(".profile-name");
-    if (profileNameEl) profileNameEl.innerHTML = `${displayName} <span class="caret">▾</span>`;
+    if (profileNameEl) profileNameEl.innerHTML = `${escapeHtml(displayName)} <span class="caret">▾</span>`;
 }
 
 async function renderServerBar() {
@@ -123,13 +123,24 @@ async function renderServerBar() {
         const el = document.createElement("div");
         el.className = "dm-item";
         el.title = s.name;
-        const avatar = s.iconUrl
-            ? `<div class="avatar" style="background-image:url('${s.iconUrl}'); background-size:cover; background-position:center;"></div>`
-            : `<div class="avatar" data-color="1">${initials(s.name)}</div>`;
-        el.innerHTML = `
-            ${avatar}
-            <div class="dm-info"><div class="name">${escapeHtml(s.name)}</div></div>
-        `;
+
+        const avatarEl = document.createElement("div");
+        avatarEl.className = "avatar";
+        if (s.iconUrl) {
+            avatarEl.style.backgroundImage = `url("${s.iconUrl}")`;
+            avatarEl.style.backgroundSize = "cover";
+            avatarEl.style.backgroundPosition = "center";
+        } else {
+            avatarEl.dataset.color = "1";
+            avatarEl.textContent = initials(s.name);
+        }
+
+        const infoEl = document.createElement("div");
+        infoEl.className = "dm-info";
+        infoEl.innerHTML = `<div class="name">${escapeHtml(s.name)}</div>`;
+
+        el.appendChild(avatarEl);
+        el.appendChild(infoEl);
         // Open the server view focused on this server.
         el.addEventListener("click", () => {
             window.location.href = `../../index.html?serverId=${s.id}`;
@@ -238,11 +249,12 @@ function getHubConnection() {
     return hubConnection;
 }
 
+let _hubStartPromise = null;
 async function ensureHubStarted() {
     const conn = getHubConnection();
-    if (conn.state === signalR.HubConnectionState.Disconnected) {
-        await conn.start();
-    }
+    if (conn.state !== signalR.HubConnectionState.Disconnected) return conn;
+    if (!_hubStartPromise) _hubStartPromise = conn.start().finally(() => { _hubStartPromise = null; });
+    await _hubStartPromise;
     return conn;
 }
 
@@ -399,7 +411,7 @@ function declineCall() {
 function endCall() {
     if (callPeer) { callPeer.close(); callPeer = null; }
     if (callLocalStream) { callLocalStream.getTracks().forEach((t) => t.stop()); callLocalStream = null; }
-    if (remoteCallAudio) { remoteCallAudio.srcObject = null; }
+    if (remoteCallAudio) { remoteCallAudio.srcObject = null; remoteCallAudio.remove(); remoteCallAudio = null; }
     callPartnerId = null;
     callConversationId = null;
     hideCallBar();
