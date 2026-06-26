@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { api, clearSession, getStoredUser, getToken, setSession } from "../api/api";
+import { api, clearSession, getStoredUser, getToken, setSession, setUnauthorizedCallback } from "../api/api";
 
 const AuthContext = createContext(null);
 
@@ -8,6 +8,9 @@ export function AuthProvider({ children }) {
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
+        // Auto-logout when any API call receives a 401 (expired token)
+        setUnauthorizedCallback(() => setUser(null));
+
         (async () => {
             const token = await getToken();
             const storedUser = await getStoredUser();
@@ -42,14 +45,18 @@ export function AuthProvider({ children }) {
     };
 
     const logout = async () => {
-        await clearSession();
-        setUser(null);
+        try {
+            await clearSession();
+        } finally {
+            setUser(null);
+        }
     };
 
     // Sends a partial update (e.g. { displayName } or { avatarUrl }) to the
     // backend, then keeps local state and AsyncStorage in sync so every screen
     // re-renders with the new value immediately.
     const updateUser = async (patch) => {
+        if (!user) throw new Error("Not authenticated");
         const updated = await api.patch(`/users/${user.id}`, patch);
         const merged = { ...user, ...updated };
         const token = await getToken();

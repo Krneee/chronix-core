@@ -89,7 +89,17 @@ public class InvitesController(MyDbContext db) : ControllerBase
             return Conflict("You are already a member of this server.");
 
         db.ServerMembers.Add(new ServerMember { ServerId = invite.ServerId, UserId = userId, JoinedAt = DateTime.UtcNow });
-        invite.UsesCount++;
+
+        if (invite.MaxUses > 0)
+        {
+            // Atomically increment only if the limit has not been reached by a concurrent request
+            var updated = await db.Invites
+                .Where(i => i.Id == invite.Id && i.UsesCount < i.MaxUses)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.UsesCount, i => i.UsesCount + 1));
+            if (updated == 0)
+                return BadRequest("Invite has reached its maximum uses.");
+        }
+
         await db.SaveChangesAsync();
 
         return Ok(await db.GetServerByIdAsync(invite.ServerId));

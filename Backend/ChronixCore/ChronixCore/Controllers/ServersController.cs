@@ -20,13 +20,11 @@ public class ServersController : ControllerBase
         _dbContext = dbContext;
     }
 
-    // Get /server
+    // GET /api/servers — returns only public servers
     [HttpGet]
     public async Task<IActionResult> GetServers()
     {
-        var servers = await _dbContext.Servers
-            .Select(s => new ServerDto(s.Id, s.Name, s.Description, s.IconUrl, s.IsPublic, s.OwnerId))
-            .ToListAsync();
+        var servers = await _dbContext.GetPublicServersAsync();
         return Ok(servers);
     }
 
@@ -44,7 +42,8 @@ public class ServersController : ControllerBase
     public async Task<IActionResult> GetServer(int id)
     {
         var server = await _dbContext.GetServerByIdAsync(id);
-        if  (server is null) return NotFound();
+        if (server is null) return NotFound();
+        if (!server.IsPublic && !await _dbContext.IsServerMemberAsync(id, User.GetUserId())) return Forbid();
         return Ok(server);
     }
     // Post /server
