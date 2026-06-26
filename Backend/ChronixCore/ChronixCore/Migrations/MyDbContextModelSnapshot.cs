@@ -578,6 +578,9 @@ namespace ChronixCore.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AboutMe")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("AvatarUrl")
                         .HasColumnType("longtext");
 
@@ -597,6 +600,9 @@ namespace ChronixCore.Migrations
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Pronouns")
                         .HasColumnType("longtext");
 
                     b.Property<string>("Status")

@@ -27,6 +27,12 @@ public class User
     // Optional profile picture URL
     public string? AvatarUrl { get; set; }
 
+    // Optional pronouns shown on the user's profile (e.g. "she/her")
+    public string? Pronouns { get; set; }
+
+    // Optional free-text bio shown on the user's profile
+    public string? AboutMe { get; set; }
+
     public UserStatus Status { get; set; } = UserStatus.Offline;
 
     // True once the user has confirmed their e-mail address

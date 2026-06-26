@@ -5,7 +5,7 @@ namespace ChronixCore.Data;
 
 // Records compare by value, not by reference â€" ideal for read-only API responses
 // Never expose PasswordHash â€" only return what the client actually needs
-public record UserDto(int Id, string Username, string DisplayName, string? AvatarUrl, UserStatus Status);
+public record UserDto(int Id, string Username, string DisplayName, string? AvatarUrl, UserStatus Status, string? Pronouns = null, string? AboutMe = null);
 
 public record FriendshipDto(int Id, FriendshipStatus Status, UserDto Friend, DateTime CreatedAt);
 
@@ -110,7 +110,7 @@ public class MyDbContext : DbContext
     public Task<UserDto?> GetUserByIdAsync(int id) =>
         Users
             .Where(u => u.Id == id)
-            .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status))
+            .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status, u.Pronouns, u.AboutMe))
             .FirstOrDefaultAsync();
 
     // Returns the full entity â€" needed for password validation during login
