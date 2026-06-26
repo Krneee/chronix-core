@@ -14,6 +14,7 @@ let callLocalStream = null;     // our microphone stream
 let callPartnerId = null;       // the other user's id
 let callConversationId = null;  // conversation the call belongs to
 let pendingOffer = null;        // incoming offer awaiting accept/decline
+let pendingCandidates = [];     // ICE candidates buffered while user hasn't accepted yet
 let remoteCallAudio = null;     // <audio> element playing the remote voice
 let callIceServers = [{ urls: "stun:stun.l.google.com:19302" }];
 
@@ -244,8 +245,11 @@ function getHubConnection() {
         showCallBar("In call");
     });
     hubConnection.on("ReceiveIceCandidate", async ({ candidate }) => {
-        if (callPeer && candidate) {
+        if (!candidate) return;
+        if (callPeer) {
             try { await callPeer.addIceCandidate(candidate); } catch (_) {}
+        } else if (pendingOffer) {
+            pendingCandidates.push(candidate);
         }
     });
 
@@ -424,6 +428,10 @@ async function acceptCall() {
 
     callPeer = createCallPeer(fromUserId, channelId);
     await callPeer.setRemoteDescription(sdpOffer);
+    for (const c of pendingCandidates) {
+        try { await callPeer.addIceCandidate(c); } catch (_) {}
+    }
+    pendingCandidates = [];
     const answer = await callPeer.createAnswer();
     await callPeer.setLocalDescription(answer);
     await getHubConnection().invoke("SendAnswer", String(channelId), String(fromUserId), answer);
@@ -433,6 +441,7 @@ async function acceptCall() {
 
 function declineCall() {
     pendingOffer = null;
+    pendingCandidates = [];
     hideIncomingCall();
 }
 
@@ -440,6 +449,8 @@ function endCall() {
     if (callPeer) { callPeer.close(); callPeer = null; }
     if (callLocalStream) { callLocalStream.getTracks().forEach((t) => t.stop()); callLocalStream = null; }
     if (remoteCallAudio) { remoteCallAudio.srcObject = null; remoteCallAudio.remove(); remoteCallAudio = null; }
+    pendingOffer = null;
+    pendingCandidates = [];
     callPartnerId = null;
     callConversationId = null;
     hideCallBar();
