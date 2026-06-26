@@ -1,0 +1,6 @@
+import { api } from "./api";
+
+export const channelsApi = {
+    list: (serverId) => api.get(`/servers/${serverId}/channels`),
+    create: (serverId, name) => api.post(`/servers/${serverId}/channels`, { name, type: 0 }),
+};

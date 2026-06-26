@@ -3,6 +3,7 @@ import {
     ActivityIndicator,
     FlatList,
     KeyboardAvoidingView,
+    Modal,
     Platform,
     Pressable,
     StyleSheet,
@@ -15,44 +16,40 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import { dmApi } from "../api/dm";
+import { messagesApi } from "../api/messages";
+import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
-import { mockChannels, channelInfo } from "../data/mockChannels";
 import { useTheme } from "../theme/ThemeContext";
+
+const POLL_INTERVAL_MS = 3000;
 
 export default function ChatScreen({ route, navigation }) {
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, insets.bottom), [colors, insets.bottom]);
-    const { mode, friendId, channelKey, title, subtitle } = route.params;
+    const { mode, friendId, channelId, title, subtitle } = route.params;
     const isDm = mode === "dm";
     const { user } = useAuth();
 
-    const [messages, setMessages] = useState(isDm ? [] : mockChannels[channelKey] || []);
+    const [messages, setMessages] = useState([]);
     const [conversationId, setConversationId] = useState(null);
     const [input, setInput] = useState("");
-    const [isLoading, setIsLoading] = useState(isDm);
+    const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
+    const [friendProfile, setFriendProfile] = useState(null);
+    const [showProfile, setShowProfile] = useState(false);
     const listRef = useRef(null);
     const headerHeight = useHeaderHeight();
-
-    useEffect(() => {
-        navigation.setOptions({ title: title || (isDm ? "Direct Message" : `# ${channelKey}`) });
-    }, [navigation, title, isDm, channelKey]);
 
     useEffect(() => {
         if (!isDm) return;
         let active = true;
         (async () => {
             try {
-                const convo = await dmApi.openConversation(friendId);
-                if (!active) return;
-                setConversationId(convo.id);
-                const history = await dmApi.messages(convo.id);
-                if (active) setMessages(history.slice().reverse());
-            } catch (err) {
-                if (active) setError(err.message || "Could not load conversation");
-            } finally {
-                if (active) setIsLoading(false);
+                const profile = await usersApi.get(friendId);
+                if (active) setFriendProfile(profile);
+            } catch {
+                // best-effort — header still works without the profile peek
             }
         })();
         return () => {
@@ -60,86 +57,105 @@ export default function ChatScreen({ route, navigation }) {
         };
     }, [isDm, friendId]);
 
+    useEffect(() => {
+        navigation.setOptions({
+            title: title || (isDm ? "Direct Message" : `# ${channelId}`),
+            headerRight: isDm
+                ? () => (
+                      <Pressable onPress={() => setShowProfile(true)} style={styles.headerBtn} hitSlop={8}>
+                          <Avatar
+                              name={friendProfile?.displayName || friendProfile?.username || title}
+                              uri={friendProfile?.avatarUrl}
+                              size={28}
+                          />
+                      </Pressable>
+                  )
+                : undefined,
+        });
+    }, [navigation, title, isDm, channelId, friendProfile, styles]);
+
+    // Loads the conversation/channel history once, then keeps it in sync by
+    // re-fetching on an interval while this screen is focused — no SignalR
+    // client on the mobile side yet, so polling is the simplest way to make
+    // incoming messages show up without having to leave and re-open the chat.
+    useEffect(() => {
+        let active = true;
+        let intervalId;
+
+        const fetchOnce = async (showSpinner) => {
+            if (showSpinner) setIsLoading(true);
+            try {
+                if (isDm) {
+                    const convo = conversationId ?? (await dmApi.openConversation(friendId)).id;
+                    if (!active) return;
+                    if (!conversationId) setConversationId(convo);
+                    const history = await dmApi.messages(convo);
+                    if (active) setMessages(history.slice().reverse());
+                } else {
+                    const history = await messagesApi.channel(channelId);
+                    if (active) setMessages(history.slice().reverse());
+                }
+                if (active) setError("");
+            } catch (err) {
+                if (active) setError(err.message || "Could not load conversation");
+            } finally {
+                if (active && showSpinner) setIsLoading(false);
+            }
+        };
+
+        fetchOnce(true);
+        intervalId = setInterval(() => fetchOnce(false), POLL_INTERVAL_MS);
+
+        return () => {
+            active = false;
+            clearInterval(intervalId);
+        };
+        // conversationId intentionally excluded — it's set by this effect itself
+        // and re-running on every update would restart the polling interval.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isDm, friendId, channelId]);
+
     const send = async () => {
         const text = input.trim();
         if (!text) return;
         setInput("");
 
-        if (isDm) {
-            if (!conversationId) return;
-            try {
+        try {
+            if (isDm) {
+                if (!conversationId) return;
                 const msg = await dmApi.send(conversationId, text);
                 setMessages((prev) => [...prev, msg]);
-            } catch (err) {
-                setError(err.message || "Could not send message");
-                setInput(text);
+            } else {
+                const msg = await messagesApi.send(channelId, text);
+                setMessages((prev) => [...prev, msg]);
             }
-        } else {
-            setMessages((prev) => [
-                ...prev,
-                {
-                    author: user?.displayName || user?.username || "You",
-                    color: 1,
-                    time: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
-                    text,
-                },
-            ]);
+        } catch (err) {
+            setError(err.message || "Could not send message");
+            setInput(text);
         }
 
         requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     };
 
     const renderItem = ({ item }) => {
-        const authorName = isDm ? item.authorName : item.author;
-        const time = isDm
-            ? new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
-            : item.time;
-        const text = isDm ? item.content : item.text;
-        const isOwn = isDm
-            ? item.authorId === user?.id
-            : authorName === (user?.displayName || user?.username || "You");
+        const authorName = isDm ? item.authorName : item.authorName;
+        const time = new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+        const text = isDm ? item.content : item.content;
+        const isOwn = item.authorId === user?.id;
 
         const bubbleContent = (
             <>
                 <View style={styles.messageHeader}>
                     {!isOwn ? <Text style={styles.author}>{authorName}</Text> : null}
-                    {item.bot ? (
-                        <View style={styles.botBadge}>
-                            <Text style={styles.botBadgeText}>BOT</Text>
-                        </View>
-                    ) : null}
                     <Text style={[styles.time, isOwn && styles.timeOwn]}>{time}</Text>
                 </View>
                 <Text style={[styles.text, isOwn && styles.textOwn]}>{text}</Text>
-
-                {item.code ? (
-                    <View style={styles.codeBlock}>
-                        <Text style={styles.codeLang}>{item.code.lang}</Text>
-                        {item.code.lines.map((line, i) => (
-                            <Text key={i} style={styles.codeLine}>
-                                {line || " "}
-                            </Text>
-                        ))}
-                    </View>
-                ) : null}
-
-                {item.reactions?.length ? (
-                    <View style={styles.reactions}>
-                        {item.reactions.map((r, i) => (
-                            <View key={i} style={styles.reaction}>
-                                <Text style={styles.reactionText}>
-                                    {r.emoji} {r.count}
-                                </Text>
-                            </View>
-                        ))}
-                    </View>
-                ) : null}
             </>
         );
 
         return (
             <View style={[styles.message, isOwn && styles.messageOwn]}>
-                {!isOwn ? <Avatar name={authorName} colorIndex={item.color || 2} size={34} /> : null}
+                {!isOwn ? <Avatar name={authorName} colorIndex={2} size={34} /> : null}
                 {isOwn ? (
                     <LinearGradient
                         colors={[colors.accentStart, colors.accentEnd]}
@@ -162,11 +178,7 @@ export default function ChatScreen({ route, navigation }) {
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
         >
-            {!isDm && channelInfo[channelKey]?.subtitle ? (
-                <Text style={styles.subtitle}>{channelInfo[channelKey].subtitle}</Text>
-            ) : subtitle ? (
-                <Text style={styles.subtitle}>{subtitle}</Text>
-            ) : null}
+            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -186,7 +198,7 @@ export default function ChatScreen({ route, navigation }) {
             <View style={styles.inputBar}>
                 <TextInput
                     style={styles.input}
-                    placeholder={isDm ? "Message" : `Message #${channelKey}`}
+                    placeholder={isDm ? "Message" : "Message"}
                     placeholderTextColor={colors.textMuted}
                     value={input}
                     onChangeText={setInput}
@@ -196,12 +208,41 @@ export default function ChatScreen({ route, navigation }) {
                     <Text style={styles.sendBtnText}>➤</Text>
                 </Pressable>
             </View>
+
+            {isDm ? (
+                <Modal visible={showProfile} transparent animationType="fade" onRequestClose={() => setShowProfile(false)}>
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowProfile(false)}>
+                        <Pressable style={styles.profileCard} onPress={(e) => e.stopPropagation()}>
+                            <Avatar
+                                name={friendProfile?.displayName || friendProfile?.username || title}
+                                uri={friendProfile?.avatarUrl}
+                                size={72}
+                                fontSize={26}
+                            />
+                            <Text style={styles.profileName}>{friendProfile?.displayName || title}</Text>
+                            <Text style={styles.profileUsername}>
+                                {friendProfile?.username ? `@${friendProfile.username}` : ""}
+                            </Text>
+                            {friendProfile?.pronouns ? (
+                                <Text style={styles.profilePronouns}>{friendProfile.pronouns}</Text>
+                            ) : null}
+                            {friendProfile?.aboutMe ? (
+                                <Text style={styles.profileAboutMe}>{friendProfile.aboutMe}</Text>
+                            ) : null}
+                            <Pressable style={styles.profileCloseBtn} onPress={() => setShowProfile(false)}>
+                                <Text style={styles.profileCloseBtnText}>Close</Text>
+                            </Pressable>
+                        </Pressable>
+                    </Pressable>
+                </Modal>
+            ) : null}
         </KeyboardAvoidingView>
     );
 }
 
 const createStyles = (colors, insetBottom) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
+    headerBtn: { paddingHorizontal: 12 },
     subtitle: { color: colors.textMuted, fontSize: 12, padding: 12, paddingBottom: 0 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
     list: { padding: 16, gap: 12 },
@@ -221,28 +262,6 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     timeOwn: { color: "rgba(255,255,255,0.8)" },
     text: { color: colors.textBody, fontSize: 14, lineHeight: 20 },
     textOwn: { color: "#ffffff" },
-    botBadge: { backgroundColor: colors.accentStart, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
-    botBadgeText: { color: "white", fontSize: 10, fontWeight: "700" },
-    codeBlock: {
-        backgroundColor: "#0d0d12",
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: 8,
-        marginTop: 8,
-        padding: 12,
-    },
-    codeLang: { color: colors.textMuted, fontSize: 10, marginBottom: 4 },
-    codeLine: { color: "#c9cad6", fontSize: 13, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace" },
-    reactions: { flexDirection: "row", gap: 6, marginTop: 8 },
-    reaction: {
-        backgroundColor: colors.bgInput,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: 12,
-        paddingHorizontal: 9,
-        paddingVertical: 3,
-    },
-    reactionText: { color: colors.text, fontSize: 12 },
     inputBar: {
         flexDirection: "row",
         alignItems: "center",
@@ -272,4 +291,21 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
         justifyContent: "center",
     },
     sendBtnText: { color: "white", fontSize: 16 },
+    modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center", padding: 24 },
+    profileCard: {
+        backgroundColor: colors.bgSidebar,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 24,
+        alignItems: "center",
+        gap: 4,
+        minWidth: 220,
+    },
+    profileName: { color: colors.text, fontSize: 17, fontWeight: "800", marginTop: 12 },
+    profileUsername: { color: colors.textMuted, fontSize: 13 },
+    profilePronouns: { color: colors.textSecondary, fontSize: 12, fontStyle: "italic", marginTop: 6 },
+    profileAboutMe: { color: colors.textBody, fontSize: 13, lineHeight: 18, marginTop: 10, textAlign: "center" },
+    profileCloseBtn: { marginTop: 18, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 10, backgroundColor: colors.bgInput },
+    profileCloseBtnText: { color: colors.text, fontSize: 13, fontWeight: "600" },
 });

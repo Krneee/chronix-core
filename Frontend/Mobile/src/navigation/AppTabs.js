@@ -2,13 +2,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { friendshipsApi } from "../api/friendships";
+import { invitesApi } from "../api/servers";
 import DirectMessagesScreen from "../screens/DirectMessagesScreen";
 import FriendsScreen from "../screens/FriendsScreen";
 import ServersScreen from "../screens/ServersScreen";
 import ServerDetailScreen from "../screens/ServerDetailScreen";
 import ChatScreen from "../screens/ChatScreen";
+import NotificationsScreen from "../screens/NotificationsScreen";
 import SettingsScreen from "../screens/SettingsScreen";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -19,16 +23,58 @@ const TAB_META = {
     Servers: { icon: "grid", label: "Servers" },
     "Direct Messages": { icon: "chatbubbles", label: "Messages" },
     Friends: { icon: "people", label: "Friends" },
+    Notifications: { icon: "notifications", label: "Alerts" },
     Settings: { icon: "settings", label: "Settings" },
 };
+
+// Tabs that should show a red dot while there's something the user hasn't
+// seen yet — incoming friend requests and server invites.
+const BADGE_COUNT_KEYS = {
+    Friends: "pendingFriends",
+    Notifications: "pendingInvites",
+};
+
+const BADGE_POLL_MS = 15000;
 
 // Nested stack routes that take over the full screen — the tab bar hides for them
 // so it never overlaps the chat input or member list.
 const FULLSCREEN_ROUTES = ["Chat", "ServerDetail"];
 
+function useBadgeCounts() {
+    const [counts, setCounts] = useState({ pendingFriends: 0, pendingInvites: 0 });
+
+    useEffect(() => {
+        let active = true;
+
+        const fetchCounts = async () => {
+            try {
+                const [pending, invites] = await Promise.all([
+                    friendshipsApi.pending().catch(() => []),
+                    invitesApi.received().catch(() => []),
+                ]);
+                if (active) {
+                    setCounts({ pendingFriends: pending.length, pendingInvites: invites.length });
+                }
+            } catch {
+                // ignore – badges just stay at their last known value
+            }
+        };
+
+        fetchCounts();
+        const intervalId = setInterval(fetchCounts, BADGE_POLL_MS);
+        return () => {
+            active = false;
+            clearInterval(intervalId);
+        };
+    }, []);
+
+    return counts;
+}
+
 function DockTabBar({ state, navigation }) {
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
+    const badgeCounts = useBadgeCounts();
 
     const focusedRoute = state.routes[state.index];
     const nestedRouteName = getFocusedRouteNameFromRoute(focusedRoute);
@@ -42,6 +88,8 @@ function DockTabBar({ state, navigation }) {
                 {state.routes.map((route, index) => {
                     const isFocused = state.index === index;
                     const meta = TAB_META[route.name];
+                    const badgeKey = BADGE_COUNT_KEYS[route.name];
+                    const showBadge = badgeKey && badgeCounts[badgeKey] > 0;
                     const onPress = () => {
                         const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                         if (!isFocused && !event.defaultPrevented) navigation.navigate(route.name);
@@ -60,6 +108,7 @@ function DockTabBar({ state, navigation }) {
                                     color={isFocused ? colors.accentEnd : colors.textMuted}
                                     size={21}
                                 />
+                                {showBadge ? <View style={[styles.badgeDot, { borderColor: colors.bgElevated }]} /> : null}
                             </View>
                             <Text
                                 numberOfLines={1}
@@ -96,6 +145,16 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         alignItems: "center",
         justifyContent: "center",
+    },
+    badgeDot: {
+        position: "absolute",
+        top: 2,
+        right: 6,
+        width: 9,
+        height: 9,
+        borderRadius: 5,
+        backgroundColor: "#ff3b30",
+        borderWidth: 1.5,
     },
     label: { fontSize: 10.5, fontWeight: "600" },
 });
@@ -151,6 +210,7 @@ export default function AppTabs() {
             <Tabs.Screen name="Servers" component={ServersStack} />
             <Tabs.Screen name="Direct Messages" component={DirectMessagesStack} />
             <Tabs.Screen name="Friends" component={FriendsStack} />
+            <Tabs.Screen name="Notifications" component={NotificationsScreen} />
             <Tabs.Screen name="Settings" component={SettingsScreen} options={{ headerShown: true, ...screenOptions }} />
         </Tabs.Navigator>
     );
