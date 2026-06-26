@@ -11,7 +11,20 @@ export function AuthProvider({ children }) {
         (async () => {
             const token = await getToken();
             const storedUser = await getStoredUser();
-            if (token && storedUser) setUser(storedUser);
+            if (token && storedUser) {
+                setUser(storedUser);
+                // Refresh from the backend so changes made elsewhere (e.g. a new
+                // profile picture set in the Windows app) show up without re-login.
+                try {
+                    const fresh = await api.get(`/users/${storedUser.id}`);
+                    if (fresh?.id) {
+                        setUser(fresh);
+                        await setSession(token, fresh);
+                    }
+                } catch {
+                    // offline or stale token – keep the stored user
+                }
+            }
             setIsLoading(false);
         })();
     }, []);
@@ -33,8 +46,20 @@ export function AuthProvider({ children }) {
         setUser(null);
     };
 
+    // Sends a partial update (e.g. { displayName } or { avatarUrl }) to the
+    // backend, then keeps local state and AsyncStorage in sync so every screen
+    // re-renders with the new value immediately.
+    const updateUser = async (patch) => {
+        const updated = await api.patch(`/users/${user.id}`, patch);
+        const merged = { ...user, ...updated };
+        const token = await getToken();
+        await setSession(token, merged);
+        setUser(merged);
+        return merged;
+    };
+
     const value = useMemo(
-        () => ({ user, isLoading, login, register, logout }),
+        () => ({ user, isLoading, login, register, logout, updateUser }),
         [user, isLoading]
     );
 

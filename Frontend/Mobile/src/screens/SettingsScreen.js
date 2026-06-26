@@ -1,5 +1,6 @@
+import * as ImagePicker from "expo-image-picker";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
@@ -14,7 +15,7 @@ const SECTIONS = [
 ];
 
 export default function SettingsScreen() {
-    const { user, logout } = useAuth();
+    const { user, logout, updateUser } = useAuth();
     const { colors, palettes, paletteKey, setPaletteKey } = useTheme();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [panel, setPanel] = useState("account");
@@ -25,7 +26,95 @@ export default function SettingsScreen() {
     const [notifSounds, setNotifSounds] = useState(true);
     const [mentionsOnly, setMentionsOnly] = useState(false);
 
+    const [displayName, setDisplayName] = useState(user?.displayName || "");
+    const [isSavingName, setIsSavingName] = useState(false);
+    const [nameStatus, setNameStatus] = useState("");
+    const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+    const [pronouns, setPronouns] = useState(user?.pronouns || "");
+    const [aboutMe, setAboutMe] = useState(user?.aboutMe || "");
+    const [isSavingPronouns, setIsSavingPronouns] = useState(false);
+    const [pronounsStatus, setPronounsStatus] = useState("");
+    const [isSavingAboutMe, setIsSavingAboutMe] = useState(false);
+    const [aboutMeStatus, setAboutMeStatus] = useState("");
+
     const name = user?.displayName || user?.username || "";
+
+    const pickAvatar = async () => {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+            Alert.alert("Permission needed", "Allow photo library access to change your profile picture.");
+            return;
+        }
+
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.7,
+            base64: true,
+        });
+        if (result.canceled) return;
+
+        const asset = result.assets[0];
+        if (!asset.base64) return;
+
+        setIsUploadingAvatar(true);
+        try {
+            const mime = asset.mimeType || "image/jpeg";
+            const avatarUrl = `data:${mime};base64,${asset.base64}`;
+            await updateUser({ avatarUrl });
+        } catch (err) {
+            Alert.alert("Could not update profile picture", err.message);
+        } finally {
+            setIsUploadingAvatar(false);
+        }
+    };
+
+    const saveDisplayName = async () => {
+        const trimmed = displayName.trim();
+        if (!trimmed || trimmed === user?.displayName) return;
+        setIsSavingName(true);
+        setNameStatus("");
+        try {
+            await updateUser({ displayName: trimmed });
+            setNameStatus("Saved!");
+        } catch (err) {
+            setNameStatus(`Error: ${err.message}`);
+        } finally {
+            setIsSavingName(false);
+        }
+    };
+
+    const savePronouns = async () => {
+        const trimmed = pronouns.trim();
+        if (trimmed === (user?.pronouns || "")) return;
+        setIsSavingPronouns(true);
+        setPronounsStatus("");
+        try {
+            await updateUser({ pronouns: trimmed });
+            setPronounsStatus("Saved!");
+        } catch (err) {
+            setPronounsStatus(`Error: ${err.message}`);
+        } finally {
+            setIsSavingPronouns(false);
+        }
+    };
+
+    const saveAboutMe = async () => {
+        const trimmed = aboutMe.trim();
+        if (trimmed === (user?.aboutMe || "")) return;
+        setIsSavingAboutMe(true);
+        setAboutMeStatus("");
+        try {
+            await updateUser({ aboutMe: trimmed });
+            setAboutMeStatus("Saved!");
+        } catch (err) {
+            setAboutMeStatus(`Error: ${err.message}`);
+        } finally {
+            setIsSavingAboutMe(false);
+        }
+    };
 
     return (
         <View style={styles.container}>
@@ -43,7 +132,16 @@ export default function SettingsScreen() {
                         <Text style={styles.h1}>My Account</Text>
 
                         <View style={styles.accountCard}>
-                            <Avatar name={name} colorIndex={1} size={56} fontSize={20} />
+                            <Pressable onPress={pickAvatar} disabled={isUploadingAvatar} style={styles.avatarPressable}>
+                                <Avatar name={name} uri={user?.avatarUrl} colorIndex={1} size={56} fontSize={20} />
+                                <View style={styles.avatarEditBadge}>
+                                    {isUploadingAvatar ? (
+                                        <ActivityIndicator size="small" color="#fff" />
+                                    ) : (
+                                        <Text style={styles.avatarEditBadgeText}>✎</Text>
+                                    )}
+                                </View>
+                            </Pressable>
                             <View style={{ flex: 1 }}>
                                 <Text style={styles.accountName}>{name}</Text>
                                 <Text style={styles.accountTag}>{user?.username ? `@${user.username}` : ""}</Text>
@@ -64,16 +162,59 @@ export default function SettingsScreen() {
                     <View>
                         <Text style={styles.h1}>Profile</Text>
                         <Text style={styles.label}>Display Name</Text>
-                        <TextInput style={styles.input} defaultValue={name} placeholderTextColor={colors.textMuted} />
+                        <View style={styles.addRow}>
+                            <TextInput
+                                style={[styles.input, { flex: 1 }]}
+                                value={displayName}
+                                onChangeText={setDisplayName}
+                                placeholderTextColor={colors.textMuted}
+                            />
+                            <Pressable style={styles.submitBtn} onPress={saveDisplayName} disabled={isSavingName}>
+                                {isSavingName ? (
+                                    <ActivityIndicator size="small" color="#fff" />
+                                ) : (
+                                    <Text style={styles.submitBtnText}>Save</Text>
+                                )}
+                            </Pressable>
+                        </View>
+                        {nameStatus ? <Text style={styles.addStatus}>{nameStatus}</Text> : null}
+
                         <Text style={styles.label}>Pronouns</Text>
-                        <TextInput style={styles.input} placeholder="e.g. he/him" placeholderTextColor={colors.textMuted} />
+                        <View style={styles.addRow}>
+                            <TextInput
+                                style={[styles.input, { flex: 1 }]}
+                                value={pronouns}
+                                onChangeText={setPronouns}
+                                placeholder="e.g. he/him"
+                                placeholderTextColor={colors.textMuted}
+                            />
+                            <Pressable style={styles.submitBtn} onPress={savePronouns} disabled={isSavingPronouns}>
+                                {isSavingPronouns ? (
+                                    <ActivityIndicator size="small" color="#fff" />
+                                ) : (
+                                    <Text style={styles.submitBtnText}>Save</Text>
+                                )}
+                            </Pressable>
+                        </View>
+                        {pronounsStatus ? <Text style={styles.addStatus}>{pronounsStatus}</Text> : null}
+
                         <Text style={styles.label}>About Me</Text>
                         <TextInput
                             style={[styles.input, styles.textarea]}
+                            value={aboutMe}
+                            onChangeText={setAboutMe}
                             placeholder="Tell us about yourself..."
                             placeholderTextColor={colors.textMuted}
                             multiline
                         />
+                        <Pressable style={[styles.submitBtn, styles.aboutMeSaveBtn]} onPress={saveAboutMe} disabled={isSavingAboutMe}>
+                            {isSavingAboutMe ? (
+                                <ActivityIndicator size="small" color="#fff" />
+                            ) : (
+                                <Text style={styles.submitBtnText}>Save</Text>
+                            )}
+                        </Pressable>
+                        {aboutMeStatus ? <Text style={styles.addStatus}>{aboutMeStatus}</Text> : null}
                     </View>
                 )}
 
@@ -259,6 +400,32 @@ const createStyles = (colors) => StyleSheet.create({
     },
     accountName: { color: colors.text, fontSize: 16, fontWeight: "800" },
     accountTag: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    avatarPressable: { position: "relative" },
+    avatarEditBadge: {
+        position: "absolute",
+        right: -2,
+        bottom: -2,
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        backgroundColor: colors.accentStart,
+        borderWidth: 2,
+        borderColor: colors.bgSidebar,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    avatarEditBadgeText: { color: "#fff", fontSize: 11 },
+    addRow: { flexDirection: "row", gap: 10 },
+    submitBtn: {
+        backgroundColor: colors.accentStart,
+        borderRadius: 12,
+        paddingHorizontal: 18,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    submitBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+    aboutMeSaveBtn: { marginTop: 10, alignSelf: "flex-start", paddingVertical: 10 },
+    addStatus: { color: colors.textSecondary, fontSize: 12, marginTop: 10 },
     fieldRow: {
         flexDirection: "row",
         alignItems: "center",

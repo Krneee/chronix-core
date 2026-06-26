@@ -52,13 +52,22 @@ public class UsersController : ControllerBase
         var user = await _dbContext.Users.FindAsync(id);
         if (user is null) return NotFound();
 
+        if (request.Username is not null && request.Username != user.Username)
+        {
+            var existing = await _dbContext.FindUserByUsernameAsync(request.Username);
+            if (existing is not null) return Conflict("This username is already taken.");
+            user.Username = request.Username;
+        }
+
         if (request.DisplayName is not null) user.DisplayName = request.DisplayName;
         if (request.AvatarUrl   is not null) user.AvatarUrl   = request.AvatarUrl;
         if (request.Status      is not null) user.Status      = request.Status.Value;
+        if (request.Pronouns    is not null) user.Pronouns    = request.Pronouns;
+        if (request.AboutMe     is not null) user.AboutMe     = request.AboutMe;
 
         await _dbContext.SaveChangesAsync();
 
-        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status);
+        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, user.Pronouns, user.AboutMe);
         return Ok(dto);
     }
 
@@ -79,9 +88,12 @@ public class UsersController : ControllerBase
     }
 }
 
-public record UpdateUserRequest(                                                                           
+public record UpdateUserRequest(
+    [MaxLength(32), MinLength(3)] string? Username,
     [MaxLength(64)]   string?     DisplayName,
     // Accepts a URL or an inline data URL (uploaded image), so no [Url]/length cap.
     string? AvatarUrl,
-    UserStatus? Status
-);   
+    UserStatus? Status,
+    [MaxLength(64)]   string?     Pronouns,
+    [MaxLength(280)]  string?     AboutMe
+);

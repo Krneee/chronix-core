@@ -1,0 +1,115 @@
+import { useCallback, useMemo, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { invitesApi } from "../api/servers";
+import { useTheme } from "../theme/ThemeContext";
+
+export default function NotificationsScreen() {
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
+    const [invites, setInvites] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const load = useCallback(async () => {
+        setIsLoading(true);
+        setError("");
+        try {
+            const data = await invitesApi.received();
+            setInvites(data);
+        } catch (err) {
+            setError(err.message || "Failed to load notifications");
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            load();
+        }, [load])
+    );
+
+    const acceptInvite = async (id) => {
+        try {
+            await invitesApi.accept(id);
+            load();
+        } catch (err) {
+            setError(err.message || "Could not accept invite");
+        }
+    };
+
+    const declineInvite = async (id) => {
+        try {
+            await invitesApi.decline(id);
+            load();
+        } catch (err) {
+            setError(err.message || "Could not decline invite");
+        }
+    };
+
+    return (
+        <SafeAreaView style={styles.container} edges={["top"]}>
+            <View style={styles.header}>
+                <Text style={styles.eyebrow}>Stay in the loop</Text>
+                <Text style={styles.title}>Notifications</Text>
+            </View>
+
+            {isLoading ? (
+                <ActivityIndicator color={colors.accentStart} style={{ marginTop: 24 }} />
+            ) : (
+                <>
+                    {error ? <Text style={styles.error}>{error}</Text> : null}
+                    <FlatList
+                        data={invites}
+                        keyExtractor={(item) => String(item.id)}
+                        contentContainerStyle={styles.list}
+                        ListEmptyComponent={<Text style={styles.empty}>No new invites right now.</Text>}
+                        renderItem={({ item }) => (
+                            <View style={styles.card}>
+                                <Text style={styles.cardText}>
+                                    <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
+                                    <Text style={styles.bold}>{item.serverName}</Text>
+                                </Text>
+                                <View style={styles.actions}>
+                                    <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)}>
+                                        <Text style={styles.acceptBtnText}>Accept</Text>
+                                    </Pressable>
+                                    <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)}>
+                                        <Text style={styles.declineBtnText}>Decline</Text>
+                                    </Pressable>
+                                </View>
+                            </View>
+                        )}
+                    />
+                </>
+            )}
+        </SafeAreaView>
+    );
+}
+
+const createStyles = (colors) => StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
+    eyebrow: { color: colors.accentEnd, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 },
+    title: { color: colors.text, fontSize: 24, fontWeight: "800", marginTop: 2 },
+    list: { padding: 14, gap: 10 },
+    card: {
+        backgroundColor: colors.bgSidebar,
+        borderWidth: 1,
+        borderColor: colors.accentStart + "55",
+        borderRadius: 16,
+        padding: 14,
+        gap: 10,
+    },
+    cardText: { color: colors.textBody, fontSize: 13, lineHeight: 18 },
+    bold: { fontWeight: "700", color: colors.text },
+    actions: { flexDirection: "row", gap: 8 },
+    acceptBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
+    acceptBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+    declineBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
+    declineBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    empty: { color: colors.textMuted, fontSize: 13, padding: 12 },
+    error: { color: colors.danger, padding: 12, fontSize: 13 },
+});
