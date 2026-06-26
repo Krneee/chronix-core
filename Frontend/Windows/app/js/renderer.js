@@ -22,6 +22,7 @@ let contextChannelName = null;
 let pendingChannelType = 0;
 let activeChannelId = null;
 let msgHub = null;
+let serverMembers = []; // members of the active server, used for @-mention autocomplete/highlighting
 const renderedMsgIds = new Set();
 const MSG_HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 const serverRailItems = document.getElementById("server-rail-items");
@@ -185,12 +186,15 @@ function maybeNotify(n) {
     if (!window.chronixNotify || !n) return;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     if (me && n.authorId === me.id) return;
-    // Suppress only the channel we're actively viewing while focused.
-    if (n.kind === "channel" && n.channelId === activeChannelId && document.hasFocus()) return;
+
+    const mentionsMe = me && Array.isArray(n.mentionedUserIds) && n.mentionedUserIds.includes(me.id);
+    // Suppress the channel we're actively viewing while focused — but always
+    // surface a mention, even if that channel is open.
+    if (n.kind === "channel" && n.channelId === activeChannelId && document.hasFocus() && !mentionsMe) return;
 
     getAvatarUrl(n.authorId).then((url) => {
         window.chronixNotify({
-            title: n.authorName,
+            title: mentionsMe ? `${n.authorName} hat dich erwähnt` : n.authorName,
             text: n.content,
             avatarName: n.authorName,
             avatarUrl: url || null,
@@ -225,9 +229,13 @@ function appendChannelMessage(msg) {
                 <span class="author">${escapeHtml(msg.authorName)}</span>
                 <span class="time">${time}</span>
             </div>
-            <div class="text">${escapeHtml(msg.content)}</div>
+            <div class="text"></div>
         </div>
     `;
+    // Render the body with @mentions highlighted (falls back to plain text).
+    const textEl = el.querySelector(".text");
+    if (window.ChronixMentions) ChronixMentions.renderText(textEl, msg.content, serverMembers);
+    else textEl.textContent = msg.content;
     applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -334,6 +342,7 @@ async function loadServerMembers(serverId) {
 }
 
 function renderServerMembers(members) {
+    serverMembers = members; // remember them for @-mention autocomplete + highlighting
     memberListEl.innerHTML = "";
     members.forEach((m) => {
         const u = m.user;
@@ -635,6 +644,12 @@ sendBtn.addEventListener("click", sendMessage);
 chatInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendMessage();
 });
+
+// @-mention autocomplete in the channel composer. When the popup is open it
+// swallows Enter/Tab itself (capture-phase), so they won't also send the message.
+if (window.ChronixMentions) {
+    ChronixMentions.attachAutocomplete({ input: chatInputEl, getMembers: () => serverMembers });
+}
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
     window.location.href = "html/settings/settings.html";
