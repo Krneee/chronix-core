@@ -125,6 +125,7 @@ export default function FriendsScreen({ navigation }) {
                                 >
                                     <Avatar
                                         name={item.friend.displayName || item.friend.username}
+                                        uri={item.friend.avatarUrl}
                                         colorIndex={index + 1}
                                         status={item.friend.status}
                                     />
@@ -146,7 +147,7 @@ export default function FriendsScreen({ navigation }) {
                             ListEmptyComponent={<Text style={styles.empty}>No pending requests.</Text>}
                             renderItem={({ item, index }) => (
                                 <View style={styles.row}>
-                                    <Avatar name={item.friend.displayName || item.friend.username} colorIndex={index + 2} />
+                                    <Avatar name={item.friend.displayName || item.friend.username} uri={item.friend.avatarUrl} colorIndex={index + 2} />
                                     <View style={styles.rowInfo}>
                                         <Text style={styles.rowName}>{item.friend.displayName || item.friend.username}</Text>
                                         <Text style={styles.rowSub}>Wants to connect</Text>

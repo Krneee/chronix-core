@@ -60,7 +60,7 @@ export default function DirectMessagesScreen({ navigation }) {
                                     navigation.navigate("Chat", { mode: "dm", friendId: item.friend.id, title: name })
                                 }
                             >
-                                <Avatar name={name} colorIndex={index + 1} status={item.friend.status} size={46} />
+                                <Avatar name={name} uri={item.friend.avatarUrl} colorIndex={index + 1} status={item.friend.status} size={46} />
                                 <View style={styles.rowInfo}>
                                     <Text style={styles.rowName}>{name}</Text>
                                     <Text style={styles.rowSub}>{isOnline ? "Active now" : "Offline"}</Text>
