@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 using ChronixCore.Data;
 using ChronixCore.Hubs;
 using ChronixCore.Model;
@@ -92,25 +93,45 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
             .Where(c => c.Id == req.ChannelId)
             .Select(c => c.ServerId)
             .FirstOrDefaultAsync();
-        var recipientIds = await db.ServerMembers
+        var members = await db.ServerMembers
             .Where(m => m.ServerId == serverId && m.UserId != userId)
-            .Select(m => m.UserId.ToString())
+            .Select(m => new { m.UserId, m.User.Username })
             .ToListAsync();
-        if (recipientIds.Count > 0)
+        if (members.Count > 0)
         {
-            await hub.Clients.Users(recipientIds).SendAsync("ReceiveNotification", new
-            {
-                kind = "channel",
-                channelId = message.ChannelId,
-                authorId = message.AuthorId,
-                authorName = message.Author.DisplayName,
-                content = message.Content,
-                createdAt = message.CreatedAt
-            });
+            // Work out which members were @mentioned by username so the client can
+            // surface a distinct "mentioned you" toast.
+            var mentioned = ExtractMentions(message.Content);
+            var mentionedUserIds = members
+                .Where(m => mentioned.Contains(m.Username))
+                .Select(m => m.UserId)
+                .ToList();
+
+            await hub.Clients.Users(members.Select(m => m.UserId.ToString()))
+                .SendAsync("ReceiveNotification", new
+                {
+                    kind = "channel",
+                    channelId = message.ChannelId,
+                    authorId = message.AuthorId,
+                    authorName = message.Author.DisplayName,
+                    content = message.Content,
+                    createdAt = message.CreatedAt,
+                    mentionedUserIds
+                });
         }
 
         return CreatedAtAction(nameof(GetMessage), new { id = message.Id }, dto);
     }
+
+    // Matches "@username" tokens (usernames are space-free: letters, digits, . _ -).
+    private static readonly Regex MentionRegex =
+        new(@"@([A-Za-z0-9_.\-]+)", RegexOptions.Compiled);
+
+    // Returns the set of usernames mentioned in a message body (case-insensitive).
+    private static HashSet<string> ExtractMentions(string content) =>
+        MentionRegex.Matches(content ?? "")
+            .Select(m => m.Groups[1].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     // ── PUT /api/messages/{id} ────────────────────────────────────────────────
 
