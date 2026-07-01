@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
     ActivityIndicator,
+    Alert,
     FlatList,
     Pressable,
     StyleSheet,
@@ -37,6 +38,9 @@ export default function FriendsScreen({ navigation }) {
     const [addStatus, setAddStatus] = useState("");
     const [isSending, setIsSending] = useState(false);
     const [respondingId, setRespondingId] = useState(null);
+    // id of the friendship currently being removed/blocked, used to disable
+    // the row and avoid firing the request twice while it's in flight.
+    const [managingId, setManagingId] = useState(null);
 
     const load = useCallback(async () => {
         setIsLoading(true);
@@ -70,6 +74,62 @@ export default function FriendsScreen({ navigation }) {
         } finally {
             setRespondingId(null);
         }
+    };
+
+    // Removes an accepted friendship (DELETE /friendships/{id}). The backend
+    // only checks that the caller is a participant, so this works for either
+    // side of the friendship — removing a friend never notifies the other
+    // user, it just deletes the row on both accounts.
+    const removeFriend = async (friendshipId, name) => {
+        try {
+            await friendshipsApi.remove(friendshipId);
+            // Drop it from local state immediately instead of waiting for
+            // the screen to refocus and re-fetch.
+            setFriends((prev) => prev.filter((f) => f.id !== friendshipId));
+        } catch (err) {
+            Alert.alert("Could not remove friend", err.message);
+        } finally {
+            setManagingId(null);
+        }
+    };
+
+    // Blocks the other user (PATCH /friendships/{id}/block). Unlike removing,
+    // this keeps the friendship row around but flips its status to Blocked,
+    // which the backend then uses to stop new friend requests between the two.
+    const blockFriend = async (friendshipId, name) => {
+        try {
+            await friendshipsApi.block(friendshipId);
+            setFriends((prev) => prev.filter((f) => f.id !== friendshipId));
+        } catch (err) {
+            Alert.alert("Could not block user", err.message);
+        } finally {
+            setManagingId(null);
+        }
+    };
+
+    // Long-press entry point for a friend row: confirms before taking either
+    // destructive action so a stray long-press can't silently remove/block someone.
+    const openFriendActions = (friendshipId, name) => {
+        if (managingId) return;
+        Alert.alert(name, undefined, [
+            {
+                text: "Remove Friend",
+                style: "destructive",
+                onPress: () => {
+                    setManagingId(friendshipId);
+                    removeFriend(friendshipId, name);
+                },
+            },
+            {
+                text: "Block User",
+                style: "destructive",
+                onPress: () => {
+                    setManagingId(friendshipId);
+                    blockFriend(friendshipId, name);
+                },
+            },
+            { text: "Cancel", style: "cancel" },
+        ]);
     };
 
     const sendRequest = async () => {
@@ -125,32 +185,37 @@ export default function FriendsScreen({ navigation }) {
                             keyExtractor={(item) => String(item.id)}
                             contentContainerStyle={styles.list}
                             ListEmptyComponent={<Text style={styles.empty}>No friends added yet.</Text>}
-                            renderItem={({ item, index }) => (
-                                <Pressable
-                                    style={styles.row}
-                                    onPress={() =>
-                                        navigation.navigate("Chat", {
-                                            mode: "dm",
-                                            friendId: item.friend.id,
-                                            title: item.friend.displayName || item.friend.username,
-                                        })
-                                    }
-                                >
-                                    <Avatar
-                                        name={item.friend.displayName || item.friend.username}
-                                        uri={item.friend.avatarUrl}
-                                        colorIndex={index + 1}
-                                        status={presence[item.friend.id] ?? item.friend.status}
-                                    />
-                                    <View style={styles.rowInfo}>
-                                        <Text style={styles.rowName}>{item.friend.displayName || item.friend.username}</Text>
-                                        <Text style={styles.rowSub}>
-                                            {statusLabel(presence[item.friend.id] ?? item.friend.status)}
-                                        </Text>
-                                    </View>
-                                    <Text style={styles.chevron}>›</Text>
-                                </Pressable>
-                            )}
+                            renderItem={({ item, index }) => {
+                                const name = item.friend.displayName || item.friend.username;
+                                return (
+                                    <Pressable
+                                        style={[styles.row, managingId === item.id && styles.rowDisabled]}
+                                        onPress={() =>
+                                            navigation.navigate("Chat", {
+                                                mode: "dm",
+                                                friendId: item.friend.id,
+                                                title: name,
+                                            })
+                                        }
+                                        // Long-press opens the Remove/Block action sheet for this friend.
+                                        onLongPress={() => openFriendActions(item.id, name)}
+                                    >
+                                        <Avatar
+                                            name={name}
+                                            uri={item.friend.avatarUrl}
+                                            colorIndex={index + 1}
+                                            status={presence[item.friend.id] ?? item.friend.status}
+                                        />
+                                        <View style={styles.rowInfo}>
+                                            <Text style={styles.rowName}>{name}</Text>
+                                            <Text style={styles.rowSub}>
+                                                {managingId === item.id ? "Updating…" : statusLabel(presence[item.friend.id] ?? item.friend.status)}
+                                            </Text>
+                                        </View>
+                                        <Text style={styles.chevron}>›</Text>
+                                    </Pressable>
+                                );
+                            }}
                         />
                     )}
 
@@ -237,6 +302,7 @@ const createStyles = (colors) => StyleSheet.create({
         borderWidth: 1,
         borderColor: colors.border,
     },
+    rowDisabled: { opacity: 0.5 },
     rowInfo: { flex: 1 },
     rowName: { color: colors.text, fontSize: 14, fontWeight: "700" },
     rowSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
