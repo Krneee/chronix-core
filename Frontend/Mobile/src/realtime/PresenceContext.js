@@ -107,7 +107,14 @@ export function PresenceProvider({ children }) {
 
         return () => {
             sub.remove();
-            startPromise.finally(() => connection.stop().catch(() => {}));
+            startPromise.finally(() => {
+                const stop = () => connection.stop().catch(() => {});
+                if (connection.state === signalR.HubConnectionState.Connected) {
+                    connection.invoke("UpdatePresence", 0).catch(() => {}).finally(stop);
+                } else {
+                    stop();
+                }
+            });
             connectionRef.current = null;
         };
     }, [userId, mentionsKey]);
