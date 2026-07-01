@@ -12,6 +12,7 @@ import DirectMessagesScreen from "../screens/DirectMessagesScreen";
 import FriendsScreen from "../screens/FriendsScreen";
 import ServersScreen from "../screens/ServersScreen";
 import ServerDetailScreen from "../screens/ServerDetailScreen";
+import RolesScreen from "../screens/RolesScreen";
 import ChatScreen from "../screens/ChatScreen";
 import NotificationsScreen from "../screens/NotificationsScreen";
 import SettingsScreen from "../screens/SettingsScreen";
@@ -40,7 +41,7 @@ const BADGE_POLL_MS = 15000;
 
 // Nested stack routes that take over the full screen — the tab bar hides for them
 // so it never overlaps the chat input or member list.
-const FULLSCREEN_ROUTES = ["Chat", "ServerDetail"];
+const FULLSCREEN_ROUTES = ["Chat", "ServerDetail", "Roles"];
 
 function useBadgeCounts() {
     const { mentions } = usePresence();
@@ -200,6 +201,7 @@ function ServersStack() {
         <Stack.Navigator screenOptions={screenOptions}>
             <Stack.Screen name="ServersList" component={ServersScreen} options={{ headerShown: false }} />
             <Stack.Screen name="ServerDetail" component={ServerDetailScreen} />
+            <Stack.Screen name="Roles" component={RolesScreen} options={{ title: "Roles" }} />
             <Stack.Screen name="Chat" component={ChatScreen} />
         </Stack.Navigator>
     );

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Linq;
 using ChronixCore.Data;
 using ChronixCore.Model;
 using ChronixCore.Services;
@@ -19,6 +20,32 @@ public class RolesController : ControllerBase
     {
         _dbContext = dbContext;
     }
+
+    // The fixed set of permissions a role can be granted. Kept as a small static
+    // catalog (rather than free-text PermissionId values) so the client always
+    // knows exactly which checkboxes to render and what they mean.
+    // "administrator" is the one that matters most for authorization checks
+    // elsewhere: a role that has it should be treated as having every other
+    // permission too, the same way Discord-style admin roles work.
+    public static readonly IReadOnlyList<PermissionCatalogEntry> PermissionCatalog = new List<PermissionCatalogEntry>
+    {
+        new("administrator",   "Administrator",     "Full access to everything in this server, bypassing all other permission checks."),
+        new("manage_server",   "Manage Server",      "Edit the server's name, icon and description."),
+        new("manage_roles",    "Manage Roles",       "Create, edit and delete roles below this one."),
+        new("manage_channels", "Manage Channels",    "Create, edit and delete text channels."),
+        new("kick_members",    "Kick Members",       "Remove members from the server."),
+        new("ban_members",     "Ban Members",        "Permanently ban members from the server."),
+        new("manage_messages", "Manage Messages",    "Delete or pin messages sent by others."),
+        new("mention_everyone","Mention Everyone",   "Use @everyone / @here in messages."),
+        new("manage_invites",  "Manage Invites",     "Create and revoke server invites."),
+    };
+
+    // GET /api/roles/permissions/catalog
+    // Static list of every permission that can be granted to a role, with
+    // display labels — lets the client render the create/edit role form
+    // without hardcoding permission ids on its own side.
+    [HttpGet("permissions/catalog")]
+    public IActionResult GetPermissionCatalog() => Ok(PermissionCatalog);
 
     // Returns all roles for a server — requires membership
     [HttpGet]
@@ -44,17 +71,13 @@ public class RolesController : ControllerBase
         return Ok(new RoleDto(role.Id, role.Name, role.Color, role.Position, role.IsDefault, role.CreatedAt));
     }
 
-    // Owner or anyone holding "administrator" may manage role definitions and permissions
-    private Task<bool> CanManageRolesAsync(int serverId, int userId) =>
-        _dbContext.HasPermissionAsync(serverId, userId, Permissions.Administrator);
-
-    // Creates a new role — owner or administrator only
+    // Creates a new role — server owner only
     [HttpPost]
     public async Task<IActionResult> CreateRole([FromBody] CreateRoleRequest request)
     {
         var server = await _dbContext.Servers.FindAsync(request.ServerId);
         if (server is null) return NotFound();
-        if (!await CanManageRolesAsync(request.ServerId, User.GetUserId())) return Forbid();
+        if (server.OwnerId != User.GetUserId()) return Forbid();
 
         var role = new Role
         {
@@ -69,11 +92,16 @@ public class RolesController : ControllerBase
         _dbContext.Roles.Add(role);
         await _dbContext.SaveChangesAsync();
 
+        // Permissions (e.g. "should this role have Administrator rights") can be
+        // set right at creation time instead of requiring a second request.
+        if (request.PermissionIds is { Count: > 0 })
+            await ReplaceRolePermissionsAsync(role.Id, request.PermissionIds);
+
         var dto = new RoleDto(role.Id, role.Name, role.Color, role.Position, role.IsDefault, role.CreatedAt);
         return CreatedAtAction(nameof(GetRole), new { id = role.Id }, dto);
     }
 
-    // Fully replaces all fields of an existing role — owner or administrator only
+    // Fully replaces all fields of an existing role — server owner only
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateRole(int id, [FromBody] CreateRoleRequest request)
     {
@@ -82,7 +110,7 @@ public class RolesController : ControllerBase
 
         var server = await _dbContext.Servers.FindAsync(role.ServerId);
         if (server is null) return NotFound();
-        if (!await CanManageRolesAsync(role.ServerId, User.GetUserId())) return Forbid();
+        if (server.OwnerId != User.GetUserId()) return Forbid();
 
         role.Name = request.Name;
         role.Color = request.Color;
@@ -95,7 +123,7 @@ public class RolesController : ControllerBase
         return Ok(dto);
     }
 
-    // Partially updates only the provided fields — owner or administrator only
+    // Partially updates only the provided fields — server owner only
     [HttpPatch("{id}")]
     public async Task<IActionResult> PatchRole(int id, [FromBody] UpdateRoleRequest request)
     {
@@ -104,7 +132,7 @@ public class RolesController : ControllerBase
 
         var server = await _dbContext.Servers.FindAsync(role.ServerId);
         if (server is null) return NotFound();
-        if (!await CanManageRolesAsync(role.ServerId, User.GetUserId())) return Forbid();
+        if (server.OwnerId != User.GetUserId()) return Forbid();
 
         role.Name = request.Name ?? role.Name;
         role.Color = request.Color ?? role.Color;
@@ -117,7 +145,52 @@ public class RolesController : ControllerBase
         return Ok(dto);
     }
 
-    // Deletes a role by ID — owner or administrator only
+    // GET /api/roles/{id}/permissions
+    // Returns just the permission ids granted to this role (requires membership).
+    [HttpGet("{id}/permissions")]
+    public async Task<IActionResult> GetRolePermissions(int id)
+    {
+        var role = await _dbContext.Roles.FindAsync(id);
+        if (role is null) return NotFound();
+        if (!await _dbContext.IsServerMemberAsync(role.ServerId, User.GetUserId())) return Forbid();
+
+        var permissions = await _dbContext.GetPermissionsByRoleAsync(id);
+        return Ok(permissions.Select(p => p.PermissionId).ToList());
+    }
+
+    // PUT /api/roles/{id}/permissions
+    // Replaces the full set of permissions granted to a role — server owner only.
+    [HttpPut("{id}/permissions")]
+    public async Task<IActionResult> SetRolePermissions(int id, [FromBody] SetRolePermissionsRequest request)
+    {
+        var role = await _dbContext.Roles.FindAsync(id);
+        if (role is null) return NotFound();
+
+        var server = await _dbContext.Servers.FindAsync(role.ServerId);
+        if (server is null) return NotFound();
+        if (server.OwnerId != User.GetUserId()) return Forbid();
+
+        var unknown = request.PermissionIds.Where(p => PermissionCatalog.All(c => c.Id != p)).ToList();
+        if (unknown.Count > 0) return BadRequest($"Unknown permission id(s): {string.Join(", ", unknown)}");
+
+        await ReplaceRolePermissionsAsync(id, request.PermissionIds);
+        return Ok(request.PermissionIds);
+    }
+
+    // Clears and re-inserts a role's RolePermission rows in one go — simplest
+    // way to apply an edited checkbox list without diffing old vs new.
+    private async Task ReplaceRolePermissionsAsync(int roleId, List<string> permissionIds)
+    {
+        var existing = _dbContext.RolePermissions.Where(rp => rp.RoleId == roleId);
+        _dbContext.RolePermissions.RemoveRange(existing);
+
+        foreach (var permissionId in permissionIds.Distinct())
+            _dbContext.RolePermissions.Add(new RolePermission { RoleId = roleId, PermissionId = permissionId });
+
+        await _dbContext.SaveChangesAsync();
+    }
+
+    // Deletes a role by ID — server owner only
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteRole(int id)
     {
@@ -126,58 +199,24 @@ public class RolesController : ControllerBase
 
         var server = await _dbContext.Servers.FindAsync(role.ServerId);
         if (server is null) return NotFound();
-        if (!await CanManageRolesAsync(role.ServerId, User.GetUserId())) return Forbid();
+        if (server.OwnerId != User.GetUserId()) return Forbid();
 
         _dbContext.Roles.Remove(role);
         await _dbContext.SaveChangesAsync();
         return NoContent();
     }
-
-    // Returns the permission ids assigned to a role — requires membership of its server
-    [HttpGet("{id}/permissions")]
-    public async Task<IActionResult> GetRolePermissions(int id)
-    {
-        var role = await _dbContext.Roles.FindAsync(id);
-        if (role is null) return NotFound();
-        if (!await _dbContext.IsServerMemberAsync(role.ServerId, User.GetUserId())) return Forbid();
-
-        var permissionIds = await _dbContext.RolePermissions
-            .Where(rp => rp.RoleId == id)
-            .Select(rp => rp.PermissionId)
-            .ToListAsync();
-        return Ok(permissionIds);
-    }
-
-    // Replaces the full set of permissions assigned to a role — owner or administrator only
-    [HttpPut("{id}/permissions")]
-    public async Task<IActionResult> SetRolePermissions(int id, [FromBody] SetRolePermissionsRequest request)
-    {
-        var role = await _dbContext.Roles.FindAsync(id);
-        if (role is null) return NotFound();
-        if (!await CanManageRolesAsync(role.ServerId, User.GetUserId())) return Forbid();
-
-        var requested = (request.PermissionIds ?? []).Distinct().ToList();
-        var invalid = requested.Where(p => !Permissions.IsValid(p)).ToList();
-        if (invalid.Count > 0) return BadRequest($"Unknown permission id(s): {string.Join(", ", invalid)}");
-
-        var existing = await _dbContext.RolePermissions.Where(rp => rp.RoleId == id).ToListAsync();
-        _dbContext.RolePermissions.RemoveRange(existing);
-        foreach (var permissionId in requested)
-            _dbContext.RolePermissions.Add(new RolePermission { RoleId = id, PermissionId = permissionId });
-
-        await _dbContext.SaveChangesAsync();
-        return Ok(requested);
-    }
 }
 
-public record CreateRoleRequest(                                                                           
-    [Required]                               int    ServerId,                                              
-    [Required, MinLength(1), MaxLength(64)]  string Name,                                                  
-    [Required, RegularExpression(@"^#[0-9A-Fa-f]{6}$")] string Color,                                      
-    [Required, Range(0, 1000)]               int    Position,                                              
-    bool   IsDefault                                              
-);                                                                                                         
-                                                                                                             
+public record CreateRoleRequest(
+    [Required]                               int    ServerId,
+    [Required, MinLength(1), MaxLength(64)]  string Name,
+    [Required, RegularExpression(@"^#[0-9A-Fa-f]{6}$")] string Color,
+    [Required, Range(0, 1000)]               int    Position,
+    bool   IsDefault,
+    // Optional so existing callers that don't know about permissions yet still work.
+    List<string>? PermissionIds = null
+);
+
 public record UpdateRoleRequest(
     [MinLength(1), MaxLength(64)]                        string? Name,
     [RegularExpression(@"^#[0-9A-Fa-f]{6}$")]            string? Color,
@@ -185,4 +224,6 @@ public record UpdateRoleRequest(
     bool?   IsDefault
 );
 
-public record SetRolePermissionsRequest(List<string>? PermissionIds);
+public record SetRolePermissionsRequest(List<string> PermissionIds);
+
+public record PermissionCatalogEntry(string Id, string Label, string Description);

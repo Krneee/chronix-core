@@ -114,11 +114,42 @@ export default function ServersScreen({ navigation }) {
         }
     };
 
+    // Long-press on a server card: owners get the full manage/edit sheet,
+    // everyone else gets a "leave this server" confirmation instead — they
+    // can't rename/delete a server they don't own.
     const openManage = (server) => {
-        if (server.ownerId !== user?.id) return;
-        setManageServer(server);
-        setEditName(server.name);
-        setEditIcon(null);
+        if (server.ownerId === user?.id) {
+            setManageServer(server);
+            setEditName(server.name);
+            setEditIcon(null);
+        } else {
+            confirmLeaveServer(server);
+        }
+    };
+
+    const confirmLeaveServer = (server) => {
+        Alert.alert(
+            "Leave server?",
+            `You'll need a new invite to rejoin "${server.name}".`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Leave",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            // Backend's DELETE /servers/{id}/members/{userId} lets any
+                            // member remove themselves — passing our own id is what
+                            // makes this "leave" rather than "kick".
+                            await serversApi.leave(server.id, user.id);
+                            setServers((prev) => prev.filter((s) => s.id !== server.id));
+                        } catch (err) {
+                            Alert.alert("Could not leave server", err.message);
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     const pickEditIcon = async () => {
@@ -248,7 +279,7 @@ export default function ServersScreen({ navigation }) {
                             <Text style={styles.cardSub} numberOfLines={2}>
                                 {item.description || "Tap to open"}
                             </Text>
-                            {item.ownerId === user?.id ? <Text style={styles.cardHint}>Hold to edit</Text> : null}
+                            <Text style={styles.cardHint}>{item.ownerId === user?.id ? "Hold to edit" : "Hold to leave"}</Text>
                         </Pressable>
                     )}
                 />
