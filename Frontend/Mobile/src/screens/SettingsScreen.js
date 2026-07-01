@@ -1,10 +1,11 @@
 import * as ImagePicker from "expo-image-picker";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
+import { usersApi } from "../api/users";
 
 // Matches the UserStatus enum in the backend (Model/users.cs).
 // Offline is included here as a manual "appear offline" choice — picking it
@@ -50,6 +51,71 @@ export default function SettingsScreen() {
     const [pronounsStatus, setPronounsStatus] = useState("");
     const [isSavingAboutMe, setIsSavingAboutMe] = useState(false);
     const [aboutMeStatus, setAboutMeStatus] = useState("");
+
+    // --- Account modals ---
+    const [activeModal, setActiveModal] = useState(null); // "username" | "email" | "password"
+    const [modalValue, setModalValue] = useState("");
+    const [modalValue2, setModalValue2] = useState(""); // current password field
+    const [modalLoading, setModalLoading] = useState(false);
+    const [modalError, setModalError] = useState("");
+
+    const openModal = (which) => {
+        setActiveModal(which);
+        setModalValue("");
+        setModalValue2("");
+        setModalError("");
+    };
+    const closeModal = () => setActiveModal(null);
+
+    const saveUsername = async () => {
+        const trimmed = modalValue.trim();
+        if (!trimmed || trimmed === user?.username) { closeModal(); return; }
+        setModalLoading(true);
+        setModalError("");
+        try {
+            await updateUser({ username: trimmed });
+            closeModal();
+        } catch (err) {
+            setModalError(err.message || "Could not update username.");
+        } finally {
+            setModalLoading(false);
+        }
+    };
+
+    const saveEmail = async () => {
+        const trimmed = modalValue.trim();
+        if (!trimmed || trimmed === user?.email) { closeModal(); return; }
+        setModalLoading(true);
+        setModalError("");
+        try {
+            await usersApi.changeEmail(user.id, trimmed);
+            // PATCH with no changes just to get the updated UserDto (now includes email) into local state
+            await updateUser({});
+            closeModal();
+        } catch (err) {
+            setModalError(err.message || "Could not update email.");
+        } finally {
+            setModalLoading(false);
+        }
+    };
+
+    const savePassword = async () => {
+        if (!modalValue2 || !modalValue) {
+            setModalError("Please fill in both fields.");
+            return;
+        }
+        setModalLoading(true);
+        setModalError("");
+        try {
+            await usersApi.changePassword(user.id, modalValue2, modalValue);
+            closeModal();
+            Alert.alert("Password changed", "Your password has been updated.");
+        } catch (err) {
+            setModalError(err.message || "Could not change password.");
+        } finally {
+            setModalLoading(false);
+        }
+    };
 
     const name = user?.displayName || user?.username || "";
 
@@ -178,9 +244,9 @@ export default function SettingsScreen() {
                             })}
                         </View>
 
-                        <Field styles={styles} label="Username" value={user?.username || ""} />
-                        <Field styles={styles} label="Email" value={user?.email ? maskEmail(user.email) : "—"} />
-                        <Field styles={styles} label="Password" value="••••••••" actionLabel="Change" />
+                        <Field styles={styles} label="Username" value={user?.username || ""} onPress={() => openModal("username")} />
+                        <Field styles={styles} label="Email" value={user?.email ? maskEmail(user.email) : "—"} onPress={() => openModal("email")} />
+                        <Field styles={styles} label="Password" value="••••••••" actionLabel="Change" onPress={() => openModal("password")} />
 
                         <Text style={styles.dangerTitle}>Danger Zone</Text>
                         <DangerField styles={styles} label="Disable Account" sub="Your account will be temporarily hidden." actionLabel="Disable" />
@@ -328,6 +394,96 @@ export default function SettingsScreen() {
                     <Text style={styles.logoutBtnText}>Log Out</Text>
                 </Pressable>
             </ScrollView>
+
+            {/* Username modal */}
+            <Modal visible={activeModal === "username"} transparent animationType="fade" onRequestClose={closeModal}>
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Change Username</Text>
+                        <TextInput
+                            style={styles.modalInput}
+                            placeholder={user?.username || "New username"}
+                            placeholderTextColor={colors.textMuted}
+                            value={modalValue}
+                            onChangeText={setModalValue}
+                            autoCapitalize="none"
+                            autoFocus
+                        />
+                        {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+                        <View style={styles.modalActions}>
+                            <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
+                                <Text style={styles.modalCancelText}>Cancel</Text>
+                            </Pressable>
+                            <Pressable style={styles.modalSaveBtn} onPress={saveUsername} disabled={modalLoading}>
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Save</Text>}
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Email modal */}
+            <Modal visible={activeModal === "email"} transparent animationType="fade" onRequestClose={closeModal}>
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Change Email</Text>
+                        <TextInput
+                            style={styles.modalInput}
+                            placeholder="New email address"
+                            placeholderTextColor={colors.textMuted}
+                            value={modalValue}
+                            onChangeText={setModalValue}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            autoFocus
+                        />
+                        {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+                        <View style={styles.modalActions}>
+                            <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
+                                <Text style={styles.modalCancelText}>Cancel</Text>
+                            </Pressable>
+                            <Pressable style={styles.modalSaveBtn} onPress={saveEmail} disabled={modalLoading}>
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Save</Text>}
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Password modal */}
+            <Modal visible={activeModal === "password"} transparent animationType="fade" onRequestClose={closeModal}>
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Change Password</Text>
+                        <TextInput
+                            style={[styles.modalInput, { marginBottom: 10 }]}
+                            placeholder="Current password"
+                            placeholderTextColor={colors.textMuted}
+                            value={modalValue2}
+                            onChangeText={setModalValue2}
+                            secureTextEntry
+                            autoFocus
+                        />
+                        <TextInput
+                            style={styles.modalInput}
+                            placeholder="New password"
+                            placeholderTextColor={colors.textMuted}
+                            value={modalValue}
+                            onChangeText={setModalValue}
+                            secureTextEntry
+                        />
+                        {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+                        <View style={styles.modalActions}>
+                            <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
+                                <Text style={styles.modalCancelText}>Cancel</Text>
+                            </Pressable>
+                            <Pressable style={styles.modalSaveBtn} onPress={savePassword} disabled={modalLoading}>
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Save</Text>}
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -338,14 +494,14 @@ function maskEmail(email) {
     return `${user.slice(0, 1)}${"•".repeat(Math.max(user.length - 1, 4))}@${domain}`;
 }
 
-function Field({ styles, label, value, actionLabel = "Edit" }) {
+function Field({ styles, label, value, actionLabel = "Edit", onPress }) {
     return (
         <View style={styles.fieldRow}>
             <View style={{ flex: 1 }}>
                 <Text style={styles.fieldLabel}>{label}</Text>
                 <Text style={styles.fieldValue}>{value}</Text>
             </View>
-            <Pressable style={styles.secondaryBtn}>
+            <Pressable style={styles.secondaryBtn} onPress={onPress}>
                 <Text style={styles.secondaryBtnText}>{actionLabel}</Text>
             </Pressable>
         </View>
@@ -551,4 +707,36 @@ const createStyles = (colors) => StyleSheet.create({
         alignItems: "center",
     },
     logoutBtnText: { color: "white", fontWeight: "800", fontSize: 14 },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: "rgba(0,0,0,0.6)",
+        justifyContent: "center",
+        alignItems: "center",
+        padding: 24,
+    },
+    modalCard: {
+        backgroundColor: colors.bgSidebar,
+        borderRadius: 20,
+        padding: 24,
+        width: "100%",
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    modalTitle: { color: colors.text, fontSize: 17, fontWeight: "800", marginBottom: 16 },
+    modalInput: {
+        backgroundColor: colors.bgInput,
+        borderWidth: 1,
+        borderColor: colors.border,
+        color: colors.text,
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        fontSize: 14,
+    },
+    modalError: { color: colors.danger, fontSize: 12, marginTop: 8 },
+    modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },
+    modalCancelBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },
+    modalCancelText: { color: colors.text, fontSize: 13, fontWeight: "600" },
+    modalSaveBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },
+    modalSaveText: { color: "#fff", fontSize: 13, fontWeight: "700" },
 });

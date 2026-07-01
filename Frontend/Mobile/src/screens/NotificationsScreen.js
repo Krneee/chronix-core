@@ -83,7 +83,7 @@ export default function NotificationsScreen({ navigation }) {
                     {error ? <Text style={styles.error}>{error}</Text> : null}
                     <FlatList
                         data={items}
-                        keyExtractor={(item) => `${item._type}-${item.id}`}
+                        keyExtractor={(item, index) => `${item._type}-${item.id}-${index}`}
                         contentContainerStyle={styles.list}
                         ListEmptyComponent={<Text style={styles.empty}>Nothing new right now.</Text>}
                         renderItem={({ item }) =>
