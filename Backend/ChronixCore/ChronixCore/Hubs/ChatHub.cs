@@ -13,6 +13,10 @@ public class ChatHub(MyDbContext db) : Hub
     // Needed so OnDisconnectedAsync can broadcast the departure without the client calling LeaveVoiceChannel first.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _voiceConnections = new();
 
+    // Tracks which DM call (by conversationId) each connectionId is currently in.
+    // Same purpose as _voiceConnections, but for 1:1/group DM calls.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _dmCallConnections = new();
+
     // userId -> active connection count (a user may be connected from multiple tabs/devices).
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> _online = new();
 
@@ -229,6 +233,77 @@ public class ChatHub(MyDbContext db) : Hub
             .SendAsync("CallEnded", new { channelId, fromUserId });
     }
 
+    // ── DM calls (1:1 and group) ─────────────────────────────────────────────
+    //
+    // Unlike voice channels, DM calls need an explicit "ring" step before anyone
+    // joins the signaling group — you can't have someone's audio silently connect
+    // without them accepting first. Flow:
+    //   1. Caller joins the call group (JoinDmCall) then rings each callee (RingForCall).
+    //   2. Callee shows an accept/decline prompt off "IncomingCallRing".
+    //   3. On accept, the callee also calls JoinDmCall — this triggers "UserJoinedDmCall"
+    //      for everyone already in the group, who each start a WebRTC offer to the
+    //      new joiner via the existing SendOffer/SendAnswer/SendIceCandidate relay.
+    //   4. Adding one more person later (group call) is the same: add them as a
+    //      conversation member, then RingForCall them into the same conversationId.
+    //   5. Escalating a 1:1 into a group re-points existing participants at the new
+    //      conversationId via RelocateCall, so they leave/rejoin under the new id.
+
+    private static string DmCallGroup(string conversationId) => $"dmcall_{conversationId}";
+
+    // Client calls this to join (or start) a DM call for a conversation it's a member of.
+    public async Task JoinDmCall(string conversationId)
+    {
+        if (!int.TryParse(conversationId, out var id)) return;
+        if (!await db.DirectConversationMembers.AnyAsync(m => m.ConversationId == id && m.UserId == CurrentUserId())) return;
+
+        var group = DmCallGroup(conversationId);
+        var userId = Context.UserIdentifier;
+
+        _dmCallConnections[Context.ConnectionId] = conversationId;
+        await Groups.AddToGroupAsync(Context.ConnectionId, group);
+
+        await Clients.OthersInGroup(group)
+            .SendAsync("UserJoinedDmCall", new { conversationId, userId });
+    }
+
+    // Client calls this when leaving a DM call intentionally (hangup, or relocating
+    // to a new conversationId after an escalation to a group call).
+    public async Task LeaveDmCall(string conversationId)
+    {
+        if (!_dmCallConnections.TryGetValue(Context.ConnectionId, out var registered) || registered != conversationId)
+            return;
+
+        var group = DmCallGroup(conversationId);
+        var userId = Context.UserIdentifier;
+
+        _dmCallConnections.TryRemove(Context.ConnectionId, out _);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, group);
+
+        await Clients.OthersInGroup(group)
+            .SendAsync("UserLeftDmCall", new { conversationId, userId });
+    }
+
+    // Rings a specific user to invite them into a DM call (fresh 1:1 call, or
+    // inviting one more person into an ongoing/new group call).
+    public async Task RingForCall(string targetUserId, string conversationId)
+    {
+        var fromUserId = Context.UserIdentifier;
+
+        await Clients.User(targetUserId)
+            .SendAsync("IncomingCallRing", new { conversationId, fromUserId });
+    }
+
+    // Tells an existing call participant that the call has moved to a new
+    // conversationId (their 1:1 call was escalated into a group), so their client
+    // can leave the old call group and join the new one.
+    public async Task RelocateCall(string targetUserId, string oldConversationId, string newConversationId)
+    {
+        var fromUserId = Context.UserIdentifier;
+
+        await Clients.User(targetUserId)
+            .SendAsync("CallRelocated", new { oldConversationId, newConversationId, fromUserId });
+    }
+
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     // Safety net for unexpected disconnects (browser tab closed, network drop, crash).
@@ -242,6 +317,15 @@ public class ChatHub(MyDbContext db) : Hub
 
             await Clients.OthersInGroup(group)
                 .SendAsync("UserLeftVoice", new { channelId, userId });
+        }
+
+        if (_dmCallConnections.TryRemove(Context.ConnectionId, out var conversationId))
+        {
+            var group = DmCallGroup(conversationId);
+            var userId = Context.UserIdentifier;
+
+            await Clients.OthersInGroup(group)
+                .SendAsync("UserLeftDmCall", new { conversationId, userId });
         }
 
         // Presence: drop one connection; when the user's last one closes, mark offline.
