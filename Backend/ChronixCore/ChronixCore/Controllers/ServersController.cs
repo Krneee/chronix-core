@@ -81,6 +81,25 @@ public class ServersController : ControllerBase
             Position  = 0,
             CreatedAt = DateTime.UtcNow
         });
+
+        // ...and a default role granting the base permissions every member needs.
+        // IsDefault roles apply to all members implicitly, so no explicit assignment is needed.
+        var defaultRole = new Role
+        {
+            ServerId  = server.Id,
+            Name      = "Mitglied",
+            Color     = "#99aab5",
+            Position  = 0,
+            IsDefault = true,
+            CreatedAt = DateTime.UtcNow
+        };
+        _dbContext.Roles.Add(defaultRole);
+        await _dbContext.SaveChangesAsync();
+
+        _dbContext.RolePermissions.AddRange(
+            new RolePermission { RoleId = defaultRole.Id, PermissionId = Permissions.SendMessages },
+            new RolePermission { RoleId = defaultRole.Id, PermissionId = Permissions.CreateInvite }
+        );
         await _dbContext.SaveChangesAsync();
 
         var dto = new ServerDto(server.Id, server.Name, server.Description, server.IconUrl, server.IsPublic, server.OwnerId);
@@ -95,8 +114,10 @@ public class ServersController : ControllerBase
         var server = await _dbContext.Servers.FindAsync(id);
         if (server is null) return NotFound();
 
-        // Only the owner may modify the server
-        if (server.OwnerId != User.GetUserId()) return Forbid();
+        // Owner, or a member with the "manage_server" permission, may modify the server
+        var userId = User.GetUserId();
+        if (server.OwnerId != userId && !await _dbContext.HasPermissionAsync(id, userId, Permissions.ManageServer))
+            return Forbid();
 
         if (request.Name is not null) server.Name = request.Name;
         if (request.Description is not null) server.Description = request.Description;
@@ -137,6 +158,9 @@ public class ServersController : ControllerBase
         if (!server.IsPublic) return Forbid();
 
         var userId = User.GetUserId();
+
+        if (await _dbContext.IsBannedAsync(id, userId))
+            return Forbid();
 
         // The unique index already guards duplicates; check first for a clean 409.
         if (await _dbContext.IsServerMemberAsync(id, userId))
@@ -180,8 +204,11 @@ public class ServersController : ControllerBase
 
         var currentUserId = User.GetUserId();
 
-        // Either you're removing yourself, or you're the owner kicking someone
-        if (userId != currentUserId && server.OwnerId != currentUserId) return Forbid();
+        // Either you're removing yourself, or you're the owner / a member with "kick_members" kicking someone
+        if (userId != currentUserId
+            && server.OwnerId != currentUserId
+            && !await _dbContext.HasPermissionAsync(id, currentUserId, Permissions.KickMembers))
+            return Forbid();
 
         // The owner can't leave their own server — they have to delete it instead
         if (userId == server.OwnerId) return BadRequest("The server owner cannot be removed.");
@@ -193,6 +220,134 @@ public class ServersController : ControllerBase
         _dbContext.ServerMembers.Remove(member);
         await _dbContext.SaveChangesAsync();
 
+        return NoContent();
+    }
+
+    // GET /api/servers/{id}/members/me/permissions
+    // Effective permission ids for the current user in this server — lets the
+    // client decide which management actions to show without duplicating the logic.
+    [HttpGet("{id:int}/members/me/permissions")]
+    public async Task<IActionResult> GetMyPermissions(int id)
+    {
+        var userId = User.GetUserId();
+        if (!await _dbContext.IsServerMemberAsync(id, userId)) return Forbid();
+
+        var permissions = await _dbContext.GetEffectivePermissionIdsAsync(id, userId);
+        return Ok(permissions);
+    }
+
+    // GET /api/servers/{id}/members/{userId}/roles
+    // Role ids explicitly assigned to a member (does not include implicit default roles).
+    [HttpGet("{id:int}/members/{userId:int}/roles")]
+    public async Task<IActionResult> GetMemberRoles(int id, int userId)
+    {
+        if (!await _dbContext.IsServerMemberAsync(id, User.GetUserId())) return Forbid();
+
+        var member = await _dbContext.ServerMembers.FirstOrDefaultAsync(m => m.ServerId == id && m.UserId == userId);
+        if (member is null) return NotFound();
+
+        var roleIds = await _dbContext.MemberRoles
+            .Where(mr => mr.ServerMemberId == member.Id)
+            .Select(mr => mr.RoleId)
+            .ToListAsync();
+        return Ok(roleIds);
+    }
+
+    // PUT /api/servers/{id}/members/{userId}/roles
+    // Replaces the full set of roles assigned to a member — owner or "manage_roles" only.
+    [HttpPut("{id:int}/members/{userId:int}/roles")]
+    public async Task<IActionResult> SetMemberRoles(int id, int userId, [FromBody] SetMemberRolesRequest request)
+    {
+        var server = await _dbContext.Servers.FindAsync(id);
+        if (server is null) return NotFound();
+
+        var currentUserId = User.GetUserId();
+        if (server.OwnerId != currentUserId && !await _dbContext.HasPermissionAsync(id, currentUserId, Permissions.ManageRoles))
+            return Forbid();
+
+        if (userId == server.OwnerId) return BadRequest("The server owner's roles cannot be changed.");
+
+        var member = await _dbContext.ServerMembers.FirstOrDefaultAsync(m => m.ServerId == id && m.UserId == userId);
+        if (member is null) return NotFound();
+
+        var requestedRoleIds = (request.RoleIds ?? []).Distinct().ToList();
+        var validRoleIds = await _dbContext.Roles
+            .Where(r => r.ServerId == id && requestedRoleIds.Contains(r.Id))
+            .Select(r => r.Id)
+            .ToListAsync();
+        if (validRoleIds.Count != requestedRoleIds.Count)
+            return BadRequest("One or more role ids do not belong to this server.");
+
+        var existing = await _dbContext.MemberRoles.Where(mr => mr.ServerMemberId == member.Id).ToListAsync();
+        _dbContext.MemberRoles.RemoveRange(existing);
+        foreach (var roleId in validRoleIds)
+            _dbContext.MemberRoles.Add(new MemberRole { ServerMemberId = member.Id, RoleId = roleId, AssignedAt = DateTime.UtcNow });
+
+        await _dbContext.SaveChangesAsync();
+        return Ok(validRoleIds);
+    }
+
+    // GET /api/servers/{id}/bans
+    [HttpGet("{id:int}/bans")]
+    public async Task<IActionResult> GetBans(int id)
+    {
+        var server = await _dbContext.Servers.FindAsync(id);
+        if (server is null) return NotFound();
+
+        var userId = User.GetUserId();
+        if (server.OwnerId != userId && !await _dbContext.HasPermissionAsync(id, userId, Permissions.BanMembers))
+            return Forbid();
+
+        return Ok(await _dbContext.GetBansByServerAsync(id));
+    }
+
+    // POST /api/servers/{id}/bans/{userId}
+    // Bans a user: removes their membership (if any) and records the ban so they can't rejoin.
+    [HttpPost("{id:int}/bans/{userId:int}")]
+    public async Task<IActionResult> BanMember(int id, int userId, [FromBody] BanMemberRequest? request)
+    {
+        var server = await _dbContext.Servers.FindAsync(id);
+        if (server is null) return NotFound();
+
+        var currentUserId = User.GetUserId();
+        if (server.OwnerId != currentUserId && !await _dbContext.HasPermissionAsync(id, currentUserId, Permissions.BanMembers))
+            return Forbid();
+
+        if (userId == server.OwnerId) return BadRequest("The server owner cannot be banned.");
+        if (await _dbContext.IsBannedAsync(id, userId)) return Conflict("User is already banned.");
+
+        var member = await _dbContext.ServerMembers.FirstOrDefaultAsync(m => m.ServerId == id && m.UserId == userId);
+        if (member is not null) _dbContext.ServerMembers.Remove(member);
+
+        _dbContext.ServerBans.Add(new ServerBan
+        {
+            ServerId = id,
+            UserId = userId,
+            BannedById = currentUserId,
+            Reason = request?.Reason,
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // DELETE /api/servers/{id}/bans/{userId}
+    [HttpDelete("{id:int}/bans/{userId:int}")]
+    public async Task<IActionResult> UnbanMember(int id, int userId)
+    {
+        var server = await _dbContext.Servers.FindAsync(id);
+        if (server is null) return NotFound();
+
+        var currentUserId = User.GetUserId();
+        if (server.OwnerId != currentUserId && !await _dbContext.HasPermissionAsync(id, currentUserId, Permissions.BanMembers))
+            return Forbid();
+
+        var ban = await _dbContext.ServerBans.FirstOrDefaultAsync(b => b.ServerId == id && b.UserId == userId);
+        if (ban is null) return NotFound();
+
+        _dbContext.ServerBans.Remove(ban);
+        await _dbContext.SaveChangesAsync();
         return NoContent();
     }
 }
@@ -208,3 +363,7 @@ public record UpdateServer(
     [MaxLength(1024)] string? Description,
     string? IconUrl = null
 );
+
+public record SetMemberRolesRequest(List<int>? RoleIds);
+
+public record BanMemberRequest([MaxLength(500)] string? Reason);

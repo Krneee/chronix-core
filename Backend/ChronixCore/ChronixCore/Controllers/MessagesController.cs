@@ -80,6 +80,7 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
         var channel = await db.Channels.FindAsync(req.ChannelId);
         if (channel is null) return NotFound();
         if (!await db.IsServerMemberAsync(channel.ServerId, userId)) return Forbid();
+        if (!await db.HasPermissionAsync(channel.ServerId, userId, Permissions.SendMessages)) return Forbid();
 
         var error = ValidateAttachments(req.Content, req.Attachments);
         if (error is not null) return BadRequest(error);
@@ -212,8 +213,15 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
         var userId  = User.GetUserId();
         var message = await db.Messages.FindAsync(id);
 
-        if (message is null)            return NotFound();
-        if (message.AuthorId != userId) return Forbid();
+        if (message is null) return NotFound();
+
+        if (message.AuthorId != userId)
+        {
+            var channelForPermCheck = await db.Channels.FindAsync(message.ChannelId);
+            if (channelForPermCheck is null) return NotFound();
+            if (!await db.HasPermissionAsync(channelForPermCheck.ServerId, userId, Permissions.DeleteMessages))
+                return Forbid();
+        }
 
         var channelId = message.ChannelId;
 

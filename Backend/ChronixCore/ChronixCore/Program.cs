@@ -154,6 +154,7 @@ public class Program
         {
             var db = scope.ServiceProvider.GetRequiredService<MyDbContext>();
             db.Database.Migrate();
+            SeedDefaultRoles(db).GetAwaiter().GetResult();
         }
 
         // ── Middleware pipeline ───────────────────────────────────────────────
@@ -180,5 +181,39 @@ public class Program
         app.MapControllers();
 
         app.Run();
+    }
+
+    // Servers created before role-based permissions existed have no roles at all.
+    // Give each of them the same default "Mitglied" role new servers get, so
+    // existing members keep being able to send messages / create invites.
+    private static async Task SeedDefaultRoles(MyDbContext db)
+    {
+        var serverIdsWithoutDefaultRole = await db.Servers
+            .Where(s => !db.Roles.Any(r => r.ServerId == s.Id && r.IsDefault))
+            .Select(s => s.Id)
+            .ToListAsync();
+
+        foreach (var serverId in serverIdsWithoutDefaultRole)
+        {
+            var role = new ChronixCore.Model.Role
+            {
+                ServerId  = serverId,
+                Name      = "Mitglied",
+                Color     = "#99aab5",
+                Position  = 0,
+                IsDefault = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Roles.Add(role);
+            await db.SaveChangesAsync();
+
+            db.RolePermissions.AddRange(
+                new ChronixCore.Model.RolePermission { RoleId = role.Id, PermissionId = ChronixCore.Model.Permissions.SendMessages },
+                new ChronixCore.Model.RolePermission { RoleId = role.Id, PermissionId = ChronixCore.Model.Permissions.CreateInvite }
+            );
+        }
+
+        if (serverIdsWithoutDefaultRole.Count > 0)
+            await db.SaveChangesAsync();
     }
 }

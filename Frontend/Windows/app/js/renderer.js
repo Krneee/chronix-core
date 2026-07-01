@@ -45,6 +45,7 @@ let myServers = [];
 let activeServerId = null;
 let activeServer = null;
 let isOwner = false;
+let myPermissions = new Set(); // effective permission ids for the current user in the active server
 let contextChannelId = null;
 let contextChannelName = null;
 let pendingChannelType = 0;
@@ -575,6 +576,7 @@ async function selectServer(server) {
     activeServer = server;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     isOwner = !!(me && server.ownerId === me.id);
+    await loadMyPermissions(server.id);
 
     const nameEl = document.getElementById("server-name-label");
     if (nameEl) nameEl.innerHTML = `${escapeHtml(server.name)} <span class="caret">▾</span>`;
@@ -597,6 +599,386 @@ async function loadServerMembers(serverId) {
     } catch (err) {
         memberListEl.innerHTML = `<div class="member">Error: ${escapeHtml(err.message)}</div>`;
     }
+}
+
+// ── Roles, member-role assignment & bans ─────────────────────────────────────
+
+async function loadMyPermissions(serverId) {
+    try {
+        const perms = await api.get(`/servers/${serverId}/members/me/permissions`);
+        myPermissions = new Set(perms);
+    } catch (err) {
+        myPermissions = new Set();
+    }
+}
+
+function canManageRoles() { return isOwner || myPermissions.has("administrator"); }
+function canAssignRoles() { return isOwner || myPermissions.has("administrator") || myPermissions.has("manage_roles"); }
+function canKickMembers() { return isOwner || myPermissions.has("administrator") || myPermissions.has("kick_members"); }
+function canBanMembers() { return isOwner || myPermissions.has("administrator") || myPermissions.has("ban_members"); }
+
+const PERMISSION_DEFS = [
+    { id: "send_messages",   label: "Nachrichten schreiben" },
+    { id: "delete_messages", label: "Nachrichten von anderen löschen" },
+    { id: "manage_roles",    label: "Rollen von anderen ändern" },
+    { id: "manage_channels", label: "Channels erstellen/löschen" },
+    { id: "kick_members",    label: "Mitglieder kicken" },
+    { id: "ban_members",     label: "Mitglieder bannen" },
+    { id: "create_invite",   label: "Leute einladen" },
+    { id: "manage_server",   label: "Server-Einstellungen ändern (Name/Foto)" },
+    { id: "administrator",   label: "Administrator (alles außer Owner-Rechte entziehen)" },
+];
+
+let rolesModalRoles = [];
+let rolesModalSelectedRoleId = null;
+
+function openRolesModal(initialTab = "roles") {
+    closeServerMenu();
+    if (!activeServerId) { alert("Select a server first."); return; }
+    document.getElementById("server-roles-modal").style.display = "flex";
+    switchRolesModalTab(initialTab);
+    loadRolesList();
+    renderRolesModalMembers();
+}
+
+function closeRolesModal() {
+    document.getElementById("server-roles-modal").style.display = "none";
+}
+
+function switchRolesModalTab(tab) {
+    document.querySelectorAll(".roles-modal-tab").forEach((el) => {
+        el.style.background = el.dataset.tab === tab ? "#2a2e44" : "transparent";
+    });
+    document.querySelectorAll(".roles-modal-panel").forEach((el) => {
+        el.style.display = el.dataset.panel === tab ? "block" : "none";
+    });
+    const titles = { roles: "Rollen", members: "Mitglieder", bans: "Bans" };
+    document.getElementById("roles-modal-title").textContent = titles[tab] || "";
+    if (tab === "bans") renderBansList();
+}
+
+async function loadRolesList() {
+    try {
+        rolesModalRoles = await api.get(`/roles?serverId=${activeServerId}`);
+    } catch (err) {
+        rolesModalRoles = [];
+    }
+    renderRoleList();
+}
+
+function renderRoleList() {
+    const el = document.getElementById("role-list");
+    el.innerHTML = "";
+    rolesModalRoles.slice().sort((a, b) => a.position - b.position).forEach((r) => {
+        const item = document.createElement("div");
+        item.style.cssText = `padding:8px 10px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:8px; font-size:13px; ${r.id === rolesModalSelectedRoleId ? "background:#2a2e44;" : ""}`;
+        const dot = document.createElement("span");
+        dot.style.cssText = `width:10px; height:10px; border-radius:50%; display:inline-block; background:${r.color};`;
+        item.appendChild(dot);
+        const label = document.createElement("span");
+        label.textContent = r.name + (r.isDefault ? " (Standard)" : "");
+        item.appendChild(label);
+        item.addEventListener("click", () => selectRole(r.id));
+        el.appendChild(item);
+    });
+    document.getElementById("role-create-btn").style.display = canManageRoles() ? "block" : "none";
+}
+
+async function selectRole(roleId) {
+    rolesModalSelectedRoleId = roleId;
+    renderRoleList();
+    const role = rolesModalRoles.find((r) => r.id === roleId);
+    if (!role) return;
+    let perms = [];
+    try { perms = await api.get(`/roles/${roleId}/permissions`); } catch (_) {}
+    renderRoleEditor(role, new Set(perms));
+}
+
+function renderRoleEditor(role, permSet) {
+    const readOnly = !canManageRoles();
+    const el = document.getElementById("role-editor");
+    el.innerHTML = `
+        <label class="settings-label" style="color:#aab; font-size:12px;">Name</label>
+        <input id="role-name-input" type="text" maxlength="64" ${readOnly ? "disabled" : ""}
+               style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box; margin-bottom:12px;" />
+        <label class="settings-label" style="color:#aab; font-size:12px;">Farbe</label>
+        <input id="role-color-input" type="color" ${readOnly ? "disabled" : ""}
+               style="display:block; margin-bottom:14px; width:60px; height:30px; border:none; background:none; cursor:pointer;" />
+        <label class="settings-label" style="color:#aab; font-size:12px;">Berechtigungen</label>
+        <div id="role-permissions-list" style="display:flex; flex-direction:column; gap:6px; margin:8px 0 14px;"></div>
+        <div id="role-editor-error" style="color:#ff5c5c; font-size:12px; min-height:16px;"></div>
+        <div style="display:flex; gap:8px;">
+            ${readOnly ? "" : `<button id="role-save-btn" class="btn-primary">Speichern</button>`}
+            ${(!role.isDefault && !readOnly) ? `<button id="role-delete-btn" class="btn-danger-outline">Löschen</button>` : ""}
+        </div>
+    `;
+    // Set via properties (not HTML attributes) so role names/colors can never break out of markup.
+    document.getElementById("role-name-input").value = role.name;
+    document.getElementById("role-color-input").value = role.color;
+
+    const permsListEl = document.getElementById("role-permissions-list");
+    PERMISSION_DEFS.forEach((p) => {
+        const row = document.createElement("label");
+        row.style.cssText = "display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.dataset.perm = p.id;
+        cb.checked = permSet.has(p.id);
+        cb.disabled = readOnly;
+        row.appendChild(cb);
+        const span = document.createElement("span");
+        span.textContent = p.label;
+        row.appendChild(span);
+        permsListEl.appendChild(row);
+    });
+
+    if (!readOnly) {
+        document.getElementById("role-save-btn").addEventListener("click", () => saveRole(role.id));
+        const delBtn = document.getElementById("role-delete-btn");
+        if (delBtn) delBtn.addEventListener("click", () => deleteRole(role.id));
+    }
+}
+
+async function saveRole(roleId) {
+    const errEl = document.getElementById("role-editor-error");
+    const name = document.getElementById("role-name-input").value.trim();
+    const color = document.getElementById("role-color-input").value;
+    if (name.length < 1) { errEl.textContent = "Name darf nicht leer sein."; return; }
+    const role = rolesModalRoles.find((r) => r.id === roleId);
+    const checkedPerms = [...document.querySelectorAll('#role-permissions-list input[type="checkbox"]:checked')]
+        .map((cb) => cb.dataset.perm);
+    try {
+        await api.put(`/roles/${roleId}`, { serverId: activeServerId, name, color, position: role.position, isDefault: role.isDefault });
+        await api.put(`/roles/${roleId}/permissions`, { permissionIds: checkedPerms });
+        await loadRolesList();
+        await selectRole(roleId);
+    } catch (err) {
+        errEl.textContent = `Konnte nicht speichern: ${err.message}`;
+    }
+}
+
+async function deleteRole(roleId) {
+    if (!confirm("Diese Rolle wirklich löschen?")) return;
+    try {
+        await api.delete(`/roles/${roleId}`);
+        rolesModalSelectedRoleId = null;
+        document.getElementById("role-editor").innerHTML = `<div style="color:#8a93a6;">Wähle eine Rolle aus oder erstelle eine neue.</div>`;
+        await loadRolesList();
+    } catch (err) {
+        alert(`Konnte Rolle nicht löschen: ${err.message}`);
+    }
+}
+
+async function createRole() {
+    try {
+        const position = rolesModalRoles.length;
+        const created = await api.post("/roles", { serverId: activeServerId, name: "Neue Rolle", color: "#5865f2", position, isDefault: false });
+        await loadRolesList();
+        await selectRole(created.id);
+    } catch (err) {
+        alert(`Konnte Rolle nicht erstellen: ${err.message}`);
+    }
+}
+
+async function renderRolesModalMembers() {
+    const listEl = document.getElementById("roles-member-list");
+    let members = [];
+    try {
+        members = await api.get(`/servers/${activeServerId}/members`);
+    } catch (err) {
+        listEl.innerHTML = `<div style="color:#ff5c5c;">${escapeHtml(err.message)}</div>`;
+        return;
+    }
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    listEl.innerHTML = "";
+    members.forEach((m) => {
+        const u = m.user;
+        const name = m.nickname || u.displayName || u.username;
+        const isOwnerRow = !!(activeServer && u.id === activeServer.ownerId);
+        const isSelf = !!(me && u.id === me.id);
+
+        const row = document.createElement("div");
+        row.style.cssText = "padding:8px 0; border-bottom:1px solid #2a2e44;";
+
+        const top = document.createElement("div");
+        top.style.cssText = "display:flex; align-items:center; gap:10px;";
+
+        const nameWrap = document.createElement("div");
+        nameWrap.style.cssText = "flex:1; display:flex; align-items:center; gap:8px;";
+        const nameStrong = document.createElement("strong");
+        nameStrong.textContent = name;
+        nameWrap.appendChild(nameStrong);
+        if (isOwnerRow) {
+            const badge = document.createElement("span");
+            badge.style.cssText = "font-size:11px; color:#f5b942;";
+            badge.textContent = "Owner";
+            nameWrap.appendChild(badge);
+        }
+        top.appendChild(nameWrap);
+
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex; gap:6px;";
+
+        if (!isOwnerRow && canAssignRoles()) {
+            const rolesBtn = document.createElement("button");
+            rolesBtn.className = "btn-secondary";
+            rolesBtn.style.cssText = "font-size:12px; padding:5px 10px;";
+            rolesBtn.textContent = "Rollen";
+            rolesBtn.addEventListener("click", () => toggleMemberRolesEditor(u.id, row));
+            actions.appendChild(rolesBtn);
+        }
+        if (!isOwnerRow && !isSelf && canKickMembers()) {
+            const kickBtn = document.createElement("button");
+            kickBtn.className = "btn-secondary";
+            kickBtn.style.cssText = "font-size:12px; padding:5px 10px;";
+            kickBtn.textContent = "Kick";
+            kickBtn.addEventListener("click", () => kickMember(u.id, name));
+            actions.appendChild(kickBtn);
+        }
+        if (!isOwnerRow && !isSelf && canBanMembers()) {
+            const banBtn = document.createElement("button");
+            banBtn.className = "btn-danger-outline";
+            banBtn.style.cssText = "font-size:12px; padding:5px 10px;";
+            banBtn.textContent = "Bannen";
+            banBtn.addEventListener("click", () => banMember(u.id, name));
+            actions.appendChild(banBtn);
+        }
+        top.appendChild(actions);
+        row.appendChild(top);
+        listEl.appendChild(row);
+    });
+}
+
+async function toggleMemberRolesEditor(userId, rowEl) {
+    const existing = rowEl.querySelector(".member-roles-editor");
+    if (existing) { existing.remove(); return; }
+
+    const panel = document.createElement("div");
+    panel.className = "member-roles-editor";
+    panel.style.cssText = "margin:8px 0 4px; padding:10px; background:#181a29; border-radius:8px;";
+    panel.innerHTML = `<div style="color:#8a93a6; font-size:12px;">Lade…</div>`;
+    rowEl.appendChild(panel);
+
+    let assignedRoleIds = [];
+    try { assignedRoleIds = await api.get(`/servers/${activeServerId}/members/${userId}/roles`); } catch (_) {}
+
+    const assignable = rolesModalRoles.filter((r) => !r.isDefault);
+    panel.innerHTML = "";
+    if (assignable.length === 0) {
+        panel.innerHTML = `<div style="color:#8a93a6; font-size:12px;">Keine zuweisbaren Rollen vorhanden. Erstelle zuerst eine Rolle.</div>`;
+        return;
+    }
+    assignable.forEach((r) => {
+        const row = document.createElement("label");
+        row.style.cssText = "display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; margin-bottom:4px;";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.dataset.roleId = String(r.id);
+        cb.checked = assignedRoleIds.includes(r.id);
+        row.appendChild(cb);
+        const dot = document.createElement("span");
+        dot.style.cssText = `width:9px; height:9px; border-radius:50%; display:inline-block; background:${r.color};`;
+        row.appendChild(dot);
+        const span = document.createElement("span");
+        span.textContent = r.name;
+        row.appendChild(span);
+        panel.appendChild(row);
+    });
+
+    const errEl = document.createElement("div");
+    errEl.style.cssText = "color:#ff5c5c; font-size:12px; min-height:16px; margin-top:4px;";
+    panel.appendChild(errEl);
+
+    const saveBtn = document.createElement("button");
+    saveBtn.className = "btn-primary";
+    saveBtn.style.cssText = "margin-top:4px; padding:6px 12px; font-size:12px;";
+    saveBtn.textContent = "Speichern";
+    saveBtn.addEventListener("click", async () => {
+        const roleIds = [...panel.querySelectorAll('input[type="checkbox"]:checked')]
+            .map((cb) => parseInt(cb.dataset.roleId, 10));
+        try {
+            await api.put(`/servers/${activeServerId}/members/${userId}/roles`, { roleIds });
+            panel.remove();
+        } catch (err) {
+            errEl.textContent = `Konnte Rollen nicht speichern: ${err.message}`;
+        }
+    });
+    panel.appendChild(saveBtn);
+}
+
+async function kickMember(userId, name) {
+    if (!confirm(`"${name}" wirklich vom Server entfernen?`)) return;
+    try {
+        await api.delete(`/servers/${activeServerId}/members/${userId}`);
+        await renderRolesModalMembers();
+        await loadServerMembers(activeServerId);
+    } catch (err) {
+        alert(`Konnte Mitglied nicht kicken: ${err.message}`);
+    }
+}
+
+async function banMember(userId, name) {
+    if (!confirm(`"${name}" wirklich bannen? Diese Person kann dem Server nicht mehr beitreten, bis sie entbannt wird.`)) return;
+    try {
+        await api.post(`/servers/${activeServerId}/bans/${userId}`, {});
+        await renderRolesModalMembers();
+        await loadServerMembers(activeServerId);
+        await renderBansList();
+    } catch (err) {
+        alert(`Konnte Mitglied nicht bannen: ${err.message}`);
+    }
+}
+
+async function renderBansList() {
+    const listEl = document.getElementById("server-bans-list");
+    if (!canBanMembers()) {
+        listEl.innerHTML = `<div style="color:#8a93a6;">Du hast keine Berechtigung, Bans zu sehen.</div>`;
+        return;
+    }
+    let bans = [];
+    try {
+        bans = await api.get(`/servers/${activeServerId}/bans`);
+    } catch (err) {
+        listEl.innerHTML = `<div style="color:#ff5c5c;">${escapeHtml(err.message)}</div>`;
+        return;
+    }
+    if (bans.length === 0) {
+        listEl.innerHTML = `<div style="color:#8a93a6;">Keine gebannten Nutzer.</div>`;
+        return;
+    }
+    listEl.innerHTML = "";
+    bans.forEach((b) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid #2a2e44;";
+
+        const info = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = b.username;
+        info.appendChild(strong);
+        if (b.reason) {
+            const reasonEl = document.createElement("div");
+            reasonEl.style.cssText = "font-size:12px; color:#8a93a6;";
+            reasonEl.textContent = b.reason;
+            info.appendChild(reasonEl);
+        }
+        row.appendChild(info);
+
+        const unbanBtn = document.createElement("button");
+        unbanBtn.className = "btn-secondary";
+        unbanBtn.style.cssText = "font-size:12px; padding:5px 10px;";
+        unbanBtn.textContent = "Entbannen";
+        unbanBtn.addEventListener("click", async () => {
+            try {
+                await api.delete(`/servers/${activeServerId}/bans/${b.userId}`);
+                await renderBansList();
+            } catch (err) {
+                alert(`Konnte nicht entbannen: ${err.message}`);
+            }
+        });
+        row.appendChild(unbanBtn);
+
+        listEl.appendChild(row);
+    });
 }
 
 function renderServerMembers(members) {
@@ -1176,9 +1558,19 @@ document.getElementById("server-options-btn").addEventListener("click", toggleSe
 document.getElementById("server-edit-btn").addEventListener("click", openEditServerModal);
 document.getElementById("channel-delete-btn").addEventListener("click", deleteCurrentChannel);
 document.getElementById("server-delete-btn").addEventListener("click", deleteServer);
+document.getElementById("server-roles-btn").addEventListener("click", () => openRolesModal("roles"));
 document.getElementById("edit-server-submit").addEventListener("click", submitEditServer);
 document.getElementById("edit-server-cancel").addEventListener("click", closeEditServerModal);
 document.getElementById("edit-server-name").addEventListener("keydown", (e) => { if (e.key === "Enter") submitEditServer(); });
+
+document.getElementById("roles-modal-close").addEventListener("click", closeRolesModal);
+document.querySelectorAll(".roles-modal-tab").forEach((el) => {
+    el.addEventListener("click", () => switchRolesModalTab(el.dataset.tab));
+});
+document.getElementById("role-create-btn").addEventListener("click", createRole);
+document.getElementById("server-roles-modal").addEventListener("click", (e) => {
+    if (e.target.id === "server-roles-modal") closeRolesModal();
+});
 
 // Close the server menu when clicking elsewhere.
 document.addEventListener("click", (e) => {
