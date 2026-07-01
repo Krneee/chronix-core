@@ -3,6 +3,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
+import ScreenHeader from "../components/ScreenHeader";
 import { friendshipsApi } from "../api/friendships";
 import { usePresence } from "../realtime/PresenceContext";
 import { statusLabel } from "../theme/theme";
@@ -38,10 +39,7 @@ export default function DirectMessagesScreen({ navigation }) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <View style={styles.header}>
-                <Text style={styles.eyebrow}>Conversations</Text>
-                <Text style={styles.title}>Messages</Text>
-            </View>
+            <ScreenHeader eyebrow="Conversations" title="Messages" />
 
             {isLoading ? (
                 <ActivityIndicator color={colors.accentStart} style={{ marginTop: 24 }} />
