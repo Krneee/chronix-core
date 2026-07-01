@@ -53,8 +53,7 @@ let activeChannelId = null;
 let msgHub = null;
 let serverMembers = []; // members of the active server, used for @-mention autocomplete/highlighting
 let reactionsByMessage = {};     // messageId -> [{ id, messageId, userId, username, emoji }]
-let incomingOffer = null;        // pending incoming DM call offer received on the server view
-const incomingCandidates = [];   // ICE candidates buffered until the call is accepted/forwarded
+let incomingRing = null;         // { conversationId, fromUserId } — pending incoming DM call ring on the server view
 const renderedMsgIds = new Set();
 const MSG_HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 const serverRailItems = document.getElementById("server-rail-items");
@@ -273,59 +272,52 @@ function getMsgHub() {
         }
     });
 
-    // Incoming 1:1 calls can arrive while we're on the server view (not in any DM).
-    // Show the ringing card here too, buffering ICE candidates so the call still
-    // connects once we hand off to the DM page on accept.
-    msgHub.on("ReceiveOffer", (o) => onIncomingCallOffer(o));
-    msgHub.on("ReceiveIceCandidate", ({ candidate }) => {
-        if (candidate && incomingOffer) incomingCandidates.push(candidate);
-    });
+    // Incoming 1:1/group calls can arrive while we're on the server view (not in
+    // any DM). Show the ringing card here too; on accept we hand off to the DM
+    // page, which has the full WebRTC machinery to actually join the call.
+    msgHub.on("IncomingCallRing", (o) => onIncomingCallRing(o));
     // Caller cancelled before we answered — stop ringing here on the server view.
-    msgHub.on("CallEnded", () => {
-        incomingOffer = null;
-        incomingCandidates.length = 0;
+    msgHub.on("CallEnded", ({ fromUserId }) => {
+        if (!incomingRing || String(incomingRing.fromUserId) !== String(fromUserId)) return;
+        incomingRing = null;
         if (window.ChronixCallUI) window.ChronixCallUI.hideIncoming();
     });
     return msgHub;
 }
 
-function onIncomingCallOffer({ channelId, fromUserId, sdpOffer }) {
-    incomingOffer = { channelId, fromUserId, sdpOffer };
-    incomingCandidates.length = 0;
+function onIncomingCallRing({ conversationId, fromUserId }) {
+    incomingRing = { conversationId, fromUserId };
     if (!window.ChronixCallUI) return;
     api.get(`/users/${fromUserId}`)
         .then((u) => window.ChronixCallUI.showIncoming({
             name: u.displayName || u.username,
             avatarUrl: u.avatarUrl || null,
-            onAccept: acceptIncomingCall,
-            onDecline: declineIncomingCall,
+            onAccept: acceptIncomingRing,
+            onDecline: declineIncomingRing,
         }))
         .catch(() => window.ChronixCallUI.showIncoming({
             name: `User ${fromUserId}`,
-            onAccept: acceptIncomingCall,
-            onDecline: declineIncomingCall,
+            onAccept: acceptIncomingRing,
+            onDecline: declineIncomingRing,
         }));
 }
 
-// Hand the accepted call (offer + buffered candidates) to the DM page, which has
-// the full WebRTC machinery to answer it, then navigate there.
-function acceptIncomingCall() {
-    if (!incomingOffer) return;
-    const fromUserId = incomingOffer.fromUserId;
-    const payload = { ...incomingOffer, candidates: incomingCandidates.slice() };
-    try { sessionStorage.setItem("chronix_incoming_call", JSON.stringify(payload)); } catch (_) {}
-    incomingOffer = null;
-    incomingCandidates.length = 0;
+// Hand the accepted ring to the DM page, which has the full WebRTC machinery
+// to actually join the call, then navigate there.
+function acceptIncomingRing() {
+    if (!incomingRing) return;
+    const { conversationId, fromUserId } = incomingRing;
+    try { sessionStorage.setItem("chronix_incoming_call", JSON.stringify({ conversationId, fromUserId })); } catch (_) {}
+    incomingRing = null;
     safeNavigate(`html/directmessages/directmessages.html?friendId=${fromUserId}`, { force: true });
 }
 
-function declineIncomingCall() {
+function declineIncomingRing() {
     // Tell the caller we declined so their "Calling…" UI clears.
-    if (incomingOffer) {
-        getMsgHub().invoke("EndCall", String(incomingOffer.channelId), String(incomingOffer.fromUserId)).catch(() => {});
+    if (incomingRing) {
+        getMsgHub().invoke("EndCall", String(incomingRing.conversationId), String(incomingRing.fromUserId)).catch(() => {});
     }
-    incomingOffer = null;
-    incomingCandidates.length = 0;
+    incomingRing = null;
 }
 
 // Pop a top-center toast for an incoming message, unless it's our own or we're

@@ -61,6 +61,9 @@
 
         <nav class="icon-rail" id="dm-rail">
             <div class="rail-icon active" id="dm-home-toggle" title="Back to servers">💬</div>
+            <div id="dm-rail-items" style="display:contents"></div>
+            <div class="rail-spacer"></div>
+            <div class="rail-icon add" id="add-group-btn" title="Gruppenchat erstellen">+</div>
         </nav>
 
         <main class="chat-area">
@@ -70,6 +73,7 @@
                     <div class="chat-subtitle" id="dm-chat-subtitle">Select a friend to start chatting.</div>
                 </div>
                 <div class="chat-header-actions">
+                    <button class="icon-btn" id="dm-add-member-btn" title="Mitglied hinzufügen" style="display:none;">➕</button>
                     <button class="icon-btn" id="dm-call-btn" title="Start voice call">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
@@ -80,6 +84,7 @@
                         <div id="dm-options-menu" style="display:none; position:absolute; top:100%; right:0; min-width:200px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:500; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
                             <div id="dm-remove-friend-btn" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px; white-space:nowrap;">🗑️ Freund entfernen</div>
                             <div id="dm-block-friend-btn" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#ff6b6b; font-size:14px; white-space:nowrap;">🚫 Nutzer blockieren</div>
+                            <div id="dm-leave-group-btn" style="display:none; padding:8px 10px; border-radius:6px; cursor:pointer; color:#ff6b6b; font-size:14px; white-space:nowrap;">🚪 Gruppe verlassen</div>
                         </div>
                     </div>
                 </div>
@@ -88,12 +93,15 @@
             <!-- Active/ringing DM call -->
             <div class="dm-call-bar" id="dm-call-bar" style="display:none; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; background:#1f2233; color:#fff;">
                 <span id="dm-call-status">In call</span>
-                <button class="icon-btn" id="dm-hangup-btn" title="End call" style="color:#ff5c5c;">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
-                        <line x1="23" y1="1" x2="1" y2="23"/>
-                    </svg>
-                </button>
+                <div style="display:flex; gap:8px;">
+                    <button class="icon-btn" id="dm-call-invite-btn" title="Freund einladen" style="display:none;">➕</button>
+                    <button class="icon-btn" id="dm-hangup-btn" title="End call" style="color:#ff5c5c;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+                            <line x1="23" y1="1" x2="1" y2="23"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             <!-- Incoming DM call prompt -->
@@ -157,6 +165,22 @@
         <div class="dm-list" id="server-list"></div>
     </footer>
 
+</div>
+
+<!-- Reusable friend picker: create a group, add a member, or invite someone to a call -->
+<div id="friend-picker-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1300; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:340px; max-height:75vh; display:flex; flex-direction:column; color:#fff;">
+        <h3 id="friend-picker-title" style="margin:0 0 6px;">Freunde auswählen</h3>
+        <div id="friend-picker-hint" style="font-size:12px; color:#8a93a6; margin-bottom:10px;"></div>
+        <input id="friend-picker-group-name" type="text" placeholder="Gruppenname (optional)" maxlength="100"
+               style="display:none; width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box; margin-bottom:10px;" />
+        <div id="friend-picker-list" style="overflow:auto; flex:1; margin-bottom:10px; min-height:40px;"></div>
+        <div id="friend-picker-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-bottom:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button id="friend-picker-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;">Abbrechen</button>
+            <button id="friend-picker-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">OK</button>
+        </div>
+    </div>
 </div>
 
 <script>

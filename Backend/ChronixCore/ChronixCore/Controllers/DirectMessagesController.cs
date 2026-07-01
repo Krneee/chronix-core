@@ -113,6 +113,70 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             new DirectConversationDto(group.Id, group.IsGroup, group.GroupName, group.CreatedAt, groupMembers));
     }
 
+    // ── POST /api/dm/conversations/{conversationId}/members ──────────────────
+    // Adds a friend to an existing group conversation. Only group conversations
+    // support this — 1:1 conversations are escalated into a new group instead
+    // (see CreateConversation) so their fixed two-member shape is never mutated.
+    public record AddConversationMemberRequest([Required] int UserId);
+
+    [HttpPost("conversations/{conversationId:int}/members")]
+    public async Task<IActionResult> AddMember(int conversationId, AddConversationMemberRequest req)
+    {
+        var userId = User.GetUserId();
+        var conversation = await db.DirectConversations.FindAsync(conversationId);
+        if (conversation is null) return NotFound();
+        if (!conversation.IsGroup) return BadRequest("Only group conversations can have members added.");
+        if (!await IsMemberAsync(conversationId, userId)) return Forbid();
+
+        if (!await db.Users.AnyAsync(u => u.Id == req.UserId))
+            return NotFound("User not found.");
+        if (await IsMemberAsync(conversationId, req.UserId))
+            return Conflict("User is already a member of this conversation.");
+
+        var now = DateTime.UtcNow;
+        db.DirectConversationMembers.Add(new DirectConversationMember
+        {
+            ConversationId = conversationId,
+            UserId = req.UserId,
+            JoinedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        var dto = await db.GetConversationsByUserAsync(userId);
+        var updated = dto.First(c => c.Id == conversationId);
+
+        // Live-update everyone already in the conversation, and let the newly
+        // added member know this conversation now exists for them.
+        await hub.Clients.Group(Group(conversationId)).SendAsync("ConversationMemberAdded", updated);
+        await hub.Clients.User(req.UserId.ToString()).SendAsync("AddedToConversation", updated);
+
+        return Ok(updated);
+    }
+
+    // ── DELETE /api/dm/conversations/{conversationId}/members/{userId} ───────
+    // Leaves a group conversation. Only the member themself may remove their own membership.
+    [HttpDelete("conversations/{conversationId:int}/members/{userId:int}")]
+    public async Task<IActionResult> RemoveMember(int conversationId, int userId)
+    {
+        var currentUserId = User.GetUserId();
+        if (userId != currentUserId) return Forbid();
+
+        var conversation = await db.DirectConversations.FindAsync(conversationId);
+        if (conversation is null) return NotFound();
+        if (!conversation.IsGroup) return BadRequest("Only group conversations can be left.");
+
+        var member = await db.DirectConversationMembers
+            .FirstOrDefaultAsync(m => m.ConversationId == conversationId && m.UserId == userId);
+        if (member is null) return NotFound();
+
+        db.DirectConversationMembers.Remove(member);
+        await db.SaveChangesAsync();
+
+        await hub.Clients.Group(Group(conversationId)).SendAsync("ConversationMemberRemoved", new { conversationId, userId });
+
+        return NoContent();
+    }
+
     // ── GET /api/dm/conversations/{conversationId}/messages ───────────────────
     // Newest first; pass ?before={messageId} to page backwards.
     [HttpGet("conversations/{conversationId:int}/messages")]
