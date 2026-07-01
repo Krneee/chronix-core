@@ -5,12 +5,13 @@ const http = require("http");
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_SCOPE = "openid email profile";
 
-const MICROSOFT_AUTH_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
-const MICROSOFT_SCOPE = "openid email profile offline_access";
-// Microsoft's own placeholder redirect URI for native/desktop apps — the sign-in
-// page finishes by navigating here with the auth code in the query string, which
-// we watch for from inside the embedded window instead of needing a listener.
-const MICROSOFT_NATIVE_REDIRECT = "https://login.microsoftonline.com/common/oauth2/nativeclient";
+const GITHUB_AUTH_URL = "https://github.com/login/oauth/authorize";
+const GITHUB_SCOPE = "read:user user:email";
+// GitHub needs one fixed, pre-registered callback URL (no dynamic ports like the
+// Google loopback flow) but it doesn't need to actually resolve to anything — we
+// intercept the navigation to it from inside the embedded sign-in window before
+// Electron ever tries to load it.
+const GITHUB_REDIRECT = "https://chronixcore.app/oauth/callback";
 
 const OAUTH_TIMEOUT_MS = 3 * 60 * 1000;
 
@@ -88,20 +89,17 @@ function runGoogleAuth(clientId, codeChallenge, state) {
     });
 }
 
-// Microsoft (unlike Google) allows sign-in inside an embedded browser window,
-// so this opens one directly inside the app and watches its navigation for
-// the native-client redirect that carries the auth code.
-function runMicrosoftAuth(clientId, codeChallenge, state) {
+// GitHub allows sign-in inside an embedded browser window and doesn't support
+// PKCE — this opens one directly inside the app and watches its navigation for
+// our placeholder redirect URL, which carries the auth code once the user
+// approves access.
+function runGitHubAuth(clientId, state) {
     return new Promise((resolve, reject) => {
-        const authUrl = new URL(MICROSOFT_AUTH_URL);
+        const authUrl = new URL(GITHUB_AUTH_URL);
         authUrl.searchParams.set("client_id", clientId);
-        authUrl.searchParams.set("redirect_uri", MICROSOFT_NATIVE_REDIRECT);
-        authUrl.searchParams.set("response_type", "code");
-        authUrl.searchParams.set("scope", MICROSOFT_SCOPE);
-        authUrl.searchParams.set("code_challenge", codeChallenge);
-        authUrl.searchParams.set("code_challenge_method", "S256");
+        authUrl.searchParams.set("redirect_uri", GITHUB_REDIRECT);
+        authUrl.searchParams.set("scope", GITHUB_SCOPE);
         authUrl.searchParams.set("state", state);
-        authUrl.searchParams.set("response_mode", "query");
 
         const authWindow = new BrowserWindow({
             width: 500,
@@ -118,8 +116,8 @@ function runMicrosoftAuth(clientId, codeChallenge, state) {
             reject(new Error("Sign-in timed out."));
         }, OAUTH_TIMEOUT_MS);
 
-        function handleNavigation(navigatedUrl) {
-            if (settled || !navigatedUrl.startsWith(MICROSOFT_NATIVE_REDIRECT)) return;
+        function handleRedirect(navigatedUrl) {
+            if (settled || !navigatedUrl || !navigatedUrl.startsWith(GITHUB_REDIRECT)) return;
 
             const parsed = new URL(navigatedUrl);
             const code = parsed.searchParams.get("code");
@@ -135,12 +133,15 @@ function runMicrosoftAuth(clientId, codeChallenge, state) {
             } else if (!code || returnedState !== state) {
                 reject(new Error("Sign-in was cancelled or invalid."));
             } else {
-                resolve({ code, redirectUri: MICROSOFT_NATIVE_REDIRECT });
+                resolve({ code, redirectUri: GITHUB_REDIRECT });
             }
         }
 
-        authWindow.webContents.on("will-redirect", (_event, navigatedUrl) => handleNavigation(navigatedUrl));
-        authWindow.webContents.on("did-navigate", (_event, navigatedUrl) => handleNavigation(navigatedUrl));
+        authWindow.webContents.on("will-redirect", (_event, navigatedUrl) => handleRedirect(navigatedUrl));
+        authWindow.webContents.on("did-navigate", (_event, navigatedUrl) => handleRedirect(navigatedUrl));
+        // GITHUB_REDIRECT doesn't resolve to a real page, so the final hop
+        // usually shows up as a failed load rather than a successful navigation.
+        authWindow.webContents.on("did-fail-load", (_event, _code, _desc, validatedUrl) => handleRedirect(validatedUrl));
 
         authWindow.on("closed", () => {
             if (settled) return;
@@ -162,7 +163,7 @@ app.whenReady().then(() => {
 
     ipcMain.handle("oauth-authorize", (_event, { provider, clientId, codeChallenge, state }) => {
         if (provider === "google") return runGoogleAuth(clientId, codeChallenge, state);
-        if (provider === "microsoft") return runMicrosoftAuth(clientId, codeChallenge, state);
+        if (provider === "github") return runGitHubAuth(clientId, state);
         return Promise.reject(new Error(`Unsupported sign-in provider '${provider}'.`));
     });
 

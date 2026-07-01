@@ -1,4 +1,4 @@
-// Google/Microsoft sign-in. The actual browser/redirect handling happens in
+// Google/GitHub sign-in. The actual browser/redirect handling happens in
 // the main process (see main.js + preload.js) — this just runs the PKCE math
 // and the token exchange, then reuses the exact same "we're logged in" path
 // as the email/password form in auth.js.

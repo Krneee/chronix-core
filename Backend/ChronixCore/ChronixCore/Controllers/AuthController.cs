@@ -201,6 +201,7 @@ public record AuthResponse(string Token, UserDto User);
 
 public record OAuthLoginRequest(
     [Required] string Code,
-    [Required] string CodeVerifier,
+    // Only Google uses PKCE; GitHub's plain OAuth2 flow doesn't need it.
+    string? CodeVerifier,
     [Required] string RedirectUri
 );
