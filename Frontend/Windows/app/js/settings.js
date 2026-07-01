@@ -52,15 +52,28 @@ document.querySelectorAll(".theme-card").forEach((card) => {
 document.getElementById("logout-btn").addEventListener("click", () => {
     localStorage.removeItem("chronix_token");
     localStorage.removeItem("chronix_user");
-    window.location.href = "../login/login.html";
+    if (window.parent !== window) {
+        window.parent.postMessage({ type: 'logout' }, '*');
+    } else {
+        window.location.href = "../login/login.html";
+    }
 });
 
 document.getElementById("close-settings").addEventListener("click", () => {
-    window.history.back();
+    if (window.parent !== window) {
+        window.parent.postMessage({ type: 'navigate', url: 'index.html' }, '*');
+    } else {
+        window.history.back();
+    }
 });
 
 window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") window.history.back();
+    if (e.key !== "Escape") return;
+    if (window.parent !== window) {
+        window.parent.postMessage({ type: 'navigate', url: 'index.html' }, '*');
+    } else {
+        window.history.back();
+    }
 });
 
 // ── Profile picture ──────────────────────────────────────────────────────────

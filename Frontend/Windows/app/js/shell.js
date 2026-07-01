@@ -1,0 +1,118 @@
+const mainFrame = document.getElementById('main-frame');
+const overlayFrame = document.getElementById('overlay-frame');
+const shellBar = document.getElementById('shell-bar');
+const barLabel = document.getElementById('bar-label');
+const barDetail = document.getElementById('bar-detail');
+const barMuteBtn = document.getElementById('bar-mute-btn');
+const barLeaveBtn = document.getElementById('bar-leave-btn');
+
+let voiceActive = false;
+let callActive = false;
+let voiceChannelName = '';
+let callPartnerName = '';
+let mutedLocally = false;
+let currentMode = null; // 'voice' | 'call'
+
+function updateBar() {
+    if (voiceActive) {
+        currentMode = 'voice';
+        shellBar.className = 'active voice';
+        barLabel.textContent = 'Voice verbunden';
+        barDetail.textContent = voiceChannelName ? `#${voiceChannelName}` : '';
+        barMuteBtn.style.display = '';
+        barLeaveBtn.textContent = 'Verlassen';
+    } else if (callActive) {
+        currentMode = 'call';
+        shellBar.className = 'active call';
+        barLabel.textContent = 'Im Anruf';
+        barDetail.textContent = callPartnerName;
+        barMuteBtn.style.display = 'none';
+        barLeaveBtn.textContent = 'Auflegen';
+    } else {
+        currentMode = null;
+        shellBar.className = '';
+    }
+}
+
+function showOverlay(url) {
+    overlayFrame.src = url;
+    overlayFrame.classList.add('active');
+}
+
+function hideOverlay() {
+    overlayFrame.classList.remove('active');
+}
+
+function handleNavigate(url) {
+    if (!url) return;
+    // Strip leading relative path segments so all URLs are relative to app root
+    const normalized = url.replace(/^(\.\.\/)+(\.\.\/)*/, '').replace(/^\.\//, '');
+
+    if (normalized.startsWith('html/login/') || normalized.startsWith('html/register/')) {
+        hideOverlay();
+        mainFrame.src = normalized;
+    } else if (normalized === 'index.html' || normalized.startsWith('index.html?') || normalized === '') {
+        // Go back to the main server view without reloading it
+        hideOverlay();
+    } else {
+        // DMs, settings, etc. → overlay frame
+        showOverlay(normalized);
+    }
+}
+
+window.addEventListener('message', ({ data }) => {
+    if (!data || !data.type) return;
+    switch (data.type) {
+        case 'login-success':
+            hideOverlay();
+            mainFrame.src = 'index.html';
+            break;
+        case 'navigate':
+            handleNavigate(data.url);
+            break;
+        case 'logout':
+            voiceActive = false;
+            callActive = false;
+            mutedLocally = false;
+            barMuteBtn.textContent = 'Stumm';
+            updateBar();
+            hideOverlay();
+            mainFrame.src = 'html/login/login.html';
+            break;
+        case 'voice-joined':
+            voiceActive = true;
+            voiceChannelName = data.channelName || '';
+            updateBar();
+            break;
+        case 'voice-left':
+            voiceActive = false;
+            mutedLocally = false;
+            barMuteBtn.textContent = 'Stumm';
+            updateBar();
+            break;
+        case 'dm-call-active':
+            callActive = true;
+            callPartnerName = data.partnerName || '';
+            updateBar();
+            break;
+        case 'dm-call-ended':
+            callActive = false;
+            updateBar();
+            break;
+    }
+});
+
+barMuteBtn.addEventListener('click', () => {
+    if (currentMode !== 'voice') return;
+    mutedLocally = !mutedLocally;
+    barMuteBtn.textContent = mutedLocally ? 'Ton an' : 'Stumm';
+    mainFrame.contentWindow.postMessage({ type: 'shell-set-muted', muted: mutedLocally }, '*');
+});
+
+barLeaveBtn.addEventListener('click', () => {
+    if (currentMode === 'voice') {
+        mainFrame.contentWindow.postMessage({ type: 'shell-leave-voice' }, '*');
+    } else if (currentMode === 'call') {
+        overlayFrame.contentWindow.postMessage({ type: 'shell-end-call' }, '*');
+    }
+});

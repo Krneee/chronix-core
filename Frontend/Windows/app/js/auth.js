@@ -10,7 +10,11 @@ async function handleLogin(e) {
         const data = await api.post("/auth/login", { email, password });
         localStorage.setItem("chronix_token", data.token);
         localStorage.setItem("chronix_user", JSON.stringify(data.user));
-        window.location.href = "../../index.html";
+        if (window.parent !== window) {
+            window.parent.postMessage({ type: 'login-success' }, '*');
+        } else {
+            window.location.href = "../../index.html";
+        }
     } catch (err) {
         status.textContent = `Login failed: ${err.message}`;
     }
@@ -30,7 +34,11 @@ async function handleRegister(e) {
         const data = await api.post("/auth/register", { username, displayName, email, password });
         localStorage.setItem("chronix_token", data.token);
         localStorage.setItem("chronix_user", JSON.stringify(data.user));
-        window.location.href = "../../index.html";
+        if (window.parent !== window) {
+            window.parent.postMessage({ type: 'login-success' }, '*');
+        } else {
+            window.location.href = "../../index.html";
+        }
     } catch (err) {
         status.textContent = `Registration failed: ${err.message}`;
     }

@@ -182,9 +182,7 @@ async function renderDirectMessages() {
                 </div>
             `;
             applyAvatar(el.querySelector(".avatar"), f.friend.id, name);
-            el.addEventListener("click", () => {
-                window.location.href = `html/directmessages/directmessages.html?friendId=${f.friend.id}`;
-            });
+            el.addEventListener("click", () => safeNavigate(`html/directmessages/directmessages.html?friendId=${f.friend.id}`));
             dmListEl.appendChild(el);
         });
     } catch (err) {
@@ -317,7 +315,7 @@ function acceptIncomingCall() {
     try { sessionStorage.setItem("chronix_incoming_call", JSON.stringify(payload)); } catch (_) {}
     incomingOffer = null;
     incomingCandidates.length = 0;
-    window.location.href = `html/directmessages/directmessages.html?friendId=${fromUserId}`;
+    safeNavigate(`html/directmessages/directmessages.html?friendId=${fromUserId}`, { force: true });
 }
 
 function declineIncomingCall() {
@@ -349,7 +347,7 @@ function maybeNotify(n) {
             avatarUrl: url || null,
             onClick: () => {
                 if (n.kind === "dm") {
-                    window.location.href = `html/directmessages/directmessages.html?friendId=${n.authorId}`;
+                    safeNavigate(`html/directmessages/directmessages.html?friendId=${n.authorId}`);
                     return;
                 }
                 const chEl = channelListEl.querySelector(`.channel[data-channel-id="${n.channelId}"]`);
@@ -930,7 +928,7 @@ if (window.ChronixCompose) {
 }
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
-    window.location.href = "html/settings/settings.html";
+    safeNavigate("html/settings/settings.html");
 });
 
 // Profile dropdown (top right) → Settings (more entries can be added later).
@@ -940,7 +938,7 @@ document.getElementById("profile-btn").addEventListener("click", (e) => {
     menu.style.display = menu.style.display === "block" ? "none" : "block";
 });
 document.getElementById("profile-settings-btn").addEventListener("click", () => {
-    window.location.href = "html/settings/settings.html";
+    safeNavigate("html/settings/settings.html");
 });
 
 // ── Automatic presence (online on connect, away on idle) + manual override ───
@@ -991,7 +989,7 @@ document.addEventListener("click", (e) => {
 });
 
 document.getElementById("open-dm-btn").addEventListener("click", () => {
-    window.location.href = "html/directmessages/directmessages.html";
+    safeNavigate("html/directmessages/directmessages.html");
 });
 
 document.getElementById("voice-mute-btn").addEventListener("click", (e) => {
@@ -1208,9 +1206,22 @@ document.getElementById("create-channel-name").addEventListener("keydown", (e) =
     if (e.key === "Enter") submitCreateChannel();
 });
 
+async function safeNavigate(url, { force = false } = {}) {
+    if (window.parent !== window) {
+        // Shell mode: voice stays alive in this frame while the overlay shows the new page
+        window.parent.postMessage({ type: 'navigate', url }, '*');
+        return;
+    }
+    // Standalone / dev fallback
+    if (window.ChronixVoice && window.ChronixVoice.isActive()) {
+        if (!force && !confirm("Du bist im Voice-Chat. Beim Verlassen wirst du automatisch getrennt.\nTrotzdem fortfahren?")) return;
+        try { await window.ChronixVoice.leave(); } catch (_) {}
+    }
+    window.location.href = url;
+}
+
 renderCurrentUser();
 renderDirectMessages();
 loadServers();
 loadReceivedInvites();
-
 if (window.ChronixInbox) ChronixInbox.init(document.getElementById("inbox-btn"));
