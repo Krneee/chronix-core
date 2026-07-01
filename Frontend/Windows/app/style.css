@@ -697,6 +697,142 @@ body {
     font-size: 16px;
 }
 
+/* ── Notification Inbox ──────────────────────────────────────────────────── */
+
+.inbox-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background: #ed4245;
+    color: #fff;
+    border-radius: 10px;
+    font-size: 9px;
+    font-weight: 700;
+    min-width: 16px;
+    height: 16px;
+    line-height: 16px;
+    text-align: center;
+    padding: 0 3px;
+    pointer-events: none;
+    box-sizing: border-box;
+}
+
+.inbox-panel {
+    position: fixed;
+    width: 320px;
+    max-height: 460px;
+    background: #1f2233;
+    border: 1px solid #3a3f55;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+    z-index: 3000;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.inbox-panel.open {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.inbox-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 16px 12px;
+    font-weight: 600;
+    font-size: 14px;
+    color: #d9dae3;
+    border-bottom: 1px solid #2e3247;
+    flex-shrink: 0;
+}
+
+.inbox-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.inbox-clear-btn {
+    background: none;
+    border: none;
+    color: #6f7080;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 4px;
+}
+
+.inbox-clear-btn:hover { color: #d9dae3; background: #2e3247; }
+
+.inbox-close-btn {
+    background: none;
+    border: none;
+    color: #6f7080;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.inbox-close-btn:hover { color: #d9dae3; background: #2e3247; }
+
+.inbox-list { overflow-y: auto; flex: 1; }
+
+.inbox-empty {
+    padding: 36px 16px;
+    text-align: center;
+    color: #6f7080;
+    font-size: 13px;
+}
+
+.inbox-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    cursor: pointer;
+    border-bottom: 1px solid #252836;
+    gap: 12px;
+    transition: background 0.1s;
+}
+
+.inbox-item:last-child { border-bottom: none; }
+.inbox-item:hover { background: #252836; }
+.inbox-item-main { min-width: 0; flex: 1; }
+
+.inbox-sender {
+    font-size: 13px;
+    font-weight: 600;
+    color: #d9dae3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.inbox-sub {
+    font-size: 12px;
+    color: #6f7080;
+    margin-top: 2px;
+}
+
+.inbox-item-meta { text-align: right; flex-shrink: 0; }
+
+.inbox-time {
+    font-size: 11px;
+    color: #6f7080;
+}
+
+.inbox-hint {
+    font-size: 11px;
+    color: #7c5cff;
+    margin-top: 3px;
+}
+
 .pill-btn {
     background: #1c1c26;
     border: none;
