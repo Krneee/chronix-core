@@ -125,7 +125,6 @@ public class ChatHub(MyDbContext db) : Hub
         return Clients.OthersInGroup(ConversationGroup(conversationId))
             .SendAsync("DmUserStoppedTyping", new { conversationId = id, userId });
     }
-
     // ── Voice channels ────────────────────────────────────────────────────────
 
     // Group key is prefixed so voice and text rooms never collide (e.g. "voice_42")
