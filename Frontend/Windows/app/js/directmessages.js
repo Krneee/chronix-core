@@ -9,6 +9,34 @@ let activeFriendId = null;
 let activeConversationId = null;
 let hubConnection = null;
 
+const dmTypingIndicatorEl = document.getElementById("dm-typing-indicator");
+const dmTypingUsers = new Map(); // userId -> { username, timer }
+let dmTypingOutTimer = null;    // debounce for outgoing StartTypingDm
+
+function updateDmTypingIndicator() {
+    const names = [...dmTypingUsers.values()].map((u) => u.username);
+    if (!names.length) { dmTypingIndicatorEl.style.display = "none"; return; }
+    const label = names.length === 1
+        ? `<span>${escapeHtml(names[0])} schreibt</span>`
+        : `<span>${names.map(escapeHtml).join(", ")} schreiben</span>`;
+    dmTypingIndicatorEl.innerHTML = `${label}<div class="typing-dots"><span></span><span></span><span></span></div>`;
+    dmTypingIndicatorEl.style.display = "flex";
+}
+
+function dmClearTypingUser(userId) {
+    const entry = dmTypingUsers.get(userId);
+    if (entry) { clearTimeout(entry.timer); dmTypingUsers.delete(userId); }
+    updateDmTypingIndicator();
+}
+
+function dmMarkTyping(userId, username) {
+    const prev = dmTypingUsers.get(userId);
+    if (prev) clearTimeout(prev.timer);
+    const timer = setTimeout(() => dmClearTypingUser(userId), 6000);
+    dmTypingUsers.set(userId, { username, timer });
+    updateDmTypingIndicator();
+}
+
 // ── Voice-call state (1:1 within a DM) ──────────────────────────────────────
 let callPeer = null;            // active RTCPeerConnection
 let callLocalStream = null;     // our microphone stream
@@ -341,6 +369,17 @@ function getHubConnection() {
     });
     hubConnection.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
+    hubConnection.on("DmUserTyping", ({ conversationId, userId, username }) => {
+        if (conversationId !== activeConversationId) return;
+        const me = currentUser();
+        if (me && userId === me.id) return;
+        dmMarkTyping(userId, username);
+    });
+    hubConnection.on("DmUserStoppedTyping", ({ conversationId, userId }) => {
+        if (conversationId !== activeConversationId) return;
+        dmClearTypingUser(userId);
+    });
+
     // ── Voice-call signaling (reuses the hub's user-targeted offer/answer) ──
     hubConnection.on("ReceiveOffer", ({ channelId, fromUserId, sdpOffer }) => {
         // Incoming DM call — stash the offer and show the accept/decline prompt.
@@ -420,6 +459,9 @@ async function selectFriend(friendId) {
     renderedIds.clear();
     reactionsByMessage = {};
     closeEmojiPicker();
+    dmTypingUsers.forEach((e) => clearTimeout(e.timer));
+    dmTypingUsers.clear();
+    updateDmTypingIndicator();
 
     try {
         // Opens the 1:1 conversation (returns the existing one if it already exists).
@@ -457,6 +499,8 @@ async function sendMessage(extra) {
     if (!text && !attachments.length) return;
 
     chatInputEl.value = "";
+    clearTimeout(dmTypingOutTimer);
+    dmSendStopTyping();
     try {
         const msg = await api.post(`/dm/conversations/${activeConversationId}/messages`, { content: text, attachments });
         appendMessage(msg); // realtime echo for the same id is deduped
@@ -682,6 +726,18 @@ function consumeForwardedCall() {
 sendBtn.addEventListener("click", sendMessage);
 chatInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendMessage();
+});
+
+function dmSendStopTyping() {
+    if (!activeConversationId) return;
+    getHubConnection().invoke("StopTypingDm", String(activeConversationId)).catch(() => {});
+}
+
+chatInputEl.addEventListener("input", () => {
+    if (!activeConversationId) return;
+    clearTimeout(dmTypingOutTimer);
+    getHubConnection().invoke("StartTypingDm", String(activeConversationId)).catch(() => {});
+    dmTypingOutTimer = setTimeout(dmSendStopTyping, 4000);
 });
 
 // Emoji insertion + file attachment from the composer buttons.

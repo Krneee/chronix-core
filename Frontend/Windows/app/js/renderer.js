@@ -12,6 +12,34 @@ const dmListEl = document.getElementById("dm-list");
 
 let activeChannel = "general";
 
+const channelTypingIndicatorEl = document.getElementById("channel-typing-indicator");
+const channelTypingUsers = new Map(); // userId -> { username, timer }
+let channelTypingOutTimer = null;
+
+function updateChannelTypingIndicator() {
+    const names = [...channelTypingUsers.values()].map((u) => u.username);
+    if (!names.length) { channelTypingIndicatorEl.style.display = "none"; return; }
+    const label = names.length === 1
+        ? `<span>${escapeHtml(names[0])} schreibt</span>`
+        : `<span>${names.map(escapeHtml).join(", ")} schreiben</span>`;
+    channelTypingIndicatorEl.innerHTML = `${label}<div class="typing-dots"><span></span><span></span><span></span></div>`;
+    channelTypingIndicatorEl.style.display = "flex";
+}
+
+function channelClearTypingUser(userId) {
+    const entry = channelTypingUsers.get(userId);
+    if (entry) { clearTimeout(entry.timer); channelTypingUsers.delete(userId); }
+    updateChannelTypingIndicator();
+}
+
+function channelMarkTyping(userId, username) {
+    const prev = channelTypingUsers.get(userId);
+    if (prev) clearTimeout(prev.timer);
+    const timer = setTimeout(() => channelClearTypingUser(userId), 6000);
+    channelTypingUsers.set(userId, { username, timer });
+    updateChannelTypingIndicator();
+}
+
 // ── Server state (loaded from the backend, no longer hardcoded) ─────────────
 let myServers = [];
 let activeServerId = null;
@@ -180,6 +208,17 @@ function getMsgHub() {
     // top-center toast.
     msgHub.on("ReceiveNotification", (n) => maybeNotify(n));
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
+
+    msgHub.on("UserTyping", ({ channelId, userId, username }) => {
+        if (channelId !== String(activeChannelId)) return;
+        const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+        if (me && userId === me.id) return;
+        channelMarkTyping(userId, username);
+    });
+    msgHub.on("UserStoppedTyping", ({ channelId, userId }) => {
+        if (channelId !== String(activeChannelId)) return;
+        channelClearTypingUser(userId);
+    });
 
     // Live reaction updates for the open channel.
     msgHub.on("ReactionAdded", ({ channelId, reaction }) => {
@@ -412,6 +451,9 @@ async function loadChannelMessages(channelId) {
     renderedMsgIds.clear();
     reactionsByMessage = {};
     closeEmojiPicker();
+    channelTypingUsers.forEach((e) => clearTimeout(e.timer));
+    channelTypingUsers.clear();
+    updateChannelTypingIndicator();
     try {
         const conn = await ensureMsgHub();
         // Leave the previous channel group before joining the new one
@@ -439,6 +481,8 @@ async function sendMessage(extra) {
     const attachments = (extra && extra.attachments) || [];
     if (!text && !attachments.length) return;
     chatInputEl.value = "";
+    clearTimeout(channelTypingOutTimer);
+    channelSendStopTyping();
     try {
         const msg = await api.post("/messages", { channelId: activeChannelId, content: text, attachments });
         appendChannelMessage(msg); // realtime echo with the same id is deduped
@@ -820,6 +864,18 @@ async function submitCreateChannel() {
 sendBtn.addEventListener("click", sendMessage);
 chatInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendMessage();
+});
+
+function channelSendStopTyping() {
+    if (!activeChannelId) return;
+    getMsgHub().invoke("StopTyping", String(activeChannelId)).catch(() => {});
+}
+
+chatInputEl.addEventListener("input", () => {
+    if (!activeChannelId) return;
+    clearTimeout(channelTypingOutTimer);
+    getMsgHub().invoke("StartTyping", String(activeChannelId)).catch(() => {});
+    channelTypingOutTimer = setTimeout(channelSendStopTyping, 4000);
 });
 
 // @-mention autocomplete in the channel composer. When the popup is open it
