@@ -344,7 +344,22 @@ function getHubConnection() {
     });
     // Per-user push from the backend for every new message, independent of which
     // conversation group we've joined. Drives the top-center toast.
-    hubConnection.on("ReceiveNotification", (n) => maybeNotify(n));
+    hubConnection.on("ReceiveNotification", (n) => {
+        maybeNotify(n);
+        if (!window.ChronixInbox || !n) return;
+        let label, onClick;
+        if (n.kind === "dm") {
+            label = "Direktnachricht";
+            onClick = () => selectFriend(n.authorId);
+        } else if (n.kind === "channel") {
+            label = "Server Nachricht";
+            onClick = () => { window.location.href = "../../index.html"; };
+        } else {
+            label = "Benachrichtigung";
+            onClick = () => {};
+        }
+        ChronixInbox.addItem({ authorName: n.authorName || "Unbekannt", label, time: n.createdAt, onClick });
+    });
     hubConnection.on("DirectMessageEdited", (msg) => {
         if (msg.conversationId === activeConversationId) updateMessage(msg);
     });
@@ -376,6 +391,26 @@ function getHubConnection() {
     hubConnection.on("DmUserStoppedTyping", ({ conversationId, userId }) => {
         if (conversationId !== activeConversationId) return;
         dmClearTypingUser(userId);
+    });
+
+    hubConnection.on("FriendRequestReceived", (n) => {
+        if (!n) return;
+        const navigate = () => {
+            const pendingTab = document.querySelector('.friends-tab[data-tab="pending"]');
+            if (pendingTab) pendingTab.click();
+            if (typeof openFriendsPanel === "function") openFriendsPanel();
+        };
+        if (window.chronixNotify) {
+            chronixNotify({
+                title: n.senderName,
+                text: "hat dir eine Freundschaftsanfrage gesendet",
+                avatarName: n.senderName,
+                onClick: navigate,
+            });
+        }
+        if (window.ChronixInbox) {
+            ChronixInbox.addItem({ authorName: n.senderName, label: "Freundschaftsanfrage", time: n.createdAt, onClick: navigate });
+        }
     });
 
     // ── Voice-call signaling (reuses the hub's user-targeted offer/answer) ──

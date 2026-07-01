@@ -1,9 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
+using ChronixCore.Hubs;
 using ChronixCore.Model;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Controllers;
@@ -14,10 +16,12 @@ namespace ChronixCore.Controllers;
 public class FriendshipController : ControllerBase
 {
     private readonly MyDbContext _dbContext;
+    private readonly IHubContext<ChatHub> _hub;
 
-    public FriendshipController(MyDbContext dbContext)
+    public FriendshipController(MyDbContext dbContext, IHubContext<ChatHub> hub)
     {
         _dbContext = dbContext;
+        _hub = hub;
     }
 
     // GET /api/friendships
@@ -70,6 +74,18 @@ public class FriendshipController : ControllerBase
 
         _dbContext.Friendships.Add(friendship);
         await _dbContext.SaveChangesAsync();
+
+        var sender = await _dbContext.Users.FindAsync(senderId);
+        if (sender is not null)
+        {
+            await _hub.Clients.User(request.ReceiverId.ToString())
+                .SendAsync("FriendRequestReceived", new
+                {
+                    friendshipId = friendship.Id,
+                    senderName   = sender.DisplayName,
+                    createdAt    = friendship.CreatedAt
+                });
+        }
 
         return StatusCode(201, new { friendship.Id, friendship.Status, friendship.CreatedAt });
     }
@@ -164,10 +180,22 @@ public class FriendshipController : ControllerBase
         
         _dbContext.Friendships.Add(friendship);
         await _dbContext.SaveChangesAsync();
-        
+
+        var sender = await _dbContext.Users.FindAsync(senderId);
+        if (sender is not null)
+        {
+            await _hub.Clients.User(receiver.Id.ToString())
+                .SendAsync("FriendRequestReceived", new
+                {
+                    friendshipId = friendship.Id,
+                    senderName   = sender.DisplayName,
+                    createdAt    = friendship.CreatedAt
+                });
+        }
+
         return StatusCode(201, new { friendship.Id, friendship.Status, friendship.CreatedAt });
     }
-    
+
 }
 
 public record SendFriendRequestDto(                                                                        
