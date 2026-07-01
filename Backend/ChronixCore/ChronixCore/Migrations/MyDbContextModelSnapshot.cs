@@ -314,6 +314,24 @@ namespace ChronixCore.Migrations
                     b.ToTable("Invites");
                 });
 
+            modelBuilder.Entity("ChronixCore.Model.MemberRole", b =>
+                {
+                    b.Property<int>("ServerMemberId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("ServerMemberId", "RoleId");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("MemberRoles");
+                });
+
             modelBuilder.Entity("ChronixCore.Model.Message", b =>
                 {
                     b.Property<long>("Id")
@@ -603,6 +621,39 @@ namespace ChronixCore.Migrations
                     b.ToTable("Servers");
                 });
 
+            modelBuilder.Entity("ChronixCore.Model.ServerBan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BannedById")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ServerId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ServerBans");
+                });
+
             modelBuilder.Entity("ChronixCore.Model.ServerMember", b =>
                 {
                     b.Property<int>("Id")
@@ -834,6 +885,25 @@ namespace ChronixCore.Migrations
                     b.Navigation("TargetUser");
                 });
 
+            modelBuilder.Entity("ChronixCore.Model.MemberRole", b =>
+                {
+                    b.HasOne("ChronixCore.Model.Role", "Role")
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ChronixCore.Model.ServerMember", "ServerMember")
+                        .WithMany()
+                        .HasForeignKey("ServerMemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Role");
+
+                    b.Navigation("ServerMember");
+                });
+
             modelBuilder.Entity("ChronixCore.Model.Message", b =>
                 {
                     b.HasOne("ChronixCore.Model.User", "Author")
@@ -955,6 +1025,25 @@ namespace ChronixCore.Migrations
                         .IsRequired();
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("ChronixCore.Model.ServerBan", b =>
+                {
+                    b.HasOne("ChronixCore.Model.Server", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ChronixCore.Model.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Server");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ChronixCore.Model.ServerMember", b =>

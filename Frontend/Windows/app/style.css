@@ -18,6 +18,43 @@ body {
     width: 100vw;
 }
 
+.btn-primary {
+    background: #5865f2;
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-secondary {
+    background: #3a3f55;
+    color: #d9dae3;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-danger-outline {
+    background: transparent;
+    color: #ff5c5c;
+    border: 1px solid #ff5c5c;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.roles-modal-tab:hover {
+    background: #22243a;
+}
+
 .topbar {
     height: 56px;
     background: #15151d;

@@ -28,6 +28,9 @@ public record RoleDto(int Id, string Name, string Color, int Position, bool IsDe
 // Which permission flags are assigned to a role
 public record RolePermissionDto(int RoleId, string PermissionId);
 
+// A user banned from a server, with the info needed to render a ban list
+public record ServerBanDto(int Id, int ServerId, int UserId, string Username, string? Reason, DateTime CreatedAt);
+
 public record ChannelDto(int Id, int ServerId, string Name, ChannelType Type, int Position, string? Topic, bool IsPrivate, DateTime CreatedAt);
 
 // AuthorName is included so clients don't need a second request.
@@ -71,6 +74,8 @@ public class MyDbContext : DbContext
     public DbSet<Invite> Invites { get; set; }
     public DbSet<Role> Roles { get; set; }
     public DbSet<RolePermission> RolePermissions { get; set; }
+    public DbSet<MemberRole> MemberRoles { get; set; }
+    public DbSet<ServerBan> ServerBans { get; set; }
     public DbSet<Channels> Channels { get; set; }
     public DbSet<ChannelPermissionOverride> ChannelPermissionOverrides { get; set; }
     public DbSet<Message> Messages { get; set; }
@@ -89,6 +94,15 @@ public class MyDbContext : DbContext
         // RolePermission has no single-column PK; use a composite key instead
         modelBuilder.Entity<RolePermission>()
             .HasKey(rp => new { rp.RoleId, rp.PermissionId });
+
+        // MemberRole has no single-column PK; use a composite key instead
+        modelBuilder.Entity<MemberRole>()
+            .HasKey(mr => new { mr.ServerMemberId, mr.RoleId });
+
+        // A user can only have one active ban record per server
+        modelBuilder.Entity<ServerBan>()
+            .HasIndex(b => new { b.ServerId, b.UserId })
+            .IsUnique();
 
         // DirectConversationMember uses a composite key (no auto-increment ID needed)
         modelBuilder.Entity<DirectConversationMember>()
@@ -395,4 +409,64 @@ public class MyDbContext : DbContext
             .Where(s => s.UserId == userId && s.ServerId == serverId)
             .Select(s => new NotificationSettingsDto(s.Id, s.UserId, s.ServerId, s.MuteAll, s.MuteMentions, s.MuteDirectMessages))
             .FirstOrDefaultAsync();
+
+    // ── Roles / permissions ──────────────────────────────────────────────────
+
+    // Every permission id granted to a member: from roles explicitly assigned to
+    // them plus every role marked IsDefault on that server (which applies to all
+    // members implicitly, with no MemberRole row needed).
+    public async Task<HashSet<string>> GetEffectivePermissionIdsAsync(int serverId, int userId)
+    {
+        var server = await Servers.FindAsync(serverId);
+        if (server is null) return [];
+
+        // The owner implicitly holds every permission
+        if (server.OwnerId == userId) return Permissions.All.ToHashSet();
+
+        var member = await ServerMembers.FirstOrDefaultAsync(m => m.ServerId == serverId && m.UserId == userId);
+        if (member is null) return [];
+
+        var assignedRoleIds = await MemberRoles
+            .Where(mr => mr.ServerMemberId == member.Id)
+            .Select(mr => mr.RoleId)
+            .ToListAsync();
+
+        var defaultRoleIds = await Roles
+            .Where(r => r.ServerId == serverId && r.IsDefault)
+            .Select(r => r.Id)
+            .ToListAsync();
+
+        var roleIds = assignedRoleIds.Union(defaultRoleIds).ToList();
+
+        var permissionIds = await RolePermissions
+            .Where(rp => roleIds.Contains(rp.RoleId))
+            .Select(rp => rp.PermissionId)
+            .ToListAsync();
+
+        var result = permissionIds.ToHashSet();
+        // "administrator" implies every other permission
+        if (result.Contains(Permissions.Administrator))
+            result = Permissions.All.ToHashSet();
+
+        return result;
+    }
+
+    // True if the user is the server owner or holds the given permission via
+    // an assigned or default role (directly, or through "administrator").
+    public async Task<bool> HasPermissionAsync(int serverId, int userId, string permission)
+    {
+        var permissionIds = await GetEffectivePermissionIdsAsync(serverId, userId);
+        return permissionIds.Contains(permission);
+    }
+
+    public Task<bool> IsBannedAsync(int serverId, int userId) =>
+        ServerBans.AnyAsync(b => b.ServerId == serverId && b.UserId == userId);
+
+    // Returns all bans for a server, newest first
+    public Task<List<ServerBanDto>> GetBansByServerAsync(int serverId) =>
+        ServerBans
+            .Where(b => b.ServerId == serverId)
+            .OrderByDescending(b => b.CreatedAt)
+            .Select(b => new ServerBanDto(b.Id, b.ServerId, b.UserId, b.User.Username, b.Reason, b.CreatedAt))
+            .ToListAsync();
 }

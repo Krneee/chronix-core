@@ -48,8 +48,9 @@ public class ChannelsController(MyDbContext db) : ControllerBase
         var server = await db.Servers.FindAsync(serverId);
         if (server is null) return NotFound();
 
-        // Only the server owner may manage channels (until role permissions are enforced)
-        if (server.OwnerId != User.GetUserId()) return Forbid();
+        var userId = User.GetUserId();
+        if (server.OwnerId != userId && !await db.HasPermissionAsync(serverId, userId, Permissions.ManageChannels))
+            return Forbid();
 
         var channel = new Channels
         {
@@ -81,7 +82,9 @@ public class ChannelsController(MyDbContext db) : ControllerBase
 
         var server = await db.Servers.FindAsync(channel.ServerId);
         if (server is null) return NotFound();
-        if (server.OwnerId != User.GetUserId()) return Forbid();
+        var userId = User.GetUserId();
+        if (server.OwnerId != userId && !await db.HasPermissionAsync(channel.ServerId, userId, Permissions.ManageChannels))
+            return Forbid();
 
         if (req.Name is not null)      channel.Name      = req.Name;
         if (req.Position is not null)  channel.Position  = req.Position.Value;
@@ -101,7 +104,9 @@ public class ChannelsController(MyDbContext db) : ControllerBase
 
         var server = await db.Servers.FindAsync(channel.ServerId);
         if (server is null) return NotFound();
-        if (server.OwnerId != User.GetUserId()) return Forbid();
+        var userId = User.GetUserId();
+        if (server.OwnerId != userId && !await db.HasPermissionAsync(channel.ServerId, userId, Permissions.ManageChannels))
+            return Forbid();
 
         db.Channels.Remove(channel);
         await db.SaveChangesAsync();

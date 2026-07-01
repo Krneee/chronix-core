@@ -19,8 +19,10 @@ public class InvitesController(MyDbContext db) : ControllerBase
     public async Task<IActionResult> CreateInvite(int serverId, CreateInviteRequest req)
     {
         var userId = User.GetUserId();
+        var server = await db.Servers.FindAsync(serverId);
+        if (server is null) return NotFound();
 
-        if (!await db.ServerMembers.AnyAsync(m => m.ServerId == serverId && m.UserId == userId))
+        if (server.OwnerId != userId && !await db.HasPermissionAsync(serverId, userId, Permissions.CreateInvite))
             return Forbid();
 
         var code = Guid.NewGuid().ToString("N")[..8];
@@ -85,6 +87,9 @@ public class InvitesController(MyDbContext db) : ControllerBase
         if (invite.MaxUses > 0 && invite.UsesCount >= invite.MaxUses)
             return BadRequest("Invite has reached its maximum uses.");
 
+        if (await db.IsBannedAsync(invite.ServerId, userId))
+            return Forbid();
+
         if (await db.IsServerMemberAsync(invite.ServerId, userId))
             return Conflict("You are already a member of this server.");
 
@@ -128,10 +133,11 @@ public class InvitesController(MyDbContext db) : ControllerBase
     {
         var userId = User.GetUserId();
 
-        // Only the server owner may invite people to the server.
+        // Owner or a member with "create_invite" may invite people to the server.
         var server = await db.Servers.FindAsync(serverId);
         if (server is null) return NotFound("Server not found.");
-        if (server.OwnerId != userId) return Forbid();
+        if (server.OwnerId != userId && !await db.HasPermissionAsync(serverId, userId, Permissions.CreateInvite))
+            return Forbid();
 
         if (!await db.Users.AnyAsync(u => u.Id == req.TargetUserId))
             return NotFound("Target user not found.");
@@ -185,6 +191,9 @@ public class InvitesController(MyDbContext db) : ControllerBase
         if (invite is null || invite.TargetUserId != userId) return NotFound();
         if (invite.Status != InviteStatus.Pending)           return BadRequest("Invite is no longer pending.");
         if (invite.ExpiresAt < DateTime.UtcNow)              return BadRequest("Invite has expired.");
+
+        if (await db.IsBannedAsync(invite.ServerId, userId))
+            return Forbid();
 
         if (await db.IsServerMemberAsync(invite.ServerId, userId))
             return Conflict("You are already a member of this server.");
