@@ -51,7 +51,19 @@ export default function ServerDetailScreen({ route, navigation }) {
     const [editChannelName, setEditChannelName] = useState("");
     const [isSavingChannel, setIsSavingChannel] = useState(false);
 
+    // Effective permission ids for the current user in this server — drives
+    // whether kick/ban actions and the banned-users list show up at all.
+    const [myPermissions, setMyPermissions] = useState([]);
+    const [managingMemberId, setManagingMemberId] = useState(null);
+
+    const [showBans, setShowBans] = useState(false);
+    const [bans, setBans] = useState([]);
+    const [isLoadingBans, setIsLoadingBans] = useState(false);
+    const [unbanningUserId, setUnbanningUserId] = useState(null);
+
     const isOwner = server?.ownerId === user?.id;
+    const canKick = isOwner || myPermissions.includes("kick_members") || myPermissions.includes("administrator");
+    const canBan = isOwner || myPermissions.includes("ban_members") || myPermissions.includes("administrator");
 
     useEffect(() => {
         navigation.setOptions({
@@ -78,26 +90,33 @@ export default function ServerDetailScreen({ route, navigation }) {
                             <Text style={styles.headerBtnText}>⚙︎</Text>
                         </Pressable>
                     ) : null}
+                    {canBan ? (
+                        <Pressable onPress={openBans} style={styles.headerBtn}>
+                            <Text style={styles.headerBtnText}>Banned</Text>
+                        </Pressable>
+                    ) : null}
                     <Pressable onPress={() => setShowInvite(true)} style={styles.headerBtn}>
                         <Text style={styles.headerBtnText}>Invite</Text>
                     </Pressable>
                 </View>
             ),
         });
-    }, [navigation, serverName, isOwner, server]);
+    }, [navigation, serverName, isOwner, canBan, server]);
 
     const load = useCallback(async () => {
         setIsLoading(true);
         setError("");
         try {
-            const [serverData, memberData, channelData] = await Promise.all([
+            const [serverData, memberData, channelData, permissions] = await Promise.all([
                 serversApi.get(serverId),
                 serversApi.members(serverId),
                 channelsApi.list(serverId),
+                serversApi.myPermissions(serverId).catch(() => []),
             ]);
             setServer(serverData);
             setMembers(memberData);
             setChannels(channelData);
+            setMyPermissions(permissions);
         } catch (err) {
             setError(err.message || "Failed to load server");
         } finally {
@@ -244,6 +263,108 @@ export default function ServerDetailScreen({ route, navigation }) {
         );
     };
 
+    // Long-press entry point for a member row. The owner can't be targeted
+    // (backend rejects kicking/banning them anyway), and the sheet only
+    // offers actions the current user actually has permission for.
+    const openMemberActions = (member) => {
+        const name = member.nickname || member.user.displayName || member.user.username;
+        if (member.user.id === server?.ownerId || (!canKick && !canBan) || managingMemberId) return;
+
+        const actions = [];
+        if (canKick) {
+            actions.push({
+                text: "Kick",
+                style: "destructive",
+                onPress: () => confirmKick(member.user.id, name),
+            });
+        }
+        if (canBan) {
+            actions.push({
+                text: "Ban",
+                style: "destructive",
+                onPress: () => confirmBan(member.user.id, name),
+            });
+        }
+        actions.push({ text: "Cancel", style: "cancel" });
+
+        Alert.alert(name, undefined, actions);
+    };
+
+    const confirmKick = (userId, name) => {
+        Alert.alert(
+            "Kick member?",
+            `"${name}" will be removed from this server. They can rejoin with a new invite.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Kick",
+                    style: "destructive",
+                    onPress: async () => {
+                        setManagingMemberId(userId);
+                        try {
+                            await serversApi.kick(serverId, userId);
+                            setMembers((prev) => prev.filter((m) => m.user.id !== userId));
+                        } catch (err) {
+                            Alert.alert("Could not kick member", err.message);
+                        } finally {
+                            setManagingMemberId(null);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const confirmBan = (userId, name) => {
+        Alert.alert(
+            "Ban member?",
+            `"${name}" will be removed and won't be able to rejoin this server until unbanned.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Ban",
+                    style: "destructive",
+                    onPress: async () => {
+                        setManagingMemberId(userId);
+                        try {
+                            await serversApi.ban(serverId, userId);
+                            setMembers((prev) => prev.filter((m) => m.user.id !== userId));
+                        } catch (err) {
+                            Alert.alert("Could not ban member", err.message);
+                        } finally {
+                            setManagingMemberId(null);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const openBans = async () => {
+        setShowBans(true);
+        setIsLoadingBans(true);
+        try {
+            const list = await serversApi.bans(serverId);
+            setBans(list);
+        } catch (err) {
+            Alert.alert("Could not load banned users", err.message);
+        } finally {
+            setIsLoadingBans(false);
+        }
+    };
+
+    const unbanUser = async (banUserId) => {
+        setUnbanningUserId(banUserId);
+        try {
+            await serversApi.unban(serverId, banUserId);
+            setBans((prev) => prev.filter((b) => b.userId !== banUserId));
+        } catch (err) {
+            Alert.alert("Could not unban user", err.message);
+        } finally {
+            setUnbanningUserId(null);
+        }
+    };
+
     return (
         <View style={styles.container}>
             <View style={styles.sectionHeader}>
@@ -321,8 +442,13 @@ export default function ServerDetailScreen({ route, navigation }) {
                     renderItem={({ item, index }) => {
                         const name = item.nickname || item.user.displayName || item.user.username;
                         const isServerOwner = item.user.id === server?.ownerId;
+                        const isBusy = managingMemberId === item.user.id;
                         return (
-                            <Pressable style={styles.memberRow} onPress={() => setProfileUserId(item.user.id)}>
+                            <Pressable
+                                style={[styles.memberRow, isBusy && styles.memberRowBusy]}
+                                onPress={() => setProfileUserId(item.user.id)}
+                                onLongPress={() => openMemberActions(item)}
+                            >
                                 <Avatar name={name} uri={item.user.avatarUrl} colorIndex={index + 1} size={32} fontSize={13} status={presence[item.user.id] ?? item.user.status} />
                                 <Text style={styles.memberName} numberOfLines={1}>{name}</Text>
                                 {isServerOwner ? (
@@ -432,6 +558,42 @@ export default function ServerDetailScreen({ route, navigation }) {
                 serverId={serverId}
                 onClose={() => setProfileUserId(null)}
             />
+
+            <Modal visible={showBans} transparent animationType="fade" onRequestClose={() => setShowBans(false)}>
+                <Pressable style={styles.modalBackdrop} onPress={() => setShowBans(false)}>
+                    <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+                        <Text style={styles.modalTitle}>Banned Users</Text>
+                        {isLoadingBans ? (
+                            <ActivityIndicator color={colors.accentStart} style={{ marginVertical: 12 }} />
+                        ) : (
+                            <FlatList
+                                data={bans}
+                                keyExtractor={(item) => String(item.id)}
+                                ListEmptyComponent={<Text style={styles.empty}>No one is banned.</Text>}
+                                renderItem={({ item }) => (
+                                    <View style={styles.banRow}>
+                                        <Text style={styles.banName} numberOfLines={1}>{item.username}</Text>
+                                        <Pressable
+                                            style={styles.unbanBtn}
+                                            onPress={() => unbanUser(item.userId)}
+                                            disabled={unbanningUserId === item.userId}
+                                        >
+                                            {unbanningUserId === item.userId ? (
+                                                <ActivityIndicator size="small" color={colors.text} />
+                                            ) : (
+                                                <Text style={styles.unbanBtnText}>Unban</Text>
+                                            )}
+                                        </Pressable>
+                                    </View>
+                                )}
+                            />
+                        )}
+                        <Pressable style={styles.modalCloseBtn} onPress={() => setShowBans(false)}>
+                            <Text style={styles.modalCloseBtnText}>Close</Text>
+                        </Pressable>
+                    </Pressable>
+                </Pressable>
+            </Modal>
         </View>
     );
 }
@@ -491,6 +653,7 @@ const createStyles = (colors) => StyleSheet.create({
     channelEditBtnText: { color: colors.textMuted, fontSize: 16, fontWeight: "700" },
     memberList: { paddingHorizontal: 16, gap: 12, paddingBottom: 16 },
     memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 2 },
+    memberRowBusy: { opacity: 0.5 },
     memberName: { color: colors.text, fontSize: 13, fontWeight: "600", flex: 1 },
     ownerBadge: {
         backgroundColor: colors.accentStart + "22",
@@ -517,4 +680,8 @@ const createStyles = (colors) => StyleSheet.create({
     changeIconBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
     deleteBtn: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, paddingVertical: 11, alignItems: "center", marginTop: 10 },
     deleteBtnText: { color: colors.danger, fontWeight: "700", fontSize: 13 },
+    banRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+    banName: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "600" },
+    unbanBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
+    unbanBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
 });

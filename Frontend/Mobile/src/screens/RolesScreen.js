@@ -164,7 +164,10 @@ export default function RolesScreen({ route }) {
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.headerTitle}>Roles</Text>
+                <View>
+                    <Text style={styles.headerTitle}>Roles</Text>
+                    <Text style={styles.headerSub}>Only apply to this server</Text>
+                </View>
                 <Pressable style={styles.addBtn} onPress={openCreate}>
                     <Text style={styles.addBtnText}>+ New Role</Text>
                 </Pressable>
@@ -292,6 +295,7 @@ const createStyles = (colors) => StyleSheet.create({
         paddingBottom: 10,
     },
     headerTitle: { color: colors.text, fontSize: 18, fontWeight: "800" },
+    headerSub: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
     addBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
     addBtnText: { color: "#fff", fontSize: 13, fontWeight: "700" },
     list: { padding: 14, gap: 8 },

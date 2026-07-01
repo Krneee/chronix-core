@@ -114,7 +114,11 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
         }
     };
 
-    const assignedRoles = serverRoles.filter((r) => memberRoleIds.includes(r.id));
+    // Roles marked "default" apply to every member of *this* server implicitly
+    // (no explicit MemberRole row) — shown alongside explicitly assigned ones
+    // so it's clear this is the current server's own default role, not some
+    // shared/global one, especially once an owner renames it per server.
+    const assignedRoles = serverRoles.filter((r) => r.isDefault || memberRoleIds.includes(r.id));
 
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

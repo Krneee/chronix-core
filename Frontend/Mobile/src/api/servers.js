@@ -16,6 +16,15 @@ export const serversApi = {
     // (only the owner is blocked from removing themselves this way, since
     // they have to delete the server instead).
     leave: (serverId, userId) => api.delete(`/servers/${serverId}/members/${userId}`),
+    // Same endpoint as `leave`, just named for the "remove someone else"
+    // call site so it reads clearly (backend allows this for the owner or
+    // anyone holding "kick_members").
+    kick: (serverId, userId) => api.delete(`/servers/${serverId}/members/${userId}`),
+    // Bans remove the membership (if any) and record the ban so the user
+    // can't rejoin until unbanned.
+    bans: (serverId) => api.get(`/servers/${serverId}/bans`),
+    ban: (serverId, userId, reason) => api.post(`/servers/${serverId}/bans/${userId}`, reason ? { reason } : {}),
+    unban: (serverId, userId) => api.delete(`/servers/${serverId}/bans/${userId}`),
     // Role ids explicitly assigned to a member (not the implicit default roles).
     memberRoles: (serverId, userId) => api.get(`/servers/${serverId}/members/${userId}/roles`),
     // Replaces a member's entire set of assigned roles in one call.
