@@ -64,6 +64,13 @@ public class AuthController : ControllerBase
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             return Unauthorized("Invalid email or password.");
 
+        // Logging back in re-enables a previously disabled (deactivated) account.
+        if (user.IsDisabled)
+        {
+            user.IsDisabled = false;
+            await _dbContext.SaveChangesAsync();
+        }
+
         var token = _tokenService.CreateToken(user);
         var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, Email: user.Email);
         return Ok(new AuthResponse(token, dto));

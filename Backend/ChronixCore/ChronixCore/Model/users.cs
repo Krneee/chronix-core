@@ -38,6 +38,10 @@ public class User
     // True once the user has confirmed their e-mail address
     public bool IsVerified { get; set; }
 
+    // True while the user has disabled (deactivated) their own account.
+    // Disabled accounts can't log in until the account is re-enabled.
+    public bool IsDisabled { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

@@ -25,6 +25,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> GetUsers()
     {
         var users = await _dbContext.Users
+            .Where(u => !u.IsDisabled)
             .Select(u => new UserDto(u.Id, u.Username, u.DisplayName, u.AvatarUrl, u.Status))
             .ToListAsync();
         return Ok(users);
@@ -102,6 +103,23 @@ public class UsersController : ControllerBase
             return Unauthorized("Current password is incorrect.");
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        await _dbContext.SaveChangesAsync();
+
+        return NoContent();
+    }
+
+    // POST /users/{id}/disable
+    // Deactivates the account (hidden from user lists, can't log in) without
+    // deleting any data. Logging in again automatically re-enables it.
+    [HttpPost("{id}/disable")]
+    public async Task<IActionResult> DisableUser(int id)
+    {
+        if (id != User.GetUserId()) return Forbid();
+
+        var user = await _dbContext.Users.FindAsync(id);
+        if (user is null) return NotFound();
+
+        user.IsDisabled = true;
         await _dbContext.SaveChangesAsync();
 
         return NoContent();

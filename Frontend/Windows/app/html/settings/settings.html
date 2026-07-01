@@ -38,9 +38,9 @@
             <div class="account-card">
                 <div class="account-banner"></div>
                 <div class="account-card-body">
-                    <div class="avatar account-avatar" id="account-avatar" data-color="1">M</div>
+                    <div class="avatar account-avatar" id="account-avatar">?</div>
                     <div class="account-card-info">
-                        <div class="account-name" id="account-name">MaxMustermann</div>
+                        <div class="account-name" id="account-name">…</div>
                         <div class="account-tag" id="account-tag"></div>
                     </div>
                     <label class="btn-primary" style="cursor:pointer;">
@@ -52,20 +52,20 @@
             </div>
 
             <div class="settings-field-group">
-                <div class="settings-field">
+                <div class="settings-field" id="username-field">
                     <div class="settings-field-label">Username</div>
-                    <div class="settings-field-value">MaxMustermann</div>
-                    <button class="btn-secondary">Edit</button>
+                    <div class="settings-field-value" id="username-value">…</div>
+                    <button class="btn-secondary" id="username-edit-btn">Edit</button>
                 </div>
-                <div class="settings-field">
+                <div class="settings-field" id="email-field">
                     <div class="settings-field-label">Email</div>
-                    <div class="settings-field-value">m••••••••••@gmail.com</div>
-                    <button class="btn-secondary">Edit</button>
+                    <div class="settings-field-value" id="email-value">…</div>
+                    <button class="btn-secondary" id="email-edit-btn">Edit</button>
                 </div>
-                <div class="settings-field">
+                <div class="settings-field" id="password-field">
                     <div class="settings-field-label">Password</div>
                     <div class="settings-field-value">••••••••</div>
-                    <button class="btn-secondary">Change</button>
+                    <button class="btn-secondary" id="password-change-btn">Change</button>
                 </div>
             </div>
 
@@ -73,13 +73,13 @@
                 <div class="danger-zone-title">Danger Zone</div>
                 <div class="settings-field">
                     <div class="settings-field-label">Disable Account</div>
-                    <div class="settings-field-sub">Your account will be temporarily hidden.</div>
-                    <button class="btn-danger-outline">Disable</button>
+                    <div class="settings-field-sub">Your account will be temporarily hidden. Log back in anytime to re-enable it.</div>
+                    <button class="btn-danger-outline" id="disable-account-btn">Disable</button>
                 </div>
                 <div class="settings-field">
                     <div class="settings-field-label">Delete Account</div>
                     <div class="settings-field-sub">This action cannot be undone.</div>
-                    <button class="btn-danger">Delete</button>
+                    <button class="btn-danger" id="delete-account-btn">Delete</button>
                 </div>
             </div>
         </section>
@@ -87,15 +87,20 @@
         <section class="settings-panel" data-panel="profile">
             <h1>Profile</h1>
 
-            <div class="settings-field-group">
+            <div class="settings-field-group" style="padding: 4px 16px 16px;">
                 <label class="settings-label">Display Name</label>
-                <input class="settings-input" type="text" value="MaxMustermann" />
+                <input class="settings-input" id="display-name-input" type="text" />
 
                 <label class="settings-label">Pronouns</label>
-                <input class="settings-input" type="text" placeholder="e.g. he/him" />
+                <input class="settings-input" id="pronouns-input" type="text" placeholder="e.g. he/him" />
 
                 <label class="settings-label">About Me</label>
-                <textarea class="settings-textarea" placeholder="Tell us about yourself..."></textarea>
+                <textarea class="settings-textarea" id="about-me-input" placeholder="Tell us about yourself..."></textarea>
+
+                <div style="margin-top:16px; display:flex; align-items:center; gap:12px;">
+                    <button class="btn-primary" id="profile-save-btn">Save Changes</button>
+                    <span id="profile-save-status" style="font-size:12px; color:#8a93a6;"></span>
+                </div>
             </div>
         </section>
 
