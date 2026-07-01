@@ -21,8 +21,10 @@ public class User
 
     public required string Email { get; set; }
 
-    // Bcrypt / Argon2 hash — never store plain-text passwords
-    public required string PasswordHash { get; set; }
+    // Bcrypt / Argon2 hash — never store plain-text passwords.
+    // Null for accounts created via an OAuth provider (Google/Microsoft) that
+    // never set a local password.
+    public string? PasswordHash { get; set; }
 
     // Optional profile picture URL
     public string? AvatarUrl { get; set; }

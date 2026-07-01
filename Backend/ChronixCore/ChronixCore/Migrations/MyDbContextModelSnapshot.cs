@@ -665,7 +665,6 @@ namespace ChronixCore.Migrations
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasColumnType("longtext");
 
                     b.Property<string>("Pronouns")

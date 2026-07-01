@@ -99,7 +99,9 @@ public class UsersController : ControllerBase
         var user = await _dbContext.Users.FindAsync(id);
         if (user is null) return NotFound();
 
-        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+        // Accounts created via Google/Microsoft have no password yet — let them set
+        // one for the first time without proving a "current" password that doesn't exist.
+        if (user.PasswordHash is not null && !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
             return Unauthorized("Current password is incorrect.");
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
