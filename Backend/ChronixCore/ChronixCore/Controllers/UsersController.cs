@@ -67,8 +67,44 @@ public class UsersController : ControllerBase
 
         await _dbContext.SaveChangesAsync();
 
-        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, user.Pronouns, user.AboutMe);
+        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, user.Pronouns, user.AboutMe, user.Email);
         return Ok(dto);
+    }
+
+    // PATCH /users/{id}/email
+    [HttpPatch("{id}/email")]
+    public async Task<IActionResult> ChangeEmail(int id, [FromBody] ChangeEmailRequest request)
+    {
+        if (id != User.GetUserId()) return Forbid();
+
+        var user = await _dbContext.Users.FindAsync(id);
+        if (user is null) return NotFound();
+
+        var taken = await _dbContext.Users.AnyAsync(u => u.Email == request.Email && u.Id != id);
+        if (taken) return Conflict("This email address is already in use.");
+
+        user.Email = request.Email;
+        await _dbContext.SaveChangesAsync();
+
+        return NoContent();
+    }
+
+    // POST /users/{id}/change-password
+    [HttpPost("{id}/change-password")]
+    public async Task<IActionResult> ChangePassword(int id, [FromBody] ChangePasswordRequest request)
+    {
+        if (id != User.GetUserId()) return Forbid();
+
+        var user = await _dbContext.Users.FindAsync(id);
+        if (user is null) return NotFound();
+
+        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+            return Unauthorized("Current password is incorrect.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        await _dbContext.SaveChangesAsync();
+
+        return NoContent();
     }
 
     // DELETE /users/{id}
@@ -87,6 +123,15 @@ public class UsersController : ControllerBase
         return NoContent();
     }
 }
+
+public record ChangePasswordRequest(
+    [Required] string CurrentPassword,
+    [Required, MinLength(5), MaxLength(100)] string NewPassword
+);
+
+public record ChangeEmailRequest(
+    [Required, EmailAddress, MaxLength(250)] string Email
+);
 
 public record UpdateUserRequest(
     [MaxLength(32), MinLength(3)] string? Username,

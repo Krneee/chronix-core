@@ -49,7 +49,7 @@ public class AuthController : ControllerBase
         await _dbContext.SaveChangesAsync();
 
         var token = _tokenService.CreateToken(user);
-        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status);
+        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, Email: user.Email);
         return Ok(new AuthResponse(token, dto));
     }
 
@@ -65,7 +65,7 @@ public class AuthController : ControllerBase
             return Unauthorized("Invalid email or password.");
 
         var token = _tokenService.CreateToken(user);
-        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status);
+        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, Email: user.Email);
         return Ok(new AuthResponse(token, dto));
     }
 }
