@@ -429,6 +429,7 @@ export default function ServerDetailScreen({ route, navigation }) {
             <ProfileModal
                 visible={profileUserId != null}
                 userId={profileUserId}
+                serverId={serverId}
                 onClose={() => setProfileUserId(null)}
             />
         </View>
