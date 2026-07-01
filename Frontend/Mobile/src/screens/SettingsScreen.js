@@ -118,6 +118,30 @@ export default function SettingsScreen() {
         }
     };
 
+    // Deleting the account is irreversible, so instead of just an OK/Cancel
+    // alert we make the user type the literal word "DELETE" into the modal
+    // input (modalValue) as a confirmation — this matches the backend, which
+    // has no separate "confirm" endpoint and just deletes on DELETE /users/{id}.
+    const deleteAccount = async () => {
+        if (modalValue.trim().toUpperCase() !== "DELETE") {
+            setModalError('Type "DELETE" to confirm.');
+            return;
+        }
+        setModalLoading(true);
+        setModalError("");
+        try {
+            await usersApi.remove(user.id);
+            // The account (and its token) no longer exists server-side, so just
+            // clear local session/state the same way a normal logout would.
+            closeModal();
+            await logout();
+        } catch (err) {
+            setModalError(err.message || "Could not delete account.");
+        } finally {
+            setModalLoading(false);
+        }
+    };
+
     const name = user?.displayName || user?.username || "";
 
     const pickAvatar = async () => {
@@ -250,8 +274,14 @@ export default function SettingsScreen() {
                         <Field styles={styles} label="Password" value="••••••••" actionLabel="Change" onPress={() => openModal("password")} />
 
                         <Text style={styles.dangerTitle}>Danger Zone</Text>
-                        <DangerField styles={styles} label="Disable Account" sub="Your account will be temporarily hidden." actionLabel="Disable" />
-                        <DangerField styles={styles} label="Delete Account" sub="This action cannot be undone." actionLabel="Delete" danger />
+                        <DangerField
+                            styles={styles}
+                            label="Delete Account"
+                            sub="This action cannot be undone."
+                            actionLabel="Delete"
+                            danger
+                            onPress={() => openModal("delete")}
+                        />
                     </View>
                 )}
 
@@ -485,6 +515,36 @@ export default function SettingsScreen() {
                     </View>
                 </View>
             </Modal>
+
+            {/* Delete account modal — requires typing DELETE to confirm since this is irreversible */}
+            <Modal visible={activeModal === "delete"} transparent animationType="fade" onRequestClose={closeModal}>
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Delete Account</Text>
+                        <Text style={styles.modalWarning}>
+                            This permanently deletes your account, messages and server memberships. This cannot be undone.
+                        </Text>
+                        <TextInput
+                            style={styles.modalInput}
+                            placeholder='Type "DELETE" to confirm'
+                            placeholderTextColor={colors.textMuted}
+                            value={modalValue}
+                            onChangeText={setModalValue}
+                            autoCapitalize="characters"
+                            autoFocus
+                        />
+                        {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+                        <View style={styles.modalActions}>
+                            <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
+                                <Text style={styles.modalCancelText}>Cancel</Text>
+                            </Pressable>
+                            <Pressable style={styles.dangerBtn} onPress={deleteAccount} disabled={modalLoading}>
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Delete Forever</Text>}
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -509,14 +569,14 @@ function Field({ styles, label, value, actionLabel = "Edit", onPress }) {
     );
 }
 
-function DangerField({ styles, label, sub, actionLabel, danger }) {
+function DangerField({ styles, label, sub, actionLabel, danger, onPress }) {
     return (
         <View style={styles.fieldRow}>
             <View style={{ flex: 1 }}>
                 <Text style={styles.fieldLabel}>{label}</Text>
                 <Text style={styles.toggleSub}>{sub}</Text>
             </View>
-            <Pressable style={danger ? styles.dangerBtn : styles.dangerOutlineBtn}>
+            <Pressable style={danger ? styles.dangerBtn : styles.dangerOutlineBtn} onPress={onPress}>
                 <Text style={danger ? styles.dangerBtnText : styles.dangerOutlineBtnText}>{actionLabel}</Text>
             </Pressable>
         </View>
@@ -724,6 +784,7 @@ const createStyles = (colors) => StyleSheet.create({
         borderColor: colors.border,
     },
     modalTitle: { color: colors.text, fontSize: 18, fontFamily: fonts.title, letterSpacing: 0.3, marginBottom: 16 },
+    modalWarning: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginBottom: 16 },
     modalInput: {
         backgroundColor: colors.bgInput,
         borderWidth: 1,
