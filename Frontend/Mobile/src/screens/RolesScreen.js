@@ -13,7 +13,7 @@ import {
     TextInput,
     View,
 } from "react-native";
-import { rolesApi } from "../api/roles";
+import { PERMISSION_CATALOG, rolesApi } from "../api/roles";
 import { useTheme } from "../theme/ThemeContext";
 
 // Fixed swatch palette for role colors — a full color picker would be
@@ -32,7 +32,6 @@ export default function RolesScreen({ route }) {
     const styles = useMemo(() => createStyles(colors), [colors]);
 
     const [roles, setRoles] = useState([]);
-    const [catalog, setCatalog] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
 
@@ -49,13 +48,9 @@ export default function RolesScreen({ route }) {
         setIsLoading(true);
         setError("");
         try {
-            const [roleList, permissionCatalog] = await Promise.all([
-                rolesApi.list(serverId),
-                rolesApi.permissionCatalog(),
-            ]);
+            const roleList = await rolesApi.list(serverId);
             // Highest priority (lowest Position) first, matching the role hierarchy.
             setRoles(roleList.slice().sort((a, b) => a.position - b.position));
-            setCatalog(permissionCatalog);
         } catch (err) {
             setError(err.message || "Failed to load roles");
         } finally {
@@ -128,14 +123,11 @@ export default function RolesScreen({ route }) {
                 // New roles go to the back of the hierarchy by default; the
                 // owner can reorder later (not implemented yet — out of scope).
                 const position = roles.length ? Math.max(...roles.map((r) => r.position)) + 1 : 0;
-                const created = await rolesApi.create({
-                    serverId,
-                    name: trimmed,
-                    color,
-                    position,
-                    isDefault,
-                    permissionIds,
-                });
+                const created = await rolesApi.create({ serverId, name: trimmed, color, position, isDefault });
+                // The backend's create endpoint doesn't accept permissions
+                // directly, so any ticked at creation time are applied here
+                // as a second request right after.
+                if (permissionIds.length > 0) await rolesApi.setPermissions(created.id, permissionIds);
                 setRoles((prev) => [...prev, created]);
             }
             setModalOpen(false);
@@ -239,7 +231,7 @@ export default function RolesScreen({ route }) {
                             </View>
 
                             <Text style={styles.label}>Permissions</Text>
-                            {catalog.map((perm) => {
+                            {PERMISSION_CATALOG.map((perm) => {
                                 const active = permissionIds.includes(perm.id);
                                 // Once Administrator is on, every other permission is implied —
                                 // gray those rows out so it's clear ticking them does nothing extra.
