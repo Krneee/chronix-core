@@ -206,7 +206,26 @@ function getMsgHub() {
     // Per-user push from the backend for every new message in our servers/DMs,
     // independent of which channel group we've joined. This is what drives the
     // top-center toast.
-    msgHub.on("ReceiveNotification", (n) => maybeNotify(n));
+    msgHub.on("ReceiveNotification", (n) => {
+        maybeNotify(n);
+        if (!window.ChronixInbox || !n) return;
+        const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+        if (me && n.authorId === me.id) return;
+        let label, onClick;
+        if (n.kind === "channel") {
+            const chEl = channelListEl.querySelector(`.channel[data-channel-id="${n.channelId}"]`);
+            const chName = chEl ? chEl.textContent.replace("#", "").trim() : null;
+            label = chName ? `#${chName}` : (activeServer?.name || "Server Nachricht");
+            onClick = () => { if (chEl) chEl.click(); };
+        } else if (n.kind === "dm") {
+            label = "Direktnachricht";
+            onClick = () => { window.location.href = `html/directmessages/directmessages.html?friendId=${n.authorId}`; };
+        } else {
+            label = "Benachrichtigung";
+            onClick = () => {};
+        }
+        ChronixInbox.addItem({ authorName: n.authorName || "Unbekannt", label, time: n.createdAt, onClick });
+    });
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
     msgHub.on("UserTyping", ({ channelId, userId, username }) => {
@@ -1173,3 +1192,5 @@ renderCurrentUser();
 renderDirectMessages();
 loadServers();
 loadReceivedInvites();
+
+if (window.ChronixInbox) ChronixInbox.init(document.getElementById("inbox-btn"));

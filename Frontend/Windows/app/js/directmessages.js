@@ -346,7 +346,22 @@ function getHubConnection() {
     });
     // Per-user push from the backend for every new message, independent of which
     // conversation group we've joined. Drives the top-center toast.
-    hubConnection.on("ReceiveNotification", (n) => maybeNotify(n));
+    hubConnection.on("ReceiveNotification", (n) => {
+        maybeNotify(n);
+        if (!window.ChronixInbox || !n) return;
+        let label, onClick;
+        if (n.kind === "dm") {
+            label = "Direktnachricht";
+            onClick = () => selectFriend(n.authorId);
+        } else if (n.kind === "channel") {
+            label = "Server Nachricht";
+            onClick = () => { window.location.href = "../../index.html"; };
+        } else {
+            label = "Benachrichtigung";
+            onClick = () => {};
+        }
+        ChronixInbox.addItem({ authorName: n.authorName || "Unbekannt", label, time: n.createdAt, onClick });
+    });
     hubConnection.on("DirectMessageEdited", (msg) => {
         if (msg.conversationId === activeConversationId) updateMessage(msg);
     });
@@ -782,5 +797,7 @@ function dmOnActivity() {
 ["mousemove", "keydown", "mousedown", "touchstart", "wheel"].forEach((ev) =>
     document.addEventListener(ev, dmOnActivity, { passive: true }));
 ensureHubStarted().then(dmResetIdle).catch(() => {});
+
+if (window.ChronixInbox) ChronixInbox.init(document.getElementById("inbox-btn"));
 
 init();
