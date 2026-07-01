@@ -88,6 +88,44 @@ public class ChatHub(MyDbContext db) : Hub
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, ConversationGroup(conversationId));
     }
 
+    // ── Typing indicators ────────────────────────────────────────────────────
+
+    public async Task StartTyping(string channelId)
+    {
+        if (!int.TryParse(channelId, out var id)) return;
+        var channel = await db.Channels.FindAsync(id);
+        if (channel is null || !await db.IsServerMemberAsync(channel.ServerId, CurrentUserId())) return;
+        var user = await db.Users.FindAsync(CurrentUserId());
+        if (user is null) return;
+        await Clients.OthersInGroup(channelId)
+            .SendAsync("UserTyping", new { channelId, userId = user.Id, username = user.DisplayName });
+    }
+
+    public Task StopTyping(string channelId)
+    {
+        var userId = CurrentUserId();
+        return Clients.OthersInGroup(channelId)
+            .SendAsync("UserStoppedTyping", new { channelId, userId });
+    }
+
+    public async Task StartTypingDm(string conversationId)
+    {
+        if (!int.TryParse(conversationId, out var id)) return;
+        if (!await db.DirectConversationMembers.AnyAsync(m => m.ConversationId == id && m.UserId == CurrentUserId())) return;
+        var user = await db.Users.FindAsync(CurrentUserId());
+        if (user is null) return;
+        await Clients.OthersInGroup(ConversationGroup(conversationId))
+            .SendAsync("DmUserTyping", new { conversationId = id, userId = user.Id, username = user.DisplayName });
+    }
+
+    public Task StopTypingDm(string conversationId)
+    {
+        if (!int.TryParse(conversationId, out var id)) return Task.CompletedTask;
+        var userId = CurrentUserId();
+        return Clients.OthersInGroup(ConversationGroup(conversationId))
+            .SendAsync("DmUserStoppedTyping", new { conversationId = id, userId });
+    }
+
     // ── Voice channels ────────────────────────────────────────────────────────
 
     // Group key is prefixed so voice and text rooms never collide (e.g. "voice_42")
