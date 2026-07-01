@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
     ActivityIndicator,
@@ -16,12 +16,14 @@ import Avatar from "../components/Avatar";
 import ScreenHeader from "../components/ScreenHeader";
 import { useAuth } from "../auth/AuthContext";
 import { serversApi, invitesApi } from "../api/servers";
+import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { pickImageAsDataUrl } from "../utils/pickImage";
 
 export default function ServersScreen({ navigation }) {
     const { colors } = useTheme();
     const { user } = useAuth();
+    const { notification } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [servers, setServers] = useState([]);
     const [invites, setInvites] = useState([]);
@@ -60,6 +62,14 @@ export default function ServersScreen({ navigation }) {
             load();
         }, [load])
     );
+
+    // If we get kicked/banned while sitting on this screen, drop the server
+    // from the list right away instead of leaving a stale card that errors
+    // when tapped. (On next focus, load() refetches and confirms it's gone.)
+    useEffect(() => {
+        if (notification?.kind !== "server_removed") return;
+        setServers((prev) => prev.filter((s) => s.id !== notification.serverId));
+    }, [notification]);
 
     const pickNewServerIcon = async () => {
         const { dataUrl, error: pickError } = await pickImageAsDataUrl();

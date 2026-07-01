@@ -24,10 +24,29 @@ export default function NotificationToast() {
     if (!notification) return null;
 
     const isDm = notification.kind === "dm";
-    const title = isDm ? notification.authorName : `${notification.authorName} mentioned you`;
+    const isServerRemoved = notification.kind === "server_removed";
+
+    let title;
+    let body;
+    if (isServerRemoved) {
+        const verb = notification.action === "banned" ? "banned from" : "removed from";
+        title = `You were ${verb} ${notification.serverName}`;
+        body = notification.action === "banned"
+            ? "You can't rejoin until you're unbanned."
+            : "You can rejoin with a new invite.";
+    } else if (isDm) {
+        title = notification.authorName;
+        body = notification.content;
+    } else {
+        title = `${notification.authorName} mentioned you`;
+        body = notification.content;
+    }
 
     const handlePress = () => {
         dismissNotification();
+        // Nowhere useful to send someone who was just removed from a server —
+        // just dismiss the toast.
+        if (isServerRemoved) return;
         if (isDm) {
             navigate("Direct Messages", {
                 screen: "Chat",
@@ -48,10 +67,10 @@ export default function NotificationToast() {
             onPress={handlePress}
             style={[styles.wrap, { top: insets.top + 8, backgroundColor: colors.bgElevated, borderColor: colors.border }]}
         >
-            <View style={[styles.dot, { backgroundColor: colors.accentStart }]} />
+            <View style={[styles.dot, { backgroundColor: isServerRemoved ? colors.danger : colors.accentStart }]} />
             <View style={{ flex: 1 }}>
                 <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
-                <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>{notification.content}</Text>
+                <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>{body}</Text>
             </View>
         </Pressable>
     );

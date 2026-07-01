@@ -10,7 +10,7 @@ import { useTheme } from "../theme/ThemeContext";
 export default function NotificationsScreen({ navigation }) {
     const { colors } = useTheme();
     const styles = useMemo(() => createStyles(colors), [colors]);
-    const { mentions, clearMentions } = usePresence();
+    const { mentions, clearMentions, serverAlerts, clearServerAlerts } = usePresence();
     const [invites, setInvites] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
@@ -32,9 +32,13 @@ export default function NotificationsScreen({ navigation }) {
     useFocusEffect(
         useCallback(() => {
             load();
-            // Opening this screen counts as having seen the pending mentions.
-            return () => clearMentions();
-        }, [load, clearMentions])
+            // Opening this screen counts as having seen the pending mentions
+            // and server alerts.
+            return () => {
+                clearMentions();
+                clearServerAlerts();
+            };
+        }, [load, clearMentions, clearServerAlerts])
     );
 
     const acceptInvite = async (id) => {
@@ -67,6 +71,7 @@ export default function NotificationsScreen({ navigation }) {
     // building separate sections — invites first since they need action.
     const items = [
         ...invites.map((inv) => ({ ...inv, _type: "invite" })),
+        ...serverAlerts.map((a) => ({ ...a, _type: "server_removed" })),
         ...mentions.map((m) => ({ ...m, _type: "mention" })),
     ];
 
@@ -84,23 +89,42 @@ export default function NotificationsScreen({ navigation }) {
                         keyExtractor={(item, index) => `${item._type}-${item.id}-${index}`}
                         contentContainerStyle={styles.list}
                         ListEmptyComponent={<Text style={styles.empty}>Nothing new right now.</Text>}
-                        renderItem={({ item }) =>
-                            item._type === "invite" ? (
-                                <View style={styles.card}>
-                                    <Text style={styles.cardText}>
-                                        <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
-                                        <Text style={styles.bold}>{item.serverName}</Text>
-                                    </Text>
-                                    <View style={styles.actions}>
-                                        <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
-                                            <Text style={styles.acceptBtnText}>{processingId === item.id ? "…" : "Accept"}</Text>
-                                        </Pressable>
-                                        <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
-                                            <Text style={styles.declineBtnText}>{processingId === item.id ? "…" : "Decline"}</Text>
-                                        </Pressable>
+                        renderItem={({ item }) => {
+                            if (item._type === "invite") {
+                                return (
+                                    <View style={styles.card}>
+                                        <Text style={styles.cardText}>
+                                            <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
+                                            <Text style={styles.bold}>{item.serverName}</Text>
+                                        </Text>
+                                        <View style={styles.actions}>
+                                            <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
+                                                <Text style={styles.acceptBtnText}>{processingId === item.id ? "…" : "Accept"}</Text>
+                                            </Pressable>
+                                            <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
+                                                <Text style={styles.declineBtnText}>{processingId === item.id ? "…" : "Decline"}</Text>
+                                            </Pressable>
+                                        </View>
                                     </View>
-                                </View>
-                            ) : (
+                                );
+                            }
+                            if (item._type === "server_removed") {
+                                const wasBanned = item.action === "banned";
+                                return (
+                                    <View style={[styles.card, styles.dangerCard]}>
+                                        <Text style={styles.cardText}>
+                                            You were {wasBanned ? "banned from" : "kicked from"}{" "}
+                                            <Text style={styles.bold}>{item.serverName}</Text>
+                                        </Text>
+                                        <Text style={styles.mentionBody}>
+                                            {wasBanned
+                                                ? "You can't rejoin until you're unbanned."
+                                                : "You can rejoin with a new invite."}
+                                        </Text>
+                                    </View>
+                                );
+                            }
+                            return (
                                 <Pressable
                                     style={styles.card}
                                     onPress={() =>
@@ -115,8 +139,8 @@ export default function NotificationsScreen({ navigation }) {
                                     </Text>
                                     <Text style={styles.mentionBody} numberOfLines={2}>{item.content}</Text>
                                 </Pressable>
-                            )
-                        }
+                            );
+                        }}
                     />
                 </>
             )}
@@ -138,6 +162,7 @@ const createStyles = (colors) => StyleSheet.create({
         padding: 14,
         gap: 10,
     },
+    dangerCard: { borderColor: colors.danger + "77" },
     cardText: { color: colors.textBody, fontSize: 13, lineHeight: 18 },
     mentionBody: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
     bold: { fontWeight: "700", color: colors.text },

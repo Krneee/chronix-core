@@ -41,7 +41,7 @@ export default function ChatScreen({ route, navigation }) {
     const { mode, friendId, channelId, serverId: routeServerId, title, subtitle } = route.params;
     const isDm = mode === "dm";
     const { user } = useAuth();
-    const { typingUsers, connectionRef } = usePresence();
+    const { typingUsers, connectionRef, notification } = usePresence();
     const typingTimeoutRef = useRef(null);
 
     const [messages, setMessages] = useState([]);
@@ -134,6 +134,16 @@ export default function ChatScreen({ route, navigation }) {
             active = false;
         };
     }, [isDm, channelId, routeServerId]);
+
+    // If we get kicked/banned from this channel's server while we're reading it,
+    // leave the screen instead of letting the poll keep failing with a 403.
+    useEffect(() => {
+        if (isDm) return;
+        if (notification?.kind !== "server_removed") return;
+        if (resolvedServerId != null && notification.serverId === resolvedServerId) {
+            navigation.goBack();
+        }
+    }, [notification, isDm, resolvedServerId, navigation]);
 
     useEffect(() => {
         navigation.setOptions({

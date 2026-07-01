@@ -7,6 +7,8 @@ import { useAuth } from "../auth/AuthContext";
 
 // How many @mentions we keep around for the Alerts screen. Older ones just fall off.
 const MAX_STORED_MENTIONS = 50;
+// Same idea for "you were kicked/banned from a server" alerts.
+const MAX_STORED_SERVER_ALERTS = 30;
 
 const PresenceContext = createContext({
   presence: {},
@@ -15,6 +17,8 @@ const PresenceContext = createContext({
   dismissNotification: () => {},
   mentions: [],
   clearMentions: () => {},
+  serverAlerts: [],
+  clearServerAlerts: () => {},
 });
 
 export function PresenceProvider({ children }) {
@@ -25,6 +29,9 @@ export function PresenceProvider({ children }) {
   // Persisted list of mentions so they still show up in the Alerts screen
   // after the toast has disappeared (or the app was restarted).
   const [mentions, setMentions] = useState([]);
+  // Persisted list of "removed from server" alerts (kick/ban), shown on the
+  // Alerts screen the same way mentions are.
+  const [serverAlerts, setServerAlerts] = useState([]);
   const [typingUsers, setTypingUsers] = useState({});
   const connectionRef = useRef(null);
 
@@ -35,6 +42,7 @@ export function PresenceProvider({ children }) {
 
   // Each account gets its own saved mention list on this device.
   const mentionsKey = userId ? `chronix_mentions_${userId}` : null;
+  const serverAlertsKey = userId ? `chronix_server_alerts_${userId}` : null;
 
   useEffect(() => {
     if (!mentionsKey) {
@@ -46,6 +54,17 @@ export function PresenceProvider({ children }) {
       setMentions(raw ? JSON.parse(raw) : []);
     })();
   }, [mentionsKey]);
+
+  useEffect(() => {
+    if (!serverAlertsKey) {
+      setServerAlerts([]);
+      return;
+    }
+    (async () => {
+      const raw = await AsyncStorage.getItem(serverAlertsKey);
+      setServerAlerts(raw ? JSON.parse(raw) : []);
+    })();
+  }, [serverAlertsKey]);
 
   useEffect(() => {
     if (!userId) return;
@@ -65,6 +84,23 @@ export function PresenceProvider({ children }) {
     // Ids are compared with Number(...) because one side can come back as a
     // string depending on how it was round-tripped through JSON/storage.
     connection.on("ReceiveNotification", (n) => {
+      // "You were kicked/banned from a server" — always relevant to us since
+      // the backend only sends it to the affected user. Persist it for the
+      // Alerts screen and surface a toast.
+      if (n.kind === "server_removed") {
+        setNotification(n);
+        setServerAlerts((prev) => {
+          const next = [
+            { ...n, id: `${n.serverId}-${n.action}-${n.createdAt}` },
+            ...prev,
+          ].slice(0, MAX_STORED_SERVER_ALERTS);
+          if (serverAlertsKey)
+            AsyncStorage.setItem(serverAlertsKey, JSON.stringify(next)).catch(() => {});
+          return next;
+        });
+        return;
+      }
+
       const isMention =
         n.kind === "channel" &&
         (n.mentionedUserIds || []).some((id) => Number(id) === Number(userId));
@@ -148,7 +184,7 @@ export function PresenceProvider({ children }) {
       });
       connectionRef.current = null;
     };
-  }, [userId, mentionsKey]);
+  }, [userId, mentionsKey, serverAlertsKey]);
 
   const updateStatus = async (status) => {
     await connectionRef.current?.invoke("UpdatePresence", status);
@@ -163,6 +199,12 @@ export function PresenceProvider({ children }) {
       AsyncStorage.setItem(mentionsKey, JSON.stringify([])).catch(() => {});
   };
 
+  const clearServerAlerts = () => {
+    setServerAlerts([]);
+    if (serverAlertsKey)
+      AsyncStorage.setItem(serverAlertsKey, JSON.stringify([])).catch(() => {});
+  };
+
   return (
     <PresenceContext.Provider
       value={{
@@ -172,6 +214,8 @@ export function PresenceProvider({ children }) {
         dismissNotification,
         mentions,
         clearMentions,
+        serverAlerts,
+        clearServerAlerts,
         typingUsers,
         connectionRef,
       }}
