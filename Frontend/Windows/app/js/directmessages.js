@@ -107,7 +107,15 @@ function onPresenceChanged(userId, status) {
     const me = currentUser();
     if (me && me.id === userId) {
         localStorage.setItem("chronix_user", JSON.stringify({ ...me, status }));
+        dmApplyOwnStatus(status);
     }
+}
+
+// Reflects the current user's own status text/colour in the top bar.
+function dmApplyOwnStatus(status) {
+    const st = statusInfo(status);
+    const topbar = document.querySelector(".profile-status");
+    if (topbar) { topbar.className = `profile-status ${st.cls}`; topbar.textContent = st.label; }
 }
 
 function formatTime(iso) {
@@ -138,6 +146,8 @@ function renderCurrentUser() {
 
     const profileNameEl = document.querySelector(".profile-name");
     if (profileNameEl) profileNameEl.innerHTML = `${escapeHtml(displayName)} <span class="caret">▾</span>`;
+
+    dmApplyOwnStatus(user.status);
 }
 
 async function renderServerBar() {
@@ -525,6 +535,71 @@ async function selectFriend(friendId) {
     }
 }
 
+// ── DM header options menu (remove / block the currently open friend) ───────
+
+function toggleDmOptionsMenu() {
+    if (!activeFriendId) return;
+    const menu = document.getElementById("dm-options-menu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+}
+
+function closeDmOptionsMenu() {
+    const menu = document.getElementById("dm-options-menu");
+    if (menu) menu.style.display = "none";
+}
+
+async function afterFriendRemovedOrBlocked() {
+    activeFriendId = null;
+    activeConversationId = null;
+    chatTitleEl.textContent = "Direct Messages";
+    chatSubtitleEl.textContent = "Select a friend to start chatting.";
+    messagesEl.innerHTML = "";
+    renderedIds.clear();
+    friends = await api.get("/friendships");
+    renderFriendRail();
+    // Keep the Friends panel (index.html/friends.js) in sync if it's currently open.
+    if (typeof loadFriends === "function") loadFriends();
+}
+
+async function removeCurrentDmFriend() {
+    closeDmOptionsMenu();
+    const friend = friends.find((f) => f.friend.id === activeFriendId);
+    if (!friend) return;
+    const name = friend.friend.displayName || friend.friend.username;
+    if (!confirm(`"${name}" wirklich aus der Freundesliste entfernen?`)) return;
+    try {
+        await api.delete(`/friendships/${friend.id}`);
+        await afterFriendRemovedOrBlocked();
+    } catch (err) {
+        alert(`Konnte Freund nicht entfernen: ${err.message}`);
+    }
+}
+
+async function blockCurrentDmFriend() {
+    closeDmOptionsMenu();
+    const friend = friends.find((f) => f.friend.id === activeFriendId);
+    if (!friend) return;
+    const name = friend.friend.displayName || friend.friend.username;
+    if (!confirm(`"${name}" wirklich blockieren? Ihr seid danach keine Freunde mehr und die Person kann dir keine Anfragen mehr senden.`)) return;
+    try {
+        await api.patch(`/friendships/${friend.id}/block`);
+        await afterFriendRemovedOrBlocked();
+    } catch (err) {
+        alert(`Konnte Nutzer nicht blockieren: ${err.message}`);
+    }
+}
+
+document.getElementById("dm-options-btn").addEventListener("click", toggleDmOptionsMenu);
+document.getElementById("dm-remove-friend-btn").addEventListener("click", removeCurrentDmFriend);
+document.getElementById("dm-block-friend-btn").addEventListener("click", blockCurrentDmFriend);
+document.addEventListener("click", (e) => {
+    const menu = document.getElementById("dm-options-menu");
+    const btn = document.getElementById("dm-options-btn");
+    if (menu && menu.style.display === "block" && !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.style.display = "none";
+    }
+});
+
 async function sendMessage(extra) {
     if (!activeConversationId) return;
     const text = chatInputEl.value.trim();
@@ -807,7 +882,28 @@ document.getElementById("dm-hangup-btn").addEventListener("click", endCall);
 document.getElementById("dm-accept-call").addEventListener("click", acceptCall);
 document.getElementById("dm-decline-call").addEventListener("click", declineCall);
 
+// Profile dropdown (top right) → status picker + Settings, same as the server view.
+document.getElementById("profile-btn").addEventListener("click", (e) => {
+    if (e.target.closest("#profile-menu")) return; // clicks inside the menu are handled separately
+    const menu = document.getElementById("profile-menu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+});
+document.getElementById("profile-settings-btn").addEventListener("click", () => {
+    // So the Settings page's close button returns here instead of the server view.
+    sessionStorage.setItem("chronix_settings_return", "html/directmessages/directmessages.html");
+    // Two "../" to reach the app root (this page lives at html/directmessages/),
+    // then the root-relative path — matches shell.js's navigation normalization
+    // (see handleNavigate) as well as the plain-browser relative-path fallback.
+    dmSafeNavigate("../../html/settings/settings.html");
+});
+document.addEventListener("click", (e) => {
+    const menu = document.getElementById("profile-menu");
+    const btn = document.getElementById("profile-btn");
+    if (menu && menu.style.display === "block" && !btn.contains(e.target)) menu.style.display = "none";
+});
+
 // ── Automatic presence: away after 5 min idle, back online on activity ───────
+let dmManualHold = false; // true when the user manually picked Busy/Offline
 let dmIdleTimer = null;
 const DM_IDLE_MS = 5 * 60 * 1000;
 async function dmSetPresence(status) {
@@ -818,13 +914,27 @@ async function dmSetPresence(status) {
 }
 function dmResetIdle() {
     clearTimeout(dmIdleTimer);
-    dmIdleTimer = setTimeout(() => dmSetPresence(2), DM_IDLE_MS); // → Away
+    if (dmManualHold) return;
+    dmIdleTimer = setTimeout(() => { if (!dmManualHold) dmSetPresence(2); }, DM_IDLE_MS); // → Away
 }
 function dmOnActivity() {
+    if (dmManualHold) return;
     const me = currentUser();
     if (me && me.status === 2) dmSetPresence(1); // Away → Online
     dmResetIdle();
 }
+
+// Manual status pick from the profile dropdown.
+document.querySelectorAll(".profile-status-opt").forEach((opt) => {
+    opt.addEventListener("click", () => {
+        const status = parseInt(opt.dataset.status, 10);
+        document.getElementById("profile-menu").style.display = "none";
+        dmManualHold = status === 0 || status === 3; // Offline/Busy = hold (no auto idle/online)
+        dmSetPresence(status);
+        if (!dmManualHold) dmResetIdle();
+    });
+});
+
 ["mousemove", "keydown", "mousedown", "touchstart", "wheel"].forEach((ev) =>
     document.addEventListener(ev, dmOnActivity, { passive: true }));
 ensureHubStarted().then(dmResetIdle).catch(() => {});

@@ -1310,6 +1310,7 @@ if (window.ChronixCompose) {
 }
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
+    sessionStorage.setItem("chronix_settings_return", "index.html");
     safeNavigate("html/settings/settings.html");
 });
 
@@ -1320,6 +1321,7 @@ document.getElementById("profile-btn").addEventListener("click", (e) => {
     menu.style.display = menu.style.display === "block" ? "none" : "block";
 });
 document.getElementById("profile-settings-btn").addEventListener("click", () => {
+    sessionStorage.setItem("chronix_settings_return", "index.html");
     safeNavigate("html/settings/settings.html");
 });
 

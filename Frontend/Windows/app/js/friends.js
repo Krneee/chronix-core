@@ -55,8 +55,20 @@ async function loadFriends() {
                 <div class="avatar" data-color="1">${name.slice(0, 1).toUpperCase()}</div>
                 <div class="name">${escapeHtml(name)}</div>
                 <div class="sub"><span class="status-dot ${statusInfo(f.friend.status).cls}"></span> ${statusInfo(f.friend.status).label}</div>
+                <div class="friend-row-actions">
+                    <button class="friend-action-btn remove" title="Freund entfernen">🗑️</button>
+                    <button class="friend-action-btn block" title="Nutzer blockieren">🚫</button>
+                </div>
             `;
             row.addEventListener("click", () => openChatWithFriend(f.friend.id));
+            row.querySelector(".remove").addEventListener("click", (e) => {
+                e.stopPropagation();
+                removeFriend(f.id, name);
+            });
+            row.querySelector(".block").addEventListener("click", (e) => {
+                e.stopPropagation();
+                blockFriend(f.id, name);
+            });
             friendsList.appendChild(row);
         });
     } catch (err) {
@@ -97,6 +109,26 @@ async function loadPendingRequests() {
         });
     } catch (err) {
         pendingList.innerHTML = `<div class="friends-empty">Error loading: ${err.message}</div>`;
+    }
+}
+
+async function removeFriend(friendshipId, name) {
+    if (!confirm(`"${name}" wirklich aus der Freundesliste entfernen?`)) return;
+    try {
+        await api.delete(`/friendships/${friendshipId}`);
+        await loadFriends();
+    } catch (err) {
+        alert(`Konnte Freund nicht entfernen: ${err.message}`);
+    }
+}
+
+async function blockFriend(friendshipId, name) {
+    if (!confirm(`"${name}" wirklich blockieren? Ihr seid danach keine Freunde mehr und die Person kann dir keine Anfragen mehr senden.`)) return;
+    try {
+        await api.patch(`/friendships/${friendshipId}/block`);
+        await loadFriends();
+    } catch (err) {
+        alert(`Konnte Nutzer nicht blockieren: ${err.message}`);
     }
 }
 
@@ -150,5 +182,5 @@ document.getElementById("open-friends-btn").addEventListener("click", () => {
 addFriendBtn.addEventListener("click", sendFriendRequest);
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { openFriendsPanel, closeFriendsPanel, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest };
+    module.exports = { openFriendsPanel, closeFriendsPanel, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest, removeFriend, blockFriend };
 }

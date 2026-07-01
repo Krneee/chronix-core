@@ -61,21 +61,22 @@ function goToLogin() {
 
 document.getElementById("logout-btn").addEventListener("click", goToLogin);
 
-document.getElementById("close-settings").addEventListener("click", () => {
+// Whoever opened Settings (server view or DM view) stores this before navigating
+// here, so closing returns to the right place instead of always the server view.
+function closeSettings() {
     if (window.parent !== window) {
-        window.parent.postMessage({ type: 'navigate', url: 'index.html' }, '*');
+        const returnUrl = sessionStorage.getItem("chronix_settings_return") || "index.html";
+        window.parent.postMessage({ type: 'navigate', url: returnUrl }, '*');
     } else {
         window.history.back();
     }
-});
+}
+
+document.getElementById("close-settings").addEventListener("click", closeSettings);
 
 window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (window.parent !== window) {
-        window.parent.postMessage({ type: 'navigate', url: 'index.html' }, '*');
-    } else {
-        window.history.back();
-    }
+    closeSettings();
 });
 
 // ── Profile picture ──────────────────────────────────────────────────────────

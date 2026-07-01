@@ -1079,6 +1079,14 @@ body {
     background: #ff5c5c;
 }
 
+.friend-action-btn.remove:hover {
+    background: #ff9800;
+}
+
+.friend-action-btn.block:hover {
+    background: #ff5c5c;
+}
+
 .friends-empty {
     color: #6f7080;
     font-size: 13px;
