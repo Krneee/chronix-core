@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Chronix Core</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="window">
+
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-logo">C</span>
+            <span class="brand-name">Chronix Core</span>
+            <span class="caret">▾</span>
+        </div>
+
+        <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="search" type="text" placeholder="Search..." />
+            <span class="search-kbd">Ctrl K</span>
+        </div>
+
+        <div class="topbar-actions">
+            <button class="icon-btn" title="Notifications">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+            </button>
+            <button class="icon-btn" id="open-friends-btn" title="Friend requests">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <line x1="19" y1="8" x2="19" y2="14" />
+                    <line x1="22" y1="11" x2="16" y2="11" />
+                </svg>
+            </button>
+            <div class="profile" id="profile-btn" style="position:relative; cursor:pointer;">
+                <div class="avatar" data-color="1">M</div>
+                <div class="profile-info">
+                    <div class="profile-name">MaxMustermann <span class="caret">▾</span></div>
+                    <div class="profile-status online">Online</div>
+                </div>
+                <div id="profile-menu" style="display:none; position:absolute; top:100%; right:0; margin-top:6px; min-width:180px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:1100; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+                    <div style="padding:6px 10px 4px; font-size:11px; color:#8a93a6; text-transform:uppercase;">Set status</div>
+                    <div class="profile-status-opt" data-status="1" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot online"></span> Online</div>
+                    <div class="profile-status-opt" data-status="2" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot away"></span> Away</div>
+                    <div class="profile-status-opt" data-status="3" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot busy"></span> Busy</div>
+                    <div class="profile-status-opt" data-status="0" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot offline"></span> Offline</div>
+                    <div style="border-top:1px solid #3a3f55; margin:6px 4px;"></div>
+                    <div id="profile-settings-btn" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;">⚙️ Settings</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="main">
+
+        <nav class="icon-rail">
+            <div class="rail-icon active" id="open-dm-btn" title="Direct messages">💬</div>
+            <div id="server-rail-items" style="display:contents"></div>
+            <div class="rail-spacer"></div>
+            <div class="rail-icon add" id="add-server-btn" title="Create server">+</div>
+        </nav>
+
+        <aside class="channel-sidebar">
+            <div class="server-name" id="server-name-label">Select a server <span class="caret">▾</span></div>
+
+            <div class="channel-section">
+                <div class="section-label"><span>Channels</span><span class="add-btn" id="add-text-channel-btn" title="Create text channel">+</span></div>
+                <div class="channel-list" id="channel-list"></div>
+            </div>
+
+            <div class="channel-section">
+                <div class="section-label"><span>Voice Channels</span><span class="add-btn" id="add-voice-channel-btn" title="Create voice channel">+</span></div>
+                <div class="channel-list" id="voice-channel-list"></div>
+            </div>
+
+            <div class="voice-status-bar" id="voice-status-bar">
+                <div class="voice-status-info">
+                    <span class="voice-status-icon">🔊</span>
+                    <div>
+                        <div class="voice-status-title">Voice Connected</div>
+                        <div class="voice-status-channel" id="voice-status-channel">Lounge</div>
+                    </div>
+                </div>
+                <div class="voice-status-actions">
+                    <button class="icon-btn" id="voice-mute-btn" title="Mute">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                            <line x1="12" y1="19" x2="12" y2="23" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="voice-deafen-btn" title="Deafen">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 14v-2a9 9 0 0 1 18 0v2" />
+                            <rect x="1" y="14" width="6" height="8" rx="2" />
+                            <rect x="17" y="14" width="6" height="8" rx="2" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="voice-disconnect-btn" title="Disconnect">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
+                            <line x1="2" y1="2" x2="22" y2="22" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="user-bar">
+                <div class="avatar" data-color="1">M</div>
+                <div class="user-info">
+                    <div class="user-status online">Online</div>
+                </div>
+                <div class="user-bar-actions">
+                    <button class="icon-btn" title="Microphone">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                            <line x1="12" y1="19" x2="12" y2="23" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" title="Headphones">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 14v-2a9 9 0 0 1 18 0v2" />
+                            <rect x="1" y="14" width="6" height="8" rx="2" />
+                            <rect x="17" y="14" width="6" height="8" rx="2" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="open-settings-btn" title="Settings">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3" />
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <main class="chat-area">
+            <div class="chat-header">
+                <div>
+                    <div class="chat-title" id="chat-title"># general</div>
+                    <div class="chat-subtitle" id="chat-subtitle">This is the central place for everything important.</div>
+                </div>
+                <div class="chat-header-actions">
+                    <button class="icon-btn" title="Pinned messages">
+                        <svg class="pin-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                            <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="header-members-btn" title="Invite friends to this server">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                    </button>
+                    <div style="position:relative;">
+                        <button class="icon-btn" id="server-options-btn" title="Server options">⋯</button>
+                        <div id="server-menu" style="display:none; position:absolute; top:100%; right:0; min-width:200px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:500; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+                            <div id="server-edit-btn" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px; white-space:nowrap;">✏️ Edit server name</div>
+                            <div id="channel-delete-btn" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px; white-space:nowrap;">🗑️ Delete current channel</div>
+                            <div id="server-delete-btn" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#ff6b6b; font-size:14px; white-space:nowrap;">🗑️ Delete server</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages"></div>
+
+            <div class="typing-indicator" id="channel-typing-indicator" style="display:none;"></div>
+
+            <div class="chat-input-bar">
+                <button class="round-btn" id="attach-btn" title="Datei anhängen">+</button>
+                <input type="text" id="chat-input" placeholder="Message #general" />
+                <button class="pill-btn">GIF</button>
+                <button class="round-btn" id="emoji-btn" title="Emoji">🙂</button>
+                <button class="send-btn" id="send-btn">➤</button>
+            </div>
+        </main>
+
+        <section class="voice-call-area" id="voice-call-area">
+            <div class="voice-call-header">
+                <div class="voice-call-title" id="voice-call-title">🔊 Lounge</div>
+                <div class="voice-call-sub">Voice Connected</div>
+            </div>
+            <div class="voice-call-grid" id="voice-call-grid"></div>
+        </section>
+
+        <section class="friends-panel" id="friends-panel">
+            <div class="friends-header">
+                <h2>Friends</h2>
+                <div class="friends-tabs">
+                    <button class="friends-tab active" data-tab="friends">All</button>
+                    <button class="friends-tab" data-tab="pending">Pending</button>
+                    <button class="friends-tab" data-tab="add">Add</button>
+                </div>
+            </div>
+
+            <div class="friends-tab-content active" data-tab="friends">
+                <div class="friends-list" id="friends-list"></div>
+            </div>
+
+            <div class="friends-tab-content" data-tab="pending">
+                <div class="friends-list" id="pending-list"></div>
+            </div>
+
+            <div class="friends-tab-content" data-tab="add">
+                <div class="add-friend-form">
+                    <label class="settings-label">Username</label>
+                    <div class="add-friend-row">
+                        <input type="text" id="add-friend-input" class="settings-input" placeholder="e.g. maxmustermann" />
+                        <button class="add-friend-submit" id="add-friend-btn">Send request</button>
+                    </div>
+                    <div class="add-friend-status" id="add-friend-status"></div>
+                </div>
+            </div>
+        </section>
+
+        <aside class="right-sidebar">
+            <div id="server-invites"></div>
+            <div class="about-title">About this server</div>
+            <div class="server-banner" id="server-banner"></div>
+            <div class="server-card-name" id="server-card-name">Select a server</div>
+            <div class="server-desc" id="server-desc">Pick a server on the left, or create one with the + button.</div>
+
+            <div class="server-stats">
+                <div class="stat"><div class="stat-num" id="stat-members">0</div><div class="stat-label">Members</div></div>
+            </div>
+
+            <div class="members-title">
+                Members — <span id="online-count">0</span>
+                <button class="add-friends-btn" id="add-friends-btn" title="Invite friends to this server" style="float:right; background:none; border:none; color:inherit; cursor:pointer; display:none;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="invite-friends-panel" style="display:none;"></div>
+            <div class="member-list" id="member-list"></div>
+        </aside>
+    </div>
+
+    <footer class="dm-bar">
+        <div class="dm-label">Direct Messages</div>
+        <div class="dm-list" id="dm-list"></div>
+        <button class="dm-show-all">Show all ›</button>
+    </footer>
+
+</div>
+
+<!-- Create-server dialog (Electron has no window.prompt) -->
+<div id="create-server-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:320px; color:#fff;">
+        <h3 style="margin:0 0 12px;">Create a server</h3>
+        <input id="create-server-name" type="text" placeholder="Server name" maxlength="100"
+               style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box;" />
+        <label style="display:block; margin-top:10px; font-size:13px; color:#aab;">Server image (optional)</label>
+        <input id="create-server-icon" type="file" accept="image/*" style="margin-top:4px; color:#fff; font-size:13px; width:100%;" />
+        <div id="create-server-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-top:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button id="create-server-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;">Cancel</button>
+            <button id="create-server-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">Create</button>
+        </div>
+    </div>
+</div>
+
+<!-- Create-channel dialog -->
+<div id="edit-server-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:320px; color:#fff;">
+        <h3 style="margin:0 0 12px;">Edit server</h3>
+        <input id="edit-server-name" type="text" placeholder="Server name" maxlength="100"
+               style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box;" />
+        <label style="display:block; margin-top:10px; font-size:13px; color:#aab;">Change server image (optional)</label>
+        <input id="edit-server-icon" type="file" accept="image/*" style="margin-top:4px; color:#fff; font-size:13px; width:100%;" />
+        <div id="edit-server-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-top:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button id="edit-server-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;">Cancel</button>
+            <button id="edit-server-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">Save</button>
+        </div>
+    </div>
+</div>
+
+<div id="create-channel-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:320px; color:#fff;">
+        <h3 id="create-channel-title" style="margin:0 0 12px;">Create channel</h3>
+        <input id="create-channel-name" type="text" placeholder="channel-name" maxlength="100"
+               style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box;" />
+        <div id="create-channel-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-top:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button id="create-channel-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;">Cancel</button>
+            <button id="create-channel-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">Create</button>
+        </div>
+    </div>
+</div>
+
+<!-- Right-click context menus -->
+<div id="server-context-menu" style="display:none; position:fixed; min-width:200px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:1100; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+    <div id="ctx-server-edit" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px; white-space:nowrap;">✏️ Rename server</div>
+    <div id="ctx-server-delete" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#ff6b6b; font-size:14px; white-space:nowrap;">🗑️ Delete server</div>
+</div>
+<div id="channel-context-menu" style="display:none; position:fixed; min-width:160px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:1100; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+    <div id="ctx-channel-rename" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px; white-space:nowrap;">✏️ Rename channel</div>
+    <div id="ctx-channel-delete" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#ff6b6b; font-size:14px; white-space:nowrap;">🗑️ Delete channel</div>
+</div>
+
+<div id="rename-channel-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1200; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:320px; color:#fff;">
+        <h3 style="margin:0 0 12px;">Rename channel</h3>
+        <input id="rename-channel-name" type="text" placeholder="channel-name" maxlength="100"
+               style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box;" />
+        <div id="rename-channel-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-top:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button id="rename-channel-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;">Cancel</button>
+            <button id="rename-channel-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">Save</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    if (!localStorage.getItem("chronix_token")) {
+        window.location.href = "html/login/login.html";
+    }
+</script>
+<script src="./js/api.js"></script>
+<script src="/vendor/signalr.min.js"></script>
+<script src="./js/voice.js"></script>
+<script src="./js/notifications.js"></script>
+<script src="./js/callui.js"></script>
+<script src="./js/mentions.js"></script>
+<script src="./js/compose.js"></script>
+<script src="./js/friends.js"></script>
+<script src="./js/renderer.js"></script>
+</body>
+</html>

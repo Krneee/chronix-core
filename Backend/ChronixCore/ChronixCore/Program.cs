@@ -79,14 +79,18 @@ public class Program
                 .Build();
         });
 
-        // ── CORS (Electron-Frontend) ─────────────────────────────────────────
+        // ── CORS (Electron + Web frontend) ───────────────────────────────────
         builder.Services.AddCors(options =>
         {
             options.AddPolicy("FrontendDev", policy =>
             {
-                policy.AllowAnyOrigin()
+                policy.WithOrigins(
+                        "null", // Electron loads via file://, which the browser reports as the "null" origin
+                        "http://localhost:5500"
+                    )
                     .AllowAnyMethod()
-                    .AllowAnyHeader();
+                    .AllowAnyHeader()
+                    .AllowCredentials();
             });
         });
 

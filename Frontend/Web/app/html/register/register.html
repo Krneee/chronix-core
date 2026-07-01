@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Chronix Core – Register</title>
+    <link rel="stylesheet" href="../../style.css" />
+    <link rel="stylesheet" href="../settings/settings.css" />
+    <link rel="stylesheet" href="register.css" />
+</head>
+<body class="auth-body">
+
+<div class="auth-card">
+    <div class="auth-brand">
+        <span class="brand-logo">C</span>
+        <span class="brand-name">Chronix Core</span>
+    </div>
+
+    <h1 class="auth-title">Create your account</h1>
+    <p class="auth-sub">Join the community in a few seconds.</p>
+
+    <form id="register-form" class="auth-form">
+        <label class="settings-label">Username</label>
+        <input class="settings-input" type="text" id="register-username" placeholder="e.g. maxmustermann" required />
+
+        <label class="settings-label">Display Name</label>
+        <input class="settings-input" type="text" id="register-displayname" placeholder="e.g. Max Mustermann" required />
+
+        <label class="settings-label">Email</label>
+        <input class="settings-input" type="email" id="register-email" placeholder="you@example.com" required />
+
+        <label class="settings-label">Password</label>
+        <input class="settings-input" type="password" id="register-password" placeholder="••••••••" required />
+
+        <button class="btn-primary auth-submit" type="submit">Create Account</button>
+        <div class="auth-status" id="register-status"></div>
+    </form>
+
+    <div class="auth-switch">Already have an account? <a href="../login/login.html">Log in</a></div>
+</div>
+
+<script src="../../js/api.js"></script>
+<script src="../../js/auth.js"></script>
+</body>
+</html>

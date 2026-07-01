@@ -1,0 +1,1175 @@
+// channelInfo holds in-memory UI state (subtitles) keyed per channel.
+const channelInfo = {};
+
+const messagesEl = document.getElementById("chat-messages");
+const chatTitleEl = document.getElementById("chat-title");
+const chatSubtitleEl = document.getElementById("chat-subtitle");
+const chatInputEl = document.getElementById("chat-input");
+const sendBtn = document.getElementById("send-btn");
+const memberListEl = document.getElementById("member-list");
+const onlineCountEl = document.getElementById("online-count");
+const dmListEl = document.getElementById("dm-list");
+
+let activeChannel = "general";
+
+const channelTypingIndicatorEl = document.getElementById("channel-typing-indicator");
+const channelTypingUsers = new Map(); // userId -> { username, timer }
+let channelTypingOutTimer = null;
+
+function updateChannelTypingIndicator() {
+    const names = [...channelTypingUsers.values()].map((u) => u.username);
+    if (!names.length) { channelTypingIndicatorEl.style.display = "none"; return; }
+    const label = names.length === 1
+        ? `<span>${escapeHtml(names[0])} schreibt</span>`
+        : `<span>${names.map(escapeHtml).join(", ")} schreiben</span>`;
+    channelTypingIndicatorEl.innerHTML = `${label}<div class="typing-dots"><span></span><span></span><span></span></div>`;
+    channelTypingIndicatorEl.style.display = "flex";
+}
+
+function channelClearTypingUser(userId) {
+    const entry = channelTypingUsers.get(userId);
+    if (entry) { clearTimeout(entry.timer); channelTypingUsers.delete(userId); }
+    updateChannelTypingIndicator();
+}
+
+function channelMarkTyping(userId, username) {
+    const prev = channelTypingUsers.get(userId);
+    if (prev) clearTimeout(prev.timer);
+    const timer = setTimeout(() => channelClearTypingUser(userId), 6000);
+    channelTypingUsers.set(userId, { username, timer });
+    updateChannelTypingIndicator();
+}
+
+// ── Server state (loaded from the backend, no longer hardcoded) ─────────────
+let myServers = [];
+let activeServerId = null;
+let activeServer = null;
+let isOwner = false;
+let contextChannelId = null;
+let contextChannelName = null;
+let pendingChannelType = 0;
+let activeChannelId = null;
+let msgHub = null;
+let serverMembers = []; // members of the active server, used for @-mention autocomplete/highlighting
+let reactionsByMessage = {};     // messageId -> [{ id, messageId, userId, username, emoji }]
+let incomingOffer = null;        // pending incoming DM call offer received on the server view
+const incomingCandidates = [];   // ICE candidates buffered until the call is accepted/forwarded
+const renderedMsgIds = new Set();
+const MSG_HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
+const serverRailItems = document.getElementById("server-rail-items");
+const channelListEl = document.getElementById("channel-list");
+const voiceChannelListEl = document.getElementById("voice-channel-list");
+
+function initials(name) {
+    return (name || "?").slice(0, 1).toUpperCase();
+}
+
+function escapeHtml(value) {
+    const div = document.createElement("div");
+    div.textContent = value ?? "";
+    return div.innerHTML;
+}
+
+// Shows the server's profile image in the "About this server" banner,
+// or falls back to the default CSS gradient when there's no image.
+function applyServerBanner(iconUrl) {
+    const banner = document.getElementById("server-banner");
+    if (!banner) return;
+    banner.style.backgroundImage = iconUrl ? `url("${iconUrl}")` : "";
+    banner.style.backgroundSize = "cover";
+    banner.style.backgroundPosition = "center";
+}
+
+// Caches each user's avatar so chats can show profile pictures without
+// refetching for every message.
+const avatarCache = {};
+async function getAvatarUrl(userId) {
+    if (userId in avatarCache) return avatarCache[userId];
+    try {
+        const u = await api.get(`/users/${userId}`);
+        avatarCache[userId] = u.avatarUrl || null;
+    } catch (_) {
+        avatarCache[userId] = null;
+    }
+    return avatarCache[userId];
+}
+// Shows initials immediately, then swaps in the profile picture once loaded.
+function applyAvatar(avatarEl, userId, name) {
+    if (!avatarEl) return;
+    avatarEl.textContent = initials(name);
+    getAvatarUrl(userId).then((url) => {
+        if (url) {
+            avatarEl.style.backgroundImage = `url("${url}")`;
+            avatarEl.style.backgroundSize = "cover";
+            avatarEl.style.backgroundPosition = "center";
+            avatarEl.textContent = "";
+        }
+    });
+}
+
+function renderCurrentUser() {
+    const user = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (!user) return;
+
+    const displayName = user.displayName || user.username;
+
+    // Prime the cache so the user's own messages show their picture instantly.
+    avatarCache[user.id] = user.avatarUrl || null;
+
+    document.querySelectorAll(".profile .avatar, .user-bar .avatar").forEach((el) => {
+        if (user.avatarUrl) {
+            el.style.backgroundImage = `url("${user.avatarUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+            el.textContent = "";
+        } else {
+            el.textContent = initials(displayName);
+        }
+    });
+
+    const profileNameEl = document.querySelector(".profile-name");
+    if (profileNameEl) {
+        profileNameEl.innerHTML = `${escapeHtml(displayName)} <span class="caret">▾</span>`;
+    }
+
+    applyOwnStatus(user.status);
+}
+
+// Live presence: update every status dot for a user (DM list, members, friends).
+function updatePresenceDots(userId, status) {
+    const st = statusInfo(status);
+    document.querySelectorAll(`[data-user-id="${userId}"]`).forEach((row) => {
+        const sub = row.querySelector(".sub");
+        if (sub) sub.innerHTML = `<span class="status-dot ${st.cls}"></span> ${st.label}`;
+    });
+}
+
+function onPresenceChanged(userId, status) {
+    updatePresenceDots(userId, status);
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (me && me.id === userId) {
+        localStorage.setItem("chronix_user", JSON.stringify({ ...me, status }));
+        applyOwnStatus(status);
+    }
+}
+
+// Reflects the current user's own status text/colour in the top bar + user bar.
+function applyOwnStatus(status) {
+    const st = statusInfo(status);
+    const topbar = document.querySelector(".profile-status");
+    if (topbar) { topbar.className = `profile-status ${st.cls}`; topbar.textContent = st.label; }
+    const userbar = document.querySelector(".user-status");
+    if (userbar) { userbar.className = `user-status ${st.cls}`; userbar.textContent = st.label; }
+}
+
+
+async function renderDirectMessages() {
+    try {
+        const friends = await api.get("/friendships");
+        dmListEl.innerHTML = "";
+
+        friends.forEach((f) => {
+            const name = f.friend.displayName || f.friend.username;
+            const st = statusInfo(f.friend.status);
+            const el = document.createElement("div");
+            el.className = "dm-item";
+            el.dataset.userId = f.friend.id;
+            el.innerHTML = `
+                <div class="avatar" data-color="1"></div>
+                <div class="dm-info">
+                    <div class="name">${escapeHtml(name)}</div>
+                    <div class="sub"><span class="status-dot ${st.cls}"></span> ${st.label}</div>
+                </div>
+            `;
+            applyAvatar(el.querySelector(".avatar"), f.friend.id, name);
+            el.addEventListener("click", () => {
+                window.location.href = `html/directmessages/directmessages.html?friendId=${f.friend.id}`;
+            });
+            dmListEl.appendChild(el);
+        });
+    } catch (err) {
+        dmListEl.innerHTML = `<div class="dm-item">Error loading friends: ${err.message}</div>`;
+    }
+}
+
+// ── Channel messages (real, backed by the API + realtime hub) ───────────────
+
+function getMsgHub() {
+    if (msgHub) return msgHub;
+    msgHub = new signalR.HubConnectionBuilder()
+        .withUrl(MSG_HUB_URL, { accessTokenFactory: () => localStorage.getItem("chronix_token") })
+        .withAutomaticReconnect()
+        .build();
+    msgHub.on("ReceiveMessage", (msg) => {
+        if (msg.channelId === activeChannelId) appendChannelMessage(msg);
+    });
+    // Per-user push from the backend for every new message in our servers/DMs,
+    // independent of which channel group we've joined. This is what drives the
+    // top-center toast.
+    msgHub.on("ReceiveNotification", (n) => maybeNotify(n));
+    msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
+
+    msgHub.on("UserTyping", ({ channelId, userId, username }) => {
+        if (channelId !== String(activeChannelId)) return;
+        const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+        if (me && userId === me.id) return;
+        channelMarkTyping(userId, username);
+    });
+    msgHub.on("UserStoppedTyping", ({ channelId, userId }) => {
+        if (channelId !== String(activeChannelId)) return;
+        channelClearTypingUser(userId);
+    });
+
+    // Live reaction updates for the open channel.
+    msgHub.on("ReactionAdded", ({ channelId, reaction }) => {
+        if (channelId !== activeChannelId || !reaction) return;
+        const arr = reactionsByMessage[reaction.messageId] || (reactionsByMessage[reaction.messageId] = []);
+        if (!arr.some((r) => r.id === reaction.id)) arr.push(reaction);
+        renderMessageReactions(reaction.messageId);
+    });
+    msgHub.on("ReactionRemoved", ({ channelId, messageId, userId, emoji }) => {
+        if (channelId !== activeChannelId) return;
+        const arr = reactionsByMessage[messageId];
+        if (!arr) return;
+        reactionsByMessage[messageId] = arr.filter((r) => !(r.userId === userId && r.emoji === emoji));
+        renderMessageReactions(messageId);
+    });
+
+    // Incoming 1:1 calls can arrive while we're on the server view (not in any DM).
+    // Show the ringing card here too, buffering ICE candidates so the call still
+    // connects once we hand off to the DM page on accept.
+    msgHub.on("ReceiveOffer", (o) => onIncomingCallOffer(o));
+    msgHub.on("ReceiveIceCandidate", ({ candidate }) => {
+        if (candidate && incomingOffer) incomingCandidates.push(candidate);
+    });
+    // Caller cancelled before we answered — stop ringing here on the server view.
+    msgHub.on("CallEnded", () => {
+        incomingOffer = null;
+        incomingCandidates.length = 0;
+        if (window.ChronixCallUI) window.ChronixCallUI.hideIncoming();
+    });
+    return msgHub;
+}
+
+function onIncomingCallOffer({ channelId, fromUserId, sdpOffer }) {
+    incomingOffer = { channelId, fromUserId, sdpOffer };
+    incomingCandidates.length = 0;
+    if (!window.ChronixCallUI) return;
+    api.get(`/users/${fromUserId}`)
+        .then((u) => window.ChronixCallUI.showIncoming({
+            name: u.displayName || u.username,
+            avatarUrl: u.avatarUrl || null,
+            onAccept: acceptIncomingCall,
+            onDecline: declineIncomingCall,
+        }))
+        .catch(() => window.ChronixCallUI.showIncoming({
+            name: `User ${fromUserId}`,
+            onAccept: acceptIncomingCall,
+            onDecline: declineIncomingCall,
+        }));
+}
+
+// Hand the accepted call (offer + buffered candidates) to the DM page, which has
+// the full WebRTC machinery to answer it, then navigate there.
+function acceptIncomingCall() {
+    if (!incomingOffer) return;
+    const fromUserId = incomingOffer.fromUserId;
+    const payload = { ...incomingOffer, candidates: incomingCandidates.slice() };
+    try { sessionStorage.setItem("chronix_incoming_call", JSON.stringify(payload)); } catch (_) {}
+    incomingOffer = null;
+    incomingCandidates.length = 0;
+    window.location.href = `html/directmessages/directmessages.html?friendId=${fromUserId}`;
+}
+
+function declineIncomingCall() {
+    // Tell the caller we declined so their "Calling…" UI clears.
+    if (incomingOffer) {
+        getMsgHub().invoke("EndCall", String(incomingOffer.channelId), String(incomingOffer.fromUserId)).catch(() => {});
+    }
+    incomingOffer = null;
+    incomingCandidates.length = 0;
+}
+
+// Pop a top-center toast for an incoming message, unless it's our own or we're
+// already looking at that exact channel with the window focused.
+function maybeNotify(n) {
+    if (!window.chronixNotify || !n) return;
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (me && n.authorId === me.id) return;
+
+    const mentionsMe = me && Array.isArray(n.mentionedUserIds) && n.mentionedUserIds.includes(me.id);
+    // Suppress the channel we're actively viewing while focused — but always
+    // surface a mention, even if that channel is open.
+    if (n.kind === "channel" && n.channelId === activeChannelId && document.hasFocus() && !mentionsMe) return;
+
+    getAvatarUrl(n.authorId).then((url) => {
+        window.chronixNotify({
+            title: mentionsMe ? `${n.authorName} hat dich erwähnt` : n.authorName,
+            text: n.content,
+            avatarName: n.authorName,
+            avatarUrl: url || null,
+            onClick: () => {
+                if (n.kind === "dm") {
+                    window.location.href = `html/directmessages/directmessages.html?friendId=${n.authorId}`;
+                    return;
+                }
+                const chEl = channelListEl.querySelector(`.channel[data-channel-id="${n.channelId}"]`);
+                if (chEl) chEl.click();
+            },
+        });
+    });
+}
+
+async function ensureMsgHub() {
+    const conn = getMsgHub();
+    if (conn.state === signalR.HubConnectionState.Disconnected) await conn.start();
+    return conn;
+}
+
+function appendChannelMessage(msg) {
+    if (renderedMsgIds.has(msg.id)) return;
+    renderedMsgIds.add(msg.id);
+    const time = new Date(msg.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+    const el = document.createElement("div");
+    el.className = "message";
+    el.dataset.messageId = msg.id;
+    el.innerHTML = `
+        <div class="avatar" data-color="1"></div>
+        <div class="message-content">
+            <div class="message-header">
+                <span class="author">${escapeHtml(msg.authorName)}</span>
+                <span class="time">${time}</span>
+            </div>
+            <div class="text"></div>
+            <div class="attachments"></div>
+            <div class="reactions"></div>
+        </div>
+    `;
+    // Render the body with @mentions highlighted (falls back to plain text).
+    const textEl = el.querySelector(".text");
+    if (window.ChronixMentions) ChronixMentions.renderText(textEl, msg.content, serverMembers);
+    else textEl.textContent = msg.content;
+    if (window.ChronixCompose) ChronixCompose.renderAttachments(el.querySelector(".attachments"), msg.attachments);
+    applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
+    messagesEl.appendChild(el);
+    renderMessageReactions(msg.id);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+// ── Reactions ────────────────────────────────────────────────────────────────
+const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🔥", "👀"];
+let emojiPickerEl = null;
+
+function myUserId() {
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    return me ? me.id : null;
+}
+
+// Rebuild the reaction chips (grouped by emoji) + the "add" button for one message.
+function renderMessageReactions(messageId) {
+    const row = messagesEl.querySelector(`.message[data-message-id="${messageId}"] .reactions`);
+    if (!row) return;
+    row.innerHTML = "";
+
+    const me = myUserId();
+    const list = reactionsByMessage[messageId] || [];
+    const groups = {}; // emoji -> { count, mine, who: [names] }
+    list.forEach((r) => {
+        const g = groups[r.emoji] || (groups[r.emoji] = { count: 0, mine: false, who: [] });
+        g.count++;
+        g.who.push(r.username);
+        if (r.userId === me) g.mine = true;
+    });
+
+    Object.keys(groups).forEach((emoji) => {
+        const g = groups[emoji];
+        const chip = document.createElement("span");
+        chip.className = "reaction" + (g.mine ? " mine" : "");
+        chip.textContent = `${emoji} ${g.count}`;
+        chip.title = g.who.join(", ");
+        chip.addEventListener("click", () => toggleReaction(messageId, emoji, g.mine));
+        row.appendChild(chip);
+    });
+
+    const add = document.createElement("span");
+    add.className = "reaction add-reaction";
+    add.textContent = "＋";
+    add.title = "Reaktion hinzufügen";
+    add.addEventListener("click", (e) => openEmojiPicker(e, messageId));
+    row.appendChild(add);
+}
+
+// Add or remove the current user's reaction; the realtime broadcast updates the UI.
+async function toggleReaction(messageId, emoji, mine) {
+    if (mine === undefined) {
+        const me = myUserId();
+        mine = (reactionsByMessage[messageId] || []).some((r) => r.userId === me && r.emoji === emoji);
+    }
+    try {
+        if (mine) {
+            await api.delete(`/messages/${messageId}/reactions?emoji=${encodeURIComponent(emoji)}`);
+        } else {
+            await api.post(`/messages/${messageId}/reactions`, { emoji });
+        }
+    } catch (err) {
+        alert(`Reaktion fehlgeschlagen: ${err.message}`);
+    }
+}
+
+function closeEmojiPicker() {
+    if (emojiPickerEl) { emojiPickerEl.remove(); emojiPickerEl = null; }
+}
+
+function openEmojiPicker(e, messageId) {
+    e.stopPropagation();
+    closeEmojiPicker();
+
+    emojiPickerEl = document.createElement("div");
+    emojiPickerEl.className = "emoji-picker";
+    REACTION_EMOJIS.forEach((em) => {
+        const opt = document.createElement("span");
+        opt.className = "emoji-option";
+        opt.textContent = em;
+        opt.addEventListener("click", () => { toggleReaction(messageId, em); closeEmojiPicker(); });
+        emojiPickerEl.appendChild(opt);
+    });
+    document.body.appendChild(emojiPickerEl);
+
+    // Position above the "+" button, kept within the viewport.
+    const r = e.target.getBoundingClientRect();
+    const pw = emojiPickerEl.offsetWidth || 240;
+    emojiPickerEl.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pw - 8))}px`;
+    emojiPickerEl.style.top = `${Math.max(8, r.top - emojiPickerEl.offsetHeight - 6)}px`;
+}
+
+document.addEventListener("click", (e) => {
+    if (emojiPickerEl && !emojiPickerEl.contains(e.target)) closeEmojiPicker();
+});
+
+async function loadChannelMessages(channelId) {
+    messagesEl.innerHTML = "";
+    renderedMsgIds.clear();
+    reactionsByMessage = {};
+    closeEmojiPicker();
+    channelTypingUsers.forEach((e) => clearTimeout(e.timer));
+    channelTypingUsers.clear();
+    updateChannelTypingIndicator();
+    try {
+        const conn = await ensureMsgHub();
+        // Leave the previous channel group before joining the new one
+        if (activeChannelId && activeChannelId !== channelId) {
+            try { await conn.invoke("LeaveChannel", String(activeChannelId)); } catch (_) {}
+        }
+        await conn.invoke("JoinChannel", String(channelId));
+    } catch (_) { /* realtime is best-effort */ }
+    try {
+        const history = await api.get(`/messages/channel/${channelId}`);
+        history.reverse().forEach(appendChannelMessage); // history comes newest-first
+    } catch (_) { /* empty / ignore */ }
+    try {
+        const reactions = await api.get(`/messages/channel/${channelId}/reactions`);
+        reactions.forEach((r) => {
+            (reactionsByMessage[r.messageId] = reactionsByMessage[r.messageId] || []).push(r);
+        });
+        Object.keys(reactionsByMessage).forEach((mid) => renderMessageReactions(mid));
+    } catch (_) { /* no reactions / ignore */ }
+}
+
+async function sendMessage(extra) {
+    if (!activeChannelId) return;
+    const text = chatInputEl.value.trim();
+    const attachments = (extra && extra.attachments) || [];
+    if (!text && !attachments.length) return;
+    chatInputEl.value = "";
+    clearTimeout(channelTypingOutTimer);
+    channelSendStopTyping();
+    try {
+        const msg = await api.post("/messages", { channelId: activeChannelId, content: text, attachments });
+        appendChannelMessage(msg); // realtime echo with the same id is deduped
+    } catch (err) {
+        if (text) chatInputEl.value = text;
+        alert(`Could not send: ${err.message}`);
+    }
+}
+
+// ── Servers ─────────────────────────────────────────────────────────────────
+
+async function loadServers() {
+    try {
+        myServers = await api.get("/servers/mine");
+    } catch (err) {
+        myServers = [];
+    }
+    renderServerRail();
+
+    // If we arrived from the DM page with ?serverId=, open that server.
+    const wantedId = parseInt(new URLSearchParams(window.location.search).get("serverId"), 10);
+    if (wantedId) {
+        const s = myServers.find((x) => x.id === wantedId);
+        if (s) selectServer(s);
+    }
+}
+
+function renderServerRail() {
+    serverRailItems.innerHTML = "";
+    myServers.forEach((s) => {
+        const el = document.createElement("div");
+        el.className = "rail-icon" + (s.id === activeServerId ? " active" : "");
+        el.title = s.name;
+        if (s.iconUrl) {
+            el.style.backgroundImage = `url("${s.iconUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+            el.textContent = "";
+        } else {
+            el.textContent = initials(s.name);
+        }
+        el.addEventListener("click", () => selectServer(s));
+        el.addEventListener("contextmenu", (e) => showServerContextMenu(e, s));
+        serverRailItems.appendChild(el);
+    });
+}
+
+async function selectServer(server) {
+    activeServerId = server.id;
+    document.getElementById("open-dm-btn").classList.remove("active");
+    renderServerRail();
+
+    activeServer = server;
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    isOwner = !!(me && server.ownerId === me.id);
+
+    const nameEl = document.getElementById("server-name-label");
+    if (nameEl) nameEl.innerHTML = `${escapeHtml(server.name)} <span class="caret">▾</span>`;
+    document.getElementById("server-card-name").textContent = server.name;
+    document.getElementById("server-desc").textContent = server.description || "";
+    applyServerBanner(server.iconUrl);
+    document.getElementById("invite-friends-panel").style.display = "none";
+
+    // Inviting friends stays owner-only; the channel "+" buttons are always visible.
+    document.getElementById("add-friends-btn").style.display = isOwner ? "inline-flex" : "none";
+
+    await loadServerMembers(server.id);
+    await loadChannels(server.id);
+}
+
+async function loadServerMembers(serverId) {
+    try {
+        const members = await api.get(`/servers/${serverId}/members`);
+        renderServerMembers(members);
+    } catch (err) {
+        memberListEl.innerHTML = `<div class="member">Error: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function renderServerMembers(members) {
+    serverMembers = members; // remember them for @-mention autocomplete + highlighting
+    memberListEl.innerHTML = "";
+    members.forEach((m) => {
+        const u = m.user;
+        const name = m.nickname || u.displayName || u.username;
+        const st = statusInfo(u.status);
+        const el = document.createElement("div");
+        el.className = "member";
+        el.dataset.userId = u.id;
+        el.innerHTML = `
+            <div class="avatar" data-color="1"></div>
+            <div class="member-info">
+                <div class="name">${escapeHtml(name)}</div>
+                <div class="sub"><span class="status-dot ${st.cls}"></span> ${st.label}</div>
+            </div>
+        `;
+        applyAvatar(el.querySelector(".avatar"), u.id, name);
+        memberListEl.appendChild(el);
+    });
+    // Member count is now driven by real data, not a hardcoded number.
+    onlineCountEl.textContent = members.length;
+    document.getElementById("stat-members").textContent = members.length;
+}
+
+// Electron's renderer has no window.prompt(), so server creation uses a modal.
+// Reads an image file and scales it to a small data URL so it fits in the
+// server's IconUrl without bloating the database.
+function fileToIconDataUrl(file, maxSize = 128) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
+function openCreateServerModal() {
+    document.getElementById("create-server-name").value = "";
+    document.getElementById("create-server-icon").value = "";
+    document.getElementById("create-server-error").textContent = "";
+    document.getElementById("create-server-modal").style.display = "flex";
+    document.getElementById("create-server-name").focus();
+}
+
+function closeCreateServerModal() {
+    document.getElementById("create-server-modal").style.display = "none";
+}
+
+async function submitCreateServer() {
+    const errEl = document.getElementById("create-server-error");
+    const name = document.getElementById("create-server-name").value.trim();
+    if (name.length < 2) {
+        errEl.textContent = "Name must be at least 2 characters.";
+        return;
+    }
+    try {
+        const file = document.getElementById("create-server-icon").files[0];
+        const iconUrl = file ? await fileToIconDataUrl(file) : null;
+        const server = await api.post("/servers", { name, isPublic: false, iconUrl });
+        closeCreateServerModal();
+        await loadServers();
+        selectServer(server);
+    } catch (err) {
+        errEl.textContent = `Could not create: ${err.message}`;
+    }
+}
+
+// Toggle a small panel that lists friends who aren't members yet, each with an Invite button.
+async function toggleInviteFriends() {
+    if (!activeServerId) return;
+    const panel = document.getElementById("invite-friends-panel");
+    if (panel.style.display === "block") {
+        panel.style.display = "none";
+        return;
+    }
+    panel.style.display = "block";
+    panel.innerHTML = `<div class="member">Loading…</div>`;
+
+    try {
+        const [friends, members] = await Promise.all([
+            api.get("/friendships"),
+            api.get(`/servers/${activeServerId}/members`),
+        ]);
+        const memberIds = new Set(members.map((m) => m.user.id));
+        const invitable = friends.filter((f) => !memberIds.has(f.friend.id));
+
+        if (!invitable.length) {
+            panel.innerHTML = `<div class="member">All friends are already members.</div>`;
+            return;
+        }
+
+        panel.innerHTML = "";
+        invitable.forEach((f) => {
+            const name = f.friend.displayName || f.friend.username;
+            const row = document.createElement("div");
+            row.className = "member";
+            row.innerHTML = `
+                <div class="avatar" data-color="1">${initials(name)}</div>
+                <div class="member-info"><div class="name">${escapeHtml(name)}</div></div>
+            `;
+            const btn = document.createElement("button");
+            btn.className = "add-friend-submit";
+            btn.textContent = "Invite";
+            btn.addEventListener("click", async () => {
+                btn.disabled = true;
+                btn.textContent = "…";
+                try {
+                    await api.post(`/servers/${activeServerId}/invites/send`, { targetUserId: f.friend.id });
+                    btn.textContent = "Invited ✓";
+                } catch (err) {
+                    btn.disabled = false;
+                    btn.textContent = "Invite";
+                    alert(`Could not invite: ${err.message}`);
+                }
+            });
+            row.appendChild(btn);
+            panel.appendChild(row);
+        });
+    } catch (err) {
+        panel.innerHTML = `<div class="member">Error: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+// ── Server invites the current user has received ────────────────────────────
+
+async function loadReceivedInvites() {
+    const el = document.getElementById("server-invites");
+    try {
+        const invites = await api.get("/invites/received");
+        el.innerHTML = "";
+        invites.forEach((inv) => {
+            const box = document.createElement("div");
+            box.className = "invite-banner";
+            box.style.cssText = "background:#23314a;color:#fff;padding:8px 12px;border-radius:8px;margin-bottom:8px;font-size:13px;";
+            box.innerHTML = `<div style="margin-bottom:6px;"><strong>${escapeHtml(inv.creatorName)}</strong> invited you to <strong>${escapeHtml(inv.serverName)}</strong></div>`;
+
+            const accept = document.createElement("button");
+            accept.className = "add-friend-submit";
+            accept.style.marginRight = "6px";
+            accept.textContent = "Accept";
+            accept.addEventListener("click", () => acceptServerInvite(inv.id));
+
+            const decline = document.createElement("button");
+            decline.className = "friend-action-btn decline";
+            decline.textContent = "Decline";
+            decline.addEventListener("click", () => declineServerInvite(inv.id));
+
+            box.appendChild(accept);
+            box.appendChild(decline);
+            el.appendChild(box);
+        });
+    } catch (err) {
+        // Non-fatal: just show nothing.
+    }
+}
+
+async function acceptServerInvite(id) {
+    try {
+        const server = await api.post(`/invites/${id}/accept`);
+        await loadServers();
+        await loadReceivedInvites();
+        if (server && server.id) selectServer(server);
+    } catch (err) {
+        alert(`Could not accept invite: ${err.message}`);
+    }
+}
+
+async function declineServerInvite(id) {
+    try {
+        await api.delete(`/invites/${id}/decline`);
+        await loadReceivedInvites();
+    } catch (err) {
+        alert(`Could not decline invite: ${err.message}`);
+    }
+}
+
+// ── Channels ──────────────────────────────────────────────────────────────
+
+async function loadChannels(serverId) {
+    try {
+        const list = await api.get(`/servers/${serverId}/channels`);
+        renderChannels(list);
+    } catch (err) {
+        channelListEl.innerHTML = `<div class="channel">Error: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function renderChannels(list) {
+    // The API serializes ChannelType as a string ("Text"/"Voice"); accept the
+    // numeric form too in case that ever changes.
+    const isText  = (c) => c.type === "Text"  || c.type === 0;
+    const isVoice = (c) => c.type === "Voice" || c.type === 1;
+    const text  = list.filter(isText).sort((a, b) => a.position - b.position);
+    const voice = list.filter(isVoice).sort((a, b) => a.position - b.position);
+
+    channelListEl.innerHTML = "";
+    text.forEach((ch) => {
+        const el = document.createElement("div");
+        el.className = "channel";
+        el.dataset.channelId = ch.id;
+        el.innerHTML = `<span class="hash">#</span> ${escapeHtml(ch.name)}`;
+        el.addEventListener("click", () => selectTextChannel(ch));
+        el.addEventListener("contextmenu", (e) => showChannelContextMenu(e, ch));
+        channelListEl.appendChild(el);
+    });
+
+    voiceChannelListEl.innerHTML = "";
+    voice.forEach((ch) => {
+        const group = document.createElement("div");
+        group.className = "voice-channel-group";
+        group.dataset.voiceChannel = String(ch.id);
+
+        const chEl = document.createElement("div");
+        chEl.className = "channel voice";
+        chEl.textContent = `🔊 ${ch.name}`;
+        chEl.addEventListener("click", () => {
+            if (typeof currentVoiceChannelId !== "undefined" && currentVoiceChannelId === String(ch.id)) {
+                leaveVoiceChannel();
+            } else {
+                joinVoiceChannel(String(ch.id), ch.name, false);
+            }
+        });
+
+        chEl.addEventListener("contextmenu", (e) => showChannelContextMenu(e, ch));
+
+        const parts = document.createElement("div");
+        parts.className = "voice-participants";
+        group.appendChild(chEl);
+        group.appendChild(parts);
+        voiceChannelListEl.appendChild(group);
+    });
+
+    if (text.length) {
+        selectTextChannel(text[0]);
+    } else {
+        chatTitleEl.textContent = "No channels yet";
+        chatSubtitleEl.textContent = isOwner ? "Create one with the + button." : "";
+        messagesEl.innerHTML = "";
+    }
+}
+
+function selectTextChannel(ch) {
+    activeChannel = `c${ch.id}`;
+    activeChannelId = ch.id;
+    channelListEl.querySelectorAll(".channel").forEach((el) =>
+        el.classList.toggle("active", el.dataset.channelId === String(ch.id)));
+    chatTitleEl.textContent = `# ${ch.name}`;
+    chatSubtitleEl.textContent = ch.topic || "";
+    chatInputEl.placeholder = `Message #${ch.name}`;
+    loadChannelMessages(ch.id);
+}
+
+// Electron has no window.prompt(), so channel creation uses a modal too.
+function openCreateChannelModal(type) {
+    if (!activeServerId) return;
+    pendingChannelType = type;
+    document.getElementById("create-channel-title").textContent =
+        type === 1 ? "Create voice channel" : "Create text channel";
+    document.getElementById("create-channel-name").value = "";
+    document.getElementById("create-channel-error").textContent = "";
+    document.getElementById("create-channel-modal").style.display = "flex";
+    document.getElementById("create-channel-name").focus();
+}
+
+function closeCreateChannelModal() {
+    document.getElementById("create-channel-modal").style.display = "none";
+}
+
+async function submitCreateChannel() {
+    const errEl = document.getElementById("create-channel-error");
+    const name = document.getElementById("create-channel-name").value.trim();
+    if (name.length < 1) {
+        errEl.textContent = "Enter a channel name.";
+        return;
+    }
+    try {
+        await api.post(`/servers/${activeServerId}/channels`, { name, type: pendingChannelType });
+        closeCreateChannelModal();
+        await loadChannels(activeServerId);
+    } catch (err) {
+        errEl.textContent = `Could not create: ${err.message}`;
+    }
+}
+
+sendBtn.addEventListener("click", sendMessage);
+chatInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendMessage();
+});
+
+function channelSendStopTyping() {
+    if (!activeChannelId) return;
+    getMsgHub().invoke("StopTyping", String(activeChannelId)).catch(() => {});
+}
+
+chatInputEl.addEventListener("input", () => {
+    if (!activeChannelId) return;
+    clearTimeout(channelTypingOutTimer);
+    getMsgHub().invoke("StartTyping", String(activeChannelId)).catch(() => {});
+    channelTypingOutTimer = setTimeout(channelSendStopTyping, 4000);
+});
+
+// @-mention autocomplete in the channel composer. When the popup is open it
+// swallows Enter/Tab itself (capture-phase), so they won't also send the message.
+if (window.ChronixMentions) {
+    ChronixMentions.attachAutocomplete({ input: chatInputEl, getMembers: () => serverMembers });
+}
+
+// Emoji insertion + file attachment from the composer buttons.
+if (window.ChronixCompose) {
+    ChronixCompose.attachEmojiButton(document.getElementById("emoji-btn"), chatInputEl);
+    ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => sendMessage({ attachments: [att] }));
+}
+
+document.getElementById("open-settings-btn").addEventListener("click", () => {
+    window.location.href = "html/settings/settings.html";
+});
+
+// Profile dropdown (top right) → Settings (more entries can be added later).
+document.getElementById("profile-btn").addEventListener("click", (e) => {
+    if (e.target.closest("#profile-menu")) return; // clicks inside the menu are handled separately
+    const menu = document.getElementById("profile-menu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+});
+document.getElementById("profile-settings-btn").addEventListener("click", () => {
+    window.location.href = "html/settings/settings.html";
+});
+
+// ── Automatic presence (online on connect, away on idle) + manual override ───
+let manualHold = false; // true when the user manually picked Busy/Offline
+let idleTimer = null;
+const IDLE_MS = 5 * 60 * 1000; // go Away after 5 min of no activity
+
+async function setPresence(status) {
+    try {
+        const conn = await ensureMsgHub();
+        await conn.invoke("UpdatePresence", status); // server persists + broadcasts
+    } catch (_) { /* offline; will sync on reconnect */ }
+}
+
+function resetIdleTimer() {
+    clearTimeout(idleTimer);
+    if (manualHold) return;
+    idleTimer = setTimeout(() => { if (!manualHold) setPresence(2); }, IDLE_MS); // → Away (Idle)
+}
+
+function onActivity() {
+    if (manualHold) return;
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (me && me.status === 2) setPresence(1); // was auto-Away → back Online
+    resetIdleTimer();
+}
+
+// Manual status pick from the profile dropdown.
+document.querySelectorAll(".profile-status-opt").forEach((opt) => {
+    opt.addEventListener("click", () => {
+        const status = parseInt(opt.dataset.status, 10);
+        document.getElementById("profile-menu").style.display = "none";
+        manualHold = status === 0 || status === 3; // Offline/Busy = hold (no auto idle/online)
+        setPresence(status);
+        if (!manualHold) resetIdleTimer();
+    });
+});
+
+["mousemove", "keydown", "mousedown", "touchstart", "wheel"].forEach((ev) =>
+    document.addEventListener(ev, onActivity, { passive: true }));
+
+// Connect the hub on load so the user shows online automatically, then arm idle.
+ensureMsgHub().then(resetIdleTimer).catch(() => {});
+document.addEventListener("click", (e) => {
+    const menu = document.getElementById("profile-menu");
+    const btn = document.getElementById("profile-btn");
+    if (menu && menu.style.display === "block" && !btn.contains(e.target)) menu.style.display = "none";
+});
+
+document.getElementById("open-dm-btn").addEventListener("click", () => {
+    window.location.href = "html/directmessages/directmessages.html";
+});
+
+document.getElementById("voice-mute-btn").addEventListener("click", (e) => {
+    setVoiceMuted(!voiceMuted);
+    e.currentTarget.classList.toggle("active", voiceMuted);
+});
+
+document.getElementById("voice-deafen-btn").addEventListener("click", (e) => {
+    setVoiceDeafened(!voiceDeafened);
+    e.currentTarget.classList.toggle("active", voiceDeafened);
+});
+
+document.getElementById("voice-disconnect-btn").addEventListener("click", () => leaveVoiceChannel());
+
+// ── Server menu: edit name, delete channel, delete server (owner only) ───────
+
+function toggleServerMenu() {
+    if (!activeServerId) { alert("Select a server first."); return; }
+    // The menu always opens; the backend enforces owner-only edit/delete.
+    const menu = document.getElementById("server-menu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+}
+
+function closeServerMenu() {
+    const menu = document.getElementById("server-menu");
+    if (menu) menu.style.display = "none";
+}
+
+function openEditServerModal() {
+    closeServerMenu();
+    if (!activeServer) return;
+    document.getElementById("edit-server-name").value = activeServer.name;
+    document.getElementById("edit-server-icon").value = "";
+    document.getElementById("edit-server-error").textContent = "";
+    document.getElementById("edit-server-modal").style.display = "flex";
+    document.getElementById("edit-server-name").focus();
+}
+
+function closeEditServerModal() {
+    document.getElementById("edit-server-modal").style.display = "none";
+}
+
+async function submitEditServer() {
+    const errEl = document.getElementById("edit-server-error");
+    const name = document.getElementById("edit-server-name").value.trim();
+    if (name.length < 2) { errEl.textContent = "Name must be at least 2 characters."; return; }
+    try {
+        const file = document.getElementById("edit-server-icon").files[0];
+        const body = { name };
+        if (file) body.iconUrl = await fileToIconDataUrl(file);
+        const updated = await api.put(`/servers/${activeServerId}`, body);
+        closeEditServerModal();
+        activeServer = { ...activeServer, name: updated.name, iconUrl: updated.iconUrl };
+        document.getElementById("server-name-label").innerHTML = `${escapeHtml(updated.name)} <span class="caret">▾</span>`;
+        document.getElementById("server-card-name").textContent = updated.name;
+        applyServerBanner(updated.iconUrl);
+        await loadServers(); // refresh the rail labels
+    } catch (err) {
+        errEl.textContent = `Could not save: ${err.message}`;
+    }
+}
+
+async function deleteCurrentChannel() {
+    closeServerMenu();
+    if (!activeChannelId) { alert("No channel selected."); return; }
+    if (!confirm("Delete the current channel? This cannot be undone.")) return;
+    try {
+        await api.delete(`/channels/${activeChannelId}`);
+        await loadChannels(activeServerId);
+    } catch (err) {
+        alert(`Could not delete channel: ${err.message}`);
+    }
+}
+
+async function deleteServer() {
+    closeServerMenu();
+    if (!activeServerId) return;
+    const label = activeServer ? activeServer.name : "this server";
+    if (!confirm(`Delete "${label}"? This removes all its channels and cannot be undone.`)) return;
+    try {
+        await api.delete(`/servers/${activeServerId}`);
+        activeServerId = null;
+        activeServer = null;
+        activeChannelId = null;
+        document.getElementById("server-name-label").innerHTML = `Select a server <span class="caret">▾</span>`;
+        document.getElementById("channel-list").innerHTML = "";
+        if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
+        messagesEl.innerHTML = "";
+        memberListEl.innerHTML = "";
+        document.getElementById("server-card-name").textContent = "Select a server";
+        document.getElementById("server-desc").textContent = "";
+        document.getElementById("add-friends-btn").style.display = "none";
+        await loadServers();
+    } catch (err) {
+        alert(`Could not delete server: ${err.message}`);
+    }
+}
+
+// ── Right-click context menus (server icon / channel) ───────────────────────
+
+function positionContextMenu(menu, e) {
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    menu.style.display = "block";
+}
+
+function closeContextMenus() {
+    const s = document.getElementById("server-context-menu");
+    const c = document.getElementById("channel-context-menu");
+    if (s) s.style.display = "none";
+    if (c) c.style.display = "none";
+}
+
+function showServerContextMenu(e, server) {
+    e.preventDefault();
+    closeContextMenus();
+    closeServerMenu();
+    selectServer(server); // make it active so edit/delete target this server
+    positionContextMenu(document.getElementById("server-context-menu"), e);
+}
+
+function showChannelContextMenu(e, ch) {
+    e.preventDefault();
+    closeContextMenus();
+    closeServerMenu();
+    contextChannelId = ch.id;
+    contextChannelName = ch.name;
+    positionContextMenu(document.getElementById("channel-context-menu"), e);
+}
+
+async function deleteContextChannel() {
+    closeContextMenus();
+    if (!contextChannelId) return;
+    if (!confirm(`Delete channel "${contextChannelName}"? This cannot be undone.`)) return;
+    try {
+        await api.delete(`/channels/${contextChannelId}`);
+        await loadChannels(activeServerId);
+    } catch (err) {
+        alert(`Could not delete channel: ${err.message}`);
+    }
+}
+
+function openRenameChannelModal() {
+    closeContextMenus();
+    if (!contextChannelId) return;
+    document.getElementById("rename-channel-name").value = contextChannelName || "";
+    document.getElementById("rename-channel-error").textContent = "";
+    document.getElementById("rename-channel-modal").style.display = "flex";
+    document.getElementById("rename-channel-name").focus();
+}
+
+function closeRenameChannelModal() {
+    document.getElementById("rename-channel-modal").style.display = "none";
+}
+
+async function submitRenameChannel() {
+    const errEl = document.getElementById("rename-channel-error");
+    const name = document.getElementById("rename-channel-name").value.trim();
+    if (name.length < 1) { errEl.textContent = "Enter a channel name."; return; }
+    try {
+        await api.put(`/channels/${contextChannelId}`, { name });
+        closeRenameChannelModal();
+        await loadChannels(activeServerId);
+    } catch (err) {
+        errEl.textContent = `Could not rename: ${err.message}`;
+    }
+}
+
+document.getElementById("ctx-server-edit").addEventListener("click", () => { closeContextMenus(); openEditServerModal(); });
+document.getElementById("ctx-server-delete").addEventListener("click", () => { closeContextMenus(); deleteServer(); });
+document.getElementById("ctx-channel-rename").addEventListener("click", openRenameChannelModal);
+document.getElementById("ctx-channel-delete").addEventListener("click", deleteContextChannel);
+document.getElementById("rename-channel-submit").addEventListener("click", submitRenameChannel);
+document.getElementById("rename-channel-cancel").addEventListener("click", closeRenameChannelModal);
+document.getElementById("rename-channel-name").addEventListener("keydown", (e) => { if (e.key === "Enter") submitRenameChannel(); });
+
+// Close context menus on a normal click, or on a right-click that isn't on a server/channel.
+document.addEventListener("click", closeContextMenus);
+document.addEventListener("contextmenu", (e) => {
+    if (!e.target.closest(".rail-icon") && !e.target.closest(".channel")) closeContextMenus();
+});
+
+document.getElementById("server-options-btn").addEventListener("click", toggleServerMenu);
+document.getElementById("server-edit-btn").addEventListener("click", openEditServerModal);
+document.getElementById("channel-delete-btn").addEventListener("click", deleteCurrentChannel);
+document.getElementById("server-delete-btn").addEventListener("click", deleteServer);
+document.getElementById("edit-server-submit").addEventListener("click", submitEditServer);
+document.getElementById("edit-server-cancel").addEventListener("click", closeEditServerModal);
+document.getElementById("edit-server-name").addEventListener("keydown", (e) => { if (e.key === "Enter") submitEditServer(); });
+
+// Close the server menu when clicking elsewhere.
+document.addEventListener("click", (e) => {
+    const menu = document.getElementById("server-menu");
+    const btn = document.getElementById("server-options-btn");
+    if (menu && menu.style.display === "block" && !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.style.display = "none";
+    }
+});
+
+document.getElementById("add-server-btn").addEventListener("click", openCreateServerModal);
+document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
+document.getElementById("header-members-btn").addEventListener("click", toggleInviteFriends);
+document.getElementById("create-server-submit").addEventListener("click", submitCreateServer);
+document.getElementById("create-server-cancel").addEventListener("click", closeCreateServerModal);
+document.getElementById("create-server-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitCreateServer();
+});
+
+document.getElementById("add-text-channel-btn").addEventListener("click", () => openCreateChannelModal(0));
+document.getElementById("add-voice-channel-btn").addEventListener("click", () => openCreateChannelModal(1));
+document.getElementById("create-channel-submit").addEventListener("click", submitCreateChannel);
+document.getElementById("create-channel-cancel").addEventListener("click", closeCreateChannelModal);
+document.getElementById("create-channel-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitCreateChannel();
+});
+
+renderCurrentUser();
+renderDirectMessages();
+loadServers();
+loadReceivedInvites();

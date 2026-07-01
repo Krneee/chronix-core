@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Chronix Core – Direct Messages</title>
+    <link rel="stylesheet" href="../../style.css" />
+    <link rel="stylesheet" href="directmessages.css" />
+</head>
+<body>
+
+<div class="window">
+
+    <header class="topbar">
+        <div class="brand" id="home-link" title="Back to servers">
+            <span class="brand-logo">C</span>
+            <span class="brand-name">Chronix Core</span>
+            <span class="caret">▾</span>
+        </div>
+
+        <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="search" type="text" placeholder="Search..." />
+            <span class="search-kbd">Ctrl K</span>
+        </div>
+
+        <div class="topbar-actions">
+            <button class="icon-btn" title="Notifications">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+            </button>
+            <button class="icon-btn" id="open-friends-btn" title="Friend requests">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <line x1="19" y1="8" x2="19" y2="14" />
+                    <line x1="22" y1="11" x2="16" y2="11" />
+                </svg>
+            </button>
+            <div class="profile">
+                <div class="avatar" data-color="1">M</div>
+                <div class="profile-info">
+                    <div class="profile-name">MaxMustermann <span class="caret">▾</span></div>
+                    <div class="profile-status online">Online</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="main">
+
+        <nav class="icon-rail" id="dm-rail">
+            <div class="rail-icon active" id="dm-home-toggle" title="Back to servers">💬</div>
+        </nav>
+
+        <main class="chat-area">
+            <div class="chat-header">
+                <div>
+                    <div class="chat-title" id="dm-chat-title">Direct Messages</div>
+                    <div class="chat-subtitle" id="dm-chat-subtitle">Select a friend to start chatting.</div>
+                </div>
+                <div class="chat-header-actions">
+                    <button class="icon-btn" id="dm-call-btn" title="Start voice call">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
+                        </svg>
+                    </button>
+                    <button class="icon-btn">⋯</button>
+                </div>
+            </div>
+
+            <!-- Active/ringing DM call -->
+            <div class="dm-call-bar" id="dm-call-bar" style="display:none; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; background:#1f2233; color:#fff;">
+                <span id="dm-call-status">In call</span>
+                <button class="icon-btn" id="dm-hangup-btn" title="End call" style="color:#ff5c5c;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+                        <line x1="23" y1="1" x2="1" y2="23"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Incoming DM call prompt -->
+            <div class="dm-incoming-call" id="dm-incoming-call" style="display:none; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; background:#23314a; color:#fff;">
+                <span id="dm-incoming-text">Incoming call</span>
+                <div style="display:flex; gap:8px;">
+                    <button class="icon-btn" id="dm-accept-call" title="Accept" style="color:#3ba55d;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                    </button>
+                    <button class="icon-btn" id="dm-decline-call" title="Decline" style="color:#ff5c5c;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="dm-chat-messages"></div>
+
+            <div class="typing-indicator" id="dm-typing-indicator" style="display:none;"></div>
+
+            <div class="chat-input-bar">
+                <button class="round-btn" id="dm-attach-btn" title="Datei anhängen">+</button>
+                <input type="text" id="dm-chat-input" placeholder="Message" />
+                <button class="round-btn" id="dm-emoji-btn" title="Emoji">🙂</button>
+                <button class="send-btn" id="dm-send-btn">➤</button>
+            </div>
+        </main>
+
+        <section class="friends-panel" id="friends-panel">
+            <div class="friends-header">
+                <h2>Friends</h2>
+                <div class="friends-tabs">
+                    <button class="friends-tab active" data-tab="friends">All</button>
+                    <button class="friends-tab" data-tab="pending">Pending</button>
+                    <button class="friends-tab" data-tab="add">Add</button>
+                </div>
+            </div>
+
+            <div class="friends-tab-content active" data-tab="friends">
+                <div class="friends-list" id="friends-list"></div>
+            </div>
+
+            <div class="friends-tab-content" data-tab="pending">
+                <div class="friends-list" id="pending-list"></div>
+            </div>
+
+            <div class="friends-tab-content" data-tab="add">
+                <div class="add-friend-form">
+                    <label class="settings-label">Username</label>
+                    <div class="add-friend-row">
+                        <input type="text" id="add-friend-input" class="settings-input" placeholder="e.g. maxmustermann" />
+                        <button class="add-friend-submit" id="add-friend-btn">Send request</button>
+                    </div>
+                    <div class="add-friend-status" id="add-friend-status"></div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <footer class="dm-bar">
+        <div class="dm-label">Servers</div>
+        <div class="dm-list" id="server-list"></div>
+    </footer>
+
+</div>
+
+<script>
+    if (!localStorage.getItem("chronix_token")) {
+        window.location.href = "../login/login.html";
+    }
+</script>
+<script src="../../js/api.js"></script>
+<script src="/vendor/signalr.min.js"></script>
+<script src="../../js/notifications.js"></script>
+<script src="../../js/callui.js"></script>
+<script src="../../js/compose.js"></script>
+<script src="../../js/friends.js"></script>
+<script src="../../js/directmessages.js"></script>
+</body>
+</html>
