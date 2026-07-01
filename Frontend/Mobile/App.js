@@ -1,5 +1,18 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
+import { useFonts } from "expo-font";
+import {
+    Orbitron_700Bold,
+    Orbitron_800ExtraBold,
+    Orbitron_900Black,
+} from "@expo-google-fonts/orbitron";
+import {
+    Rajdhani_400Regular,
+    Rajdhani_500Medium,
+    Rajdhani_600SemiBold,
+    Rajdhani_700Bold,
+} from "@expo-google-fonts/rajdhani";
+import { ActivityIndicator, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "./src/auth/AuthContext";
 import { PresenceProvider } from "./src/realtime/PresenceContext";
@@ -8,12 +21,54 @@ import { navigationRef } from "./src/navigation/navigationRef";
 import RootNavigator from "./src/navigation/RootNavigator";
 import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
 
+// Make Rajdhani the app-wide default so every Text/TextInput picks up the
+// logo-matching typeface. We patch the component's render (rather than
+// defaultProps, which is ignored whenever an element passes its own `style`)
+// so the family is injected *before* any per-component style — meaning
+// explicit fontFamily/weight on individual elements still wins.
+let fontPatched = false;
+function applyDefaultFont() {
+    if (fontPatched) return;
+    fontPatched = true;
+    const base = { fontFamily: "Rajdhani_500Medium" };
+    const patch = (Component) => {
+        const originalRender = Component.render;
+        if (typeof originalRender !== "function") return;
+        Component.render = function (...args) {
+            const element = originalRender.apply(this, args);
+            return { ...element, props: { ...element.props, style: [base, element.props.style] } };
+        };
+    };
+    patch(Text);
+    patch(TextInput);
+}
+
 function ThemedStatusBar() {
     const { colors } = useTheme();
     return <StatusBar style={colors.isDark ? "light" : "dark"} />;
 }
 
 export default function App() {
+    const [fontsLoaded] = useFonts({
+        Orbitron_700Bold,
+        Orbitron_800ExtraBold,
+        Orbitron_900Black,
+        Rajdhani_400Regular,
+        Rajdhani_500Medium,
+        Rajdhani_600SemiBold,
+        Rajdhani_700Bold,
+    });
+
+    if (!fontsLoaded) {
+        return (
+            <View style={{ flex: 1, backgroundColor: "#04060b", alignItems: "center", justifyContent: "center" }}>
+                <ActivityIndicator color="#3bb4f5" />
+            </View>
+        );
+    }
+
+    applyDefaultFont();
+
     return (
         <SafeAreaProvider>
             <ThemeProvider>

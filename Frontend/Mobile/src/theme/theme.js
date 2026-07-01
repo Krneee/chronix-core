@@ -119,6 +119,19 @@ export const palettes = {
 
 export const DEFAULT_PALETTE_KEY = "core";
 
+// Typography. Orbitron is the angular, futuristic display face that echoes the
+// "CORE" wordmark in the logo — used for brand marks and titles. Rajdhani is a
+// cleaner, slightly condensed techy sans used for everything else so body text
+// stays readable while still matching the logo's vibe.
+export const fonts = {
+    brand: "Orbitron_800ExtraBold",
+    brandBlack: "Orbitron_900Black",
+    title: "Rajdhani_700Bold",
+    semibold: "Rajdhani_600SemiBold",
+    medium: "Rajdhani_500Medium",
+    body: "Rajdhani_400Regular",
+};
+
 // Default colors export so any not-yet-themed module still resolves.
 export const colors = palettes[DEFAULT_PALETTE_KEY];
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
@@ -30,14 +30,11 @@ export default function RegisterScreen({ navigation }) {
     return (
         <View style={styles.container}>
             <View style={styles.brand}>
-                <LinearGradient
-                    colors={[colors.accentStart, colors.accentEnd]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.brandBadge}
-                >
-                    <Text style={styles.brandBadgeText}>C</Text>
-                </LinearGradient>
+                <Image
+                    source={require("../../assets/ChronixCore_V1.jpg")}
+                    style={styles.logo}
+                    resizeMode="contain"
+                />
                 <Text style={styles.title}>Create account</Text>
                 <Text style={styles.subtitle}>Join the community</Text>
             </View>
@@ -102,24 +99,11 @@ export default function RegisterScreen({ navigation }) {
 }
 
 const createStyles = (colors) => StyleSheet.create({
-    container: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: colors.bg },
-    brand: { alignItems: "center", marginBottom: 32 },
-    brandBadge: {
-        width: 72,
-        height: 72,
-        borderRadius: 20,
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 18,
-        shadowColor: colors.accentStart,
-        shadowOpacity: 0.5,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: 6 },
-        elevation: 8,
-    },
-    brandBadgeText: { color: "#fff", fontSize: 40, fontWeight: "800" },
-    title: { fontSize: 26, fontWeight: "800", color: colors.text, letterSpacing: 0.3 },
-    subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 6, letterSpacing: 0.3 },
+    container: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#000000" },
+    brand: { alignItems: "center", marginBottom: 28 },
+    logo: { width: 240, height: 160 },
+    title: { fontSize: 22, fontWeight: "700", color: colors.text, letterSpacing: 0.5 },
+    subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 2, letterSpacing: 0.3 },
     input: {
         backgroundColor: colors.bgInput,
         color: colors.text,
