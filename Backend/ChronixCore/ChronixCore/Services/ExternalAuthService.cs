@@ -119,7 +119,11 @@ public class ExternalAuthService : IExternalAuthService
 
         try
         {
-            var handler = new JwtSecurityTokenHandler();
+            // JwtSecurityTokenHandler remaps short claim names to long .NET URIs by
+            // default (e.g. "sub" -> ClaimTypes.NameIdentifier), so FindFirst("sub")
+            // below would come back null. Same fix as the JWT bearer setup in
+            // Program.cs — keep the provider's original claim names as-is.
+            var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
             var principal = handler.ValidateToken(idToken, validationParameters, out _);
             return principal;
         }
