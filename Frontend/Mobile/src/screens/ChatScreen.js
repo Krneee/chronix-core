@@ -54,6 +54,9 @@ export default function ChatScreen({ route, navigation }) {
     const [error, setError] = useState("");
     const [friendProfile, setFriendProfile] = useState(null);
     const [profileUserId, setProfileUserId] = useState(null);
+    // Resolved from routeServerId or looked up via the channel — lets
+    // ProfileModal show/manage roles even when we only got a channelId.
+    const [resolvedServerId, setResolvedServerId] = useState(routeServerId ?? null);
     // When set, the input bar is in "edit mode" for this message id instead of sending a new message.
     const [editingMessageId, setEditingMessageId] = useState(null);
     // { [messageId]: [{ emoji, count, isMine }] }
@@ -119,7 +122,10 @@ export default function ChatScreen({ route, navigation }) {
             try {
                 const serverId = routeServerId ?? (await channelsApi.get(channelId)).serverId;
                 const members = await serversApi.members(serverId);
-                if (active) setServerMembers(members);
+                if (active) {
+                    setServerMembers(members);
+                    setResolvedServerId(serverId);
+                }
             } catch {
                 // best-effort — @mentions just won't autocomplete if this fails
             }
@@ -562,6 +568,7 @@ export default function ChatScreen({ route, navigation }) {
                 visible={profileUserId != null}
                 userId={profileUserId}
                 fallbackName={isDm ? title : undefined}
+                serverId={isDm ? undefined : resolvedServerId}
                 onClose={() => setProfileUserId(null)}
             />
 

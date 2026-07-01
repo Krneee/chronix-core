@@ -16,6 +16,13 @@ export const serversApi = {
     // (only the owner is blocked from removing themselves this way, since
     // they have to delete the server instead).
     leave: (serverId, userId) => api.delete(`/servers/${serverId}/members/${userId}`),
+    // Role ids explicitly assigned to a member (not the implicit default roles).
+    memberRoles: (serverId, userId) => api.get(`/servers/${serverId}/members/${userId}/roles`),
+    // Replaces a member's entire set of assigned roles in one call.
+    setMemberRoles: (serverId, userId, roleIds) => api.put(`/servers/${serverId}/members/${userId}/roles`, { roleIds }),
+    // Effective permission ids for the current user in this server — used to
+    // decide whether to show role-management controls at all.
+    myPermissions: (serverId) => api.get(`/servers/${serverId}/members/me/permissions`),
 };
 
 export const invitesApi = {
