@@ -5,6 +5,7 @@ import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
+import { fonts } from "../theme/theme";
 import { usersApi } from "../api/users";
 
 // Matches the UserStatus enum in the backend (Model/users.cs).
@@ -572,7 +573,7 @@ const createStyles = (colors) => StyleSheet.create({
     navItemTextActive: { color: "#ffffff" },
     content: { flex: 1 },
     contentInner: { padding: 20, paddingBottom: 32 },
-    h1: { color: colors.text, fontSize: 20, fontWeight: "800", marginBottom: 16 },
+    h1: { color: colors.text, fontSize: 17, fontFamily: fonts.brand, letterSpacing: 1, textTransform: "uppercase", marginBottom: 16 },
     accountCard: {
         flexDirection: "row",
         alignItems: "center",
@@ -584,7 +585,7 @@ const createStyles = (colors) => StyleSheet.create({
         padding: 16,
         marginBottom: 20,
     },
-    accountName: { color: colors.text, fontSize: 16, fontWeight: "800" },
+    accountName: { color: colors.text, fontSize: 17, fontFamily: fonts.title, letterSpacing: 0.3 },
     accountTag: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
     statusRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 4 },
     statusPill: {
@@ -640,7 +641,7 @@ const createStyles = (colors) => StyleSheet.create({
     fieldValue: { color: colors.text, fontSize: 14, marginTop: 4 },
     secondaryBtn: { backgroundColor: colors.bgInput, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
     secondaryBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
-    dangerTitle: { color: colors.danger, fontSize: 12, fontWeight: "800", textTransform: "uppercase", marginTop: 18, marginBottom: 4 },
+    dangerTitle: { color: colors.danger, fontSize: 12, fontFamily: fonts.brand, letterSpacing: 1, textTransform: "uppercase", marginTop: 18, marginBottom: 4 },
     dangerBtn: { backgroundColor: colors.danger, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
     dangerBtnText: { color: "white", fontSize: 12, fontWeight: "700" },
     dangerOutlineBtn: { borderWidth: 1, borderColor: colors.danger, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
@@ -722,7 +723,7 @@ const createStyles = (colors) => StyleSheet.create({
         borderWidth: 1,
         borderColor: colors.border,
     },
-    modalTitle: { color: colors.text, fontSize: 17, fontWeight: "800", marginBottom: 16 },
+    modalTitle: { color: colors.text, fontSize: 18, fontFamily: fonts.title, letterSpacing: 0.3, marginBottom: 16 },
     modalInput: {
         backgroundColor: colors.bgInput,
         borderWidth: 1,

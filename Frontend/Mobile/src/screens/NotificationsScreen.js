@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import ScreenHeader from "../components/ScreenHeader";
 import { invitesApi } from "../api/servers";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
@@ -71,10 +72,7 @@ export default function NotificationsScreen({ navigation }) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <View style={styles.header}>
-                <Text style={styles.eyebrow}>Stay in the loop</Text>
-                <Text style={styles.title}>Notifications</Text>
-            </View>
+            <ScreenHeader eyebrow="Stay in the loop" title="Alerts" />
 
             {isLoading ? (
                 <ActivityIndicator color={colors.accentStart} style={{ marginTop: 24 }} />

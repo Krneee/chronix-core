@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
+import ScreenHeader from "../components/ScreenHeader";
 import { friendshipsApi } from "../api/friendships";
 import { usePresence } from "../realtime/PresenceContext";
 import { statusLabel } from "../theme/theme";
@@ -92,9 +93,8 @@ export default function FriendsScreen({ navigation }) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <View style={styles.header}>
-                <Text style={styles.eyebrow}>Your people</Text>
-                <Text style={styles.title}>Friends</Text>
+            <ScreenHeader eyebrow="Your people" title="Friends" />
+            <View style={styles.tabsWrap}>
                 <View style={styles.tabs}>
                     {TABS.map((t) => (
                         <Pressable
@@ -210,6 +210,7 @@ const createStyles = (colors) => StyleSheet.create({
     header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
     eyebrow: { color: colors.accentEnd, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 },
     title: { color: colors.text, fontSize: 24, fontWeight: "800", marginTop: 2, marginBottom: 14 },
+    tabsWrap: { paddingHorizontal: 20, paddingBottom: 12 },
     tabs: { flexDirection: "row", gap: 8 },
     tab: {
         flexDirection: "row",

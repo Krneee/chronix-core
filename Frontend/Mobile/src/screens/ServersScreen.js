@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
+import ScreenHeader from "../components/ScreenHeader";
 import { useAuth } from "../auth/AuthContext";
 import { serversApi, invitesApi } from "../api/servers";
 import { useTheme } from "../theme/ThemeContext";
@@ -171,15 +172,15 @@ export default function ServersScreen({ navigation }) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <View style={styles.header}>
-                <View>
-                    <Text style={styles.eyebrow}>Your space</Text>
-                    <Text style={styles.title}>Servers</Text>
-                </View>
-                <Pressable style={styles.addBtn} onPress={() => setShowCreate((v) => !v)}>
-                    <Text style={styles.addBtnText}>{showCreate ? "Cancel" : "+ Create"}</Text>
-                </Pressable>
-            </View>
+            <ScreenHeader
+                eyebrow="Your space"
+                title="Servers"
+                right={
+                    <Pressable style={styles.addBtn} onPress={() => setShowCreate((v) => !v)}>
+                        <Text style={styles.addBtnText}>{showCreate ? "Cancel" : "+ Create"}</Text>
+                    </Pressable>
+                }
+            />
 
             {showCreate && (
                 <View style={styles.createBox}>
