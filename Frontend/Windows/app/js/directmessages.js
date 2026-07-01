@@ -172,9 +172,7 @@ async function renderServerBar() {
         el.appendChild(avatarEl);
         el.appendChild(infoEl);
         // Open the server view focused on this server.
-        el.addEventListener("click", () => {
-            window.location.href = `../../index.html?serverId=${s.id}`;
-        });
+        el.addEventListener("click", () => dmSafeNavigate(`../../index.html?serverId=${s.id}`));
         serverListEl.appendChild(el);
     });
 }
@@ -346,7 +344,22 @@ function getHubConnection() {
     });
     // Per-user push from the backend for every new message, independent of which
     // conversation group we've joined. Drives the top-center toast.
-    hubConnection.on("ReceiveNotification", (n) => maybeNotify(n));
+    hubConnection.on("ReceiveNotification", (n) => {
+        maybeNotify(n);
+        if (!window.ChronixInbox || !n) return;
+        let label, onClick;
+        if (n.kind === "dm") {
+            label = "Direktnachricht";
+            onClick = () => selectFriend(n.authorId);
+        } else if (n.kind === "channel") {
+            label = "Server Nachricht";
+            onClick = () => { window.location.href = "../../index.html"; };
+        } else {
+            label = "Benachrichtigung";
+            onClick = () => {};
+        }
+        ChronixInbox.addItem({ authorName: n.authorName || "Unbekannt", label, time: n.createdAt, onClick });
+    });
     hubConnection.on("DirectMessageEdited", (msg) => {
         if (msg.conversationId === activeConversationId) updateMessage(msg);
     });
@@ -378,6 +391,26 @@ function getHubConnection() {
     hubConnection.on("DmUserStoppedTyping", ({ conversationId, userId }) => {
         if (conversationId !== activeConversationId) return;
         dmClearTypingUser(userId);
+    });
+
+    hubConnection.on("FriendRequestReceived", (n) => {
+        if (!n) return;
+        const navigate = () => {
+            const pendingTab = document.querySelector('.friends-tab[data-tab="pending"]');
+            if (pendingTab) pendingTab.click();
+            if (typeof openFriendsPanel === "function") openFriendsPanel();
+        };
+        if (window.chronixNotify) {
+            chronixNotify({
+                title: n.senderName,
+                text: "hat dir eine Freundschaftsanfrage gesendet",
+                avatarName: n.senderName,
+                onClick: navigate,
+            });
+        }
+        if (window.ChronixInbox) {
+            ChronixInbox.addItem({ authorName: n.senderName, label: "Freundschaftsanfrage", time: n.createdAt, onClick: navigate });
+        }
     });
 
     // ── Voice-call signaling (reuses the hub's user-targeted offer/answer) ──
@@ -427,7 +460,7 @@ function maybeNotify(n) {
                 if (n.kind === "dm") {
                     selectFriend(n.authorId);
                 } else {
-                    window.location.href = `../../index.html`;
+                    dmSafeNavigate("../../index.html");
                 }
             },
         });
@@ -643,9 +676,12 @@ function friendName(userId) {
 function showCallBar(status) {
     document.getElementById("dm-call-status").textContent = status;
     document.getElementById("dm-call-bar").style.display = "flex";
+    const partnerName = callPartnerId ? friendName(callPartnerId) : '';
+    window.parent.postMessage({ type: 'dm-call-active', partnerName }, '*');
 }
 function hideCallBar() {
     document.getElementById("dm-call-bar").style.display = "none";
+    window.parent.postMessage({ type: 'dm-call-ended' }, '*');
 }
 function showIncomingCall(fromUserId) {
     const name = friendName(fromUserId);
@@ -746,14 +782,24 @@ if (window.ChronixCompose) {
     ChronixCompose.attachFileButton(document.getElementById("dm-attach-btn"), (att) => sendMessage({ attachments: [att] }));
 }
 
-document.getElementById("home-link").addEventListener("click", () => {
-    window.location.href = "../../index.html";
-});
+async function dmSafeNavigate(url) {
+    if (window.parent !== window) {
+        // Shell mode: the overlay hides but the frame (and active call) stays alive
+        window.parent.postMessage({ type: 'navigate', url }, '*');
+        return;
+    }
+    // Standalone / dev fallback
+    if (callPeer) {
+        if (!confirm("Du bist in einem Anruf. Beim Verlassen wird der Anruf beendet.\nTrotzdem fortfahren?")) return;
+        endCall();
+    }
+    window.location.href = url;
+}
+
+document.getElementById("home-link").addEventListener("click", () => dmSafeNavigate("../../index.html"));
 
 // Clicking the DM icon again toggles back to the server view.
-document.getElementById("dm-home-toggle").addEventListener("click", () => {
-    window.location.href = "../../index.html";
-});
+document.getElementById("dm-home-toggle").addEventListener("click", () => dmSafeNavigate("../../index.html"));
 
 // Voice-call controls
 document.getElementById("dm-call-btn").addEventListener("click", startCall);
@@ -783,4 +829,10 @@ function dmOnActivity() {
     document.addEventListener(ev, dmOnActivity, { passive: true }));
 ensureHubStarted().then(dmResetIdle).catch(() => {});
 
+// Shell sends this when the user clicks "Auflegen" in the persistent call bar
+window.addEventListener('message', ({ data }) => {
+    if (data && data.type === 'shell-end-call') endCall();
+});
+
+if (window.ChronixInbox) ChronixInbox.init(document.getElementById("inbox-btn"));
 init();
