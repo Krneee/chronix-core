@@ -23,6 +23,7 @@ import { messagesApi } from "../api/messages";
 import { serversApi } from "../api/servers";
 import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
+import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 
 // Matches an "@" plus whatever's been typed after it, only if it's the very
@@ -38,6 +39,8 @@ export default function ChatScreen({ route, navigation }) {
     const { mode, friendId, channelId, serverId: routeServerId, title, subtitle } = route.params;
     const isDm = mode === "dm";
     const { user } = useAuth();
+    const { typingUsers, connectionRef } = usePresence();
+    const typingTimeoutRef = useRef(null);
 
     const [messages, setMessages] = useState([]);
     const [conversationId, setConversationId] = useState(null);
@@ -75,6 +78,28 @@ export default function ChatScreen({ route, navigation }) {
             active = false;
         };
     }, [isDm, friendId]);
+
+    // Join the SignalR group for this channel so typing indicators are received.
+    useEffect(() => {
+        if (isDm) return;
+        const conn = connectionRef.current;
+        if (!conn) return;
+        conn.invoke("JoinChannel", String(channelId)).catch(() => {});
+        return () => {
+            conn.invoke("LeaveChannel", String(channelId)).catch(() => {});
+        };
+    }, [isDm, channelId, connectionRef.current]);
+
+    // Join the DM conversation group once the conversationId is known.
+    useEffect(() => {
+        if (!isDm || !conversationId) return;
+        const conn = connectionRef.current;
+        if (!conn) return;
+        conn.invoke("JoinConversation", String(conversationId)).catch(() => {});
+        return () => {
+            conn.invoke("LeaveConversation", String(conversationId)).catch(() => {});
+        };
+    }, [isDm, conversationId, connectionRef.current]);
 
     // Loads the list of members in this channel's server, so we know who to
     // offer when the user types "@". If the caller already knows the
@@ -189,9 +214,34 @@ export default function ChatScreen({ route, navigation }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isDm, friendId, channelId]);
 
+    const stopTyping = useCallback(() => {
+        clearTimeout(typingTimeoutRef.current);
+        const conn = connectionRef.current;
+        if (!conn) return;
+        if (isDm && conversationId) {
+            conn.invoke("StopTypingDm", String(conversationId)).catch(() => {});
+        } else if (!isDm) {
+            conn.invoke("StopTyping", String(channelId)).catch(() => {});
+        }
+    }, [isDm, conversationId, channelId]);
+
+    const handleInputChange = (text) => {
+        setInput(text);
+        const conn = connectionRef.current;
+        if (!conn) return;
+        if (isDm && conversationId) {
+            conn.invoke("StartTypingDm", String(conversationId)).catch(() => {});
+        } else if (!isDm) {
+            conn.invoke("StartTyping", String(channelId)).catch(() => {});
+        }
+        clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = setTimeout(stopTyping, 2000);
+    };
+
     const send = async () => {
         const text = input.trim();
         if (!text) return;
+        stopTyping();
 
         // If we're editing an existing message, save it instead of sending a new one.
         if (editingMessageId) {
@@ -423,13 +473,23 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ) : null}
 
+            {(() => {
+                const key = isDm ? `dm-${conversationId}` : `channel-${channelId}`;
+                const names = Object.values(typingUsers[key] || {});
+                if (!names.length) return null;
+                const label = names.length === 1
+                    ? `${names[0]} tippt...`
+                    : `${names.slice(0, -1).join(", ")} und ${names.at(-1)} tippen...`;
+                return <Text style={styles.typingIndicator}>{label}</Text>;
+            })()}
+
             <View style={styles.inputBar}>
                 <TextInput
                     style={styles.input}
                     placeholder={isDm ? "Message" : "Message"}
                     placeholderTextColor={colors.textMuted}
                     value={input}
-                    onChangeText={setInput}
+                    onChangeText={handleInputChange}
                     onSubmitEditing={send}
                 />
                 <Pressable style={styles.sendBtn} onPress={send}>
@@ -474,8 +534,7 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     list: { padding: 16, gap: 12 },
     message: { flexDirection: "row", gap: 10, alignItems: "flex-end" },
     messageOwn: { flexDirection: "row-reverse" },
-    // Wider max width so a single long word has more room before it has to wrap.
-    bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
+    bubble: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
     bubbleOther: {
         backgroundColor: colors.bgSidebar,
         borderWidth: 1,
@@ -483,7 +542,7 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
         borderBottomLeftRadius: 4,
     },
     bubbleOwn: { borderBottomRightRadius: 4 },
-    messageHeader: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 2 },
+    messageHeader: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 4, marginBottom: 2 },
     author: { color: colors.text, fontWeight: "700", fontSize: 13 },
     time: { color: colors.textMuted, fontSize: 11 },
     timeOwn: { color: "rgba(255,255,255,0.8)" },
@@ -545,7 +604,8 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
         justifyContent: "center",
     },
     sendBtnText: { color: "white", fontSize: 16 },
-    bubbleCol: { flexShrink: 1, maxWidth: "85%" },
+    typingIndicator: { color: colors.textMuted, fontSize: 12, fontStyle: "italic", paddingHorizontal: 16, paddingVertical: 4 },
+    bubbleCol: { flexShrink: 1, maxWidth: "80%" },
     reactionsRow: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 4 },
     reactionsRowOwn: { justifyContent: "flex-end" },
     reactionPill: {
