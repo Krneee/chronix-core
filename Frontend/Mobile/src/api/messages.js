@@ -2,7 +2,7 @@ import { api } from "./api";
 
 export const messagesApi = {
     channel:       (channelId)         => api.get(`/messages/channel/${channelId}`),
-    send:          (channelId, content) => api.post("/messages", { channelId, content }),
+    send:          (channelId, content, attachments) => api.post("/messages", { channelId, content, attachments }),
     edit:          (messageId, content) => api.put(`/messages/${messageId}`, { content }),
     remove:        (messageId)          => api.delete(`/messages/${messageId}`),
     reactions:     (channelId)          => api.get(`/messages/channel/${channelId}/reactions`),

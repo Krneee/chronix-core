@@ -3,6 +3,7 @@ import {
     ActivityIndicator,
     Alert,
     FlatList,
+    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -25,6 +26,7 @@ import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
+import { pickImageAttachment } from "../utils/pickImage";
 
 // Matches an "@" plus whatever's been typed after it, only if it's the very
 // end of the text — that's the part we offer autocomplete suggestions for.
@@ -58,6 +60,11 @@ export default function ChatScreen({ route, navigation }) {
     const [reactions, setReactions] = useState({});
     // messageId for which the emoji picker is open, or null
     const [emojiPicker, setEmojiPicker] = useState(null);
+    // Image attachment picked but not yet sent, or null. Shape: AttachmentInput.
+    const [pendingImage, setPendingImage] = useState(null);
+    const [isSending, setIsSending] = useState(false);
+    // dataUrl of an attachment opened full-screen, or null.
+    const [imageViewer, setImageViewer] = useState(null);
     // All members of the channel's server, used to build @mention suggestions.
     const [serverMembers, setServerMembers] = useState([]);
     const listRef = useRef(null);
@@ -238,33 +245,49 @@ export default function ChatScreen({ route, navigation }) {
         typingTimeoutRef.current = setTimeout(stopTyping, 2000);
     };
 
+    // Opens the photo library and stashes the picked image as a pending
+    // attachment (shown as a preview above the input bar until sent).
+    const attachImage = async () => {
+        const { attachment, error: pickError } = await pickImageAttachment();
+        if (pickError) {
+            Alert.alert("Cannot attach image", pickError);
+            return;
+        }
+        if (attachment) setPendingImage(attachment);
+    };
+
     const send = async () => {
         const text = input.trim();
-        if (!text) return;
         stopTyping();
 
         // If we're editing an existing message, save it instead of sending a new one.
         if (editingMessageId) {
+            if (!text) return;
             await saveEdit(text);
             return;
         }
 
+        // A message needs either text or an image (backend enforces the same rule).
+        if (!text && !pendingImage) return;
+        if (isDm && !conversationId) return;
+
+        const attachments = pendingImage ? [pendingImage] : undefined;
+        setIsSending(true);
+        setInput("");
+        setPendingImage(null);
         try {
-            if (isDm) {
-                // Guard before clearing input so text is never lost
-                if (!conversationId) return;
-                setInput("");
-                const msg = await dmApi.send(conversationId, text);
-                setMessages((prev) => [...prev, msg]);
-            } else {
-                setInput("");
-                const msg = await messagesApi.send(channelId, text);
-                setMessages((prev) => [...prev, msg]);
-            }
+            const msg = isDm
+                ? await dmApi.send(conversationId, text, attachments)
+                : await messagesApi.send(channelId, text, attachments);
+            setMessages((prev) => [...prev, msg]);
             requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
         } catch (err) {
             setError(err.message || "Could not send message");
+            // Restore what the user had so nothing is silently lost.
             setInput(text);
+            setPendingImage(attachments ? attachments[0] : null);
+        } finally {
+            setIsSending(false);
         }
     };
 
@@ -369,6 +392,9 @@ export default function ChatScreen({ route, navigation }) {
         const isOwn = item.authorId === user?.id;
         const msgReactions = reactions[item.id] || [];
 
+        const images = (item.attachments || []).filter((a) => (a.mimeType || "").startsWith("image/"));
+        const hasText = !!(item.content && item.content.trim());
+
         const bubbleContent = (
             <>
                 <View style={styles.messageHeader}>
@@ -377,7 +403,20 @@ export default function ChatScreen({ route, navigation }) {
                         {time}{item.isEdited ? " · edited" : ""}
                     </Text>
                 </View>
-                <Text style={[styles.text, isOwn && styles.textOwn]}>{item.content}</Text>
+                {images.map((a) => (
+                    <Pressable key={a.id} onPress={() => setImageViewer(a.fileUrl)}>
+                        <Image
+                            source={{ uri: a.fileUrl }}
+                            style={styles.attachmentImage}
+                            resizeMode="cover"
+                        />
+                    </Pressable>
+                ))}
+                {hasText ? (
+                    <Text style={[styles.text, isOwn && styles.textOwn, images.length > 0 && styles.textWithImage]}>
+                        {item.content}
+                    </Text>
+                ) : null}
             </>
         );
 
@@ -483,17 +522,39 @@ export default function ChatScreen({ route, navigation }) {
                 return <Text style={styles.typingIndicator}>{label}</Text>;
             })()}
 
+            {pendingImage ? (
+                // Preview of the image queued to send, with a way to remove it.
+                <View style={styles.pendingImageBar}>
+                    <Image source={{ uri: pendingImage.dataUrl }} style={styles.pendingImageThumb} />
+                    <Text style={styles.pendingImageName} numberOfLines={1}>
+                        {pendingImage.fileName}
+                    </Text>
+                    <Pressable onPress={() => setPendingImage(null)} hitSlop={8}>
+                        <Text style={styles.pendingImageRemove}>✕</Text>
+                    </Pressable>
+                </View>
+            ) : null}
+
             <View style={styles.inputBar}>
+                {!editingMessageId ? (
+                    <Pressable style={styles.attachBtn} onPress={attachImage} hitSlop={6}>
+                        <Text style={styles.attachBtnText}>＋</Text>
+                    </Pressable>
+                ) : null}
                 <TextInput
                     style={styles.input}
-                    placeholder={isDm ? "Message" : "Message"}
+                    placeholder="Message"
                     placeholderTextColor={colors.textMuted}
                     value={input}
                     onChangeText={handleInputChange}
                     onSubmitEditing={send}
                 />
-                <Pressable style={styles.sendBtn} onPress={send}>
-                    <Text style={styles.sendBtnText}>{editingMessageId ? "✓" : "➤"}</Text>
+                <Pressable style={styles.sendBtn} onPress={send} disabled={isSending}>
+                    {isSending ? (
+                        <ActivityIndicator color="white" size="small" />
+                    ) : (
+                        <Text style={styles.sendBtnText}>{editingMessageId ? "✓" : "➤"}</Text>
+                    )}
                 </Pressable>
             </View>
 
@@ -520,6 +581,14 @@ export default function ChatScreen({ route, navigation }) {
                             ))}
                         </View>
                     </View>
+                </Pressable>
+            </Modal>
+
+            <Modal visible={imageViewer != null} transparent animationType="fade" onRequestClose={() => setImageViewer(null)}>
+                <Pressable style={styles.viewerOverlay} onPress={() => setImageViewer(null)}>
+                    {imageViewer ? (
+                        <Image source={{ uri: imageViewer }} style={styles.viewerImage} resizeMode="contain" />
+                    ) : null}
                 </Pressable>
             </Modal>
         </KeyboardAvoidingView>
@@ -550,6 +619,8 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     // onto a second line) don't end up with an oversized gap between them.
     text: { color: colors.textBody, fontSize: 15, lineHeight: 19 },
     textOwn: { color: "#ffffff" },
+    textWithImage: { marginTop: 8 },
+    attachmentImage: { width: 220, height: 220, borderRadius: 12, backgroundColor: colors.bgInput },
     editBanner: {
         flexDirection: "row",
         justifyContent: "space-between",
@@ -575,6 +646,30 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     },
     mentionName: { color: colors.text, fontSize: 13, fontWeight: "600" },
     mentionHandle: { color: colors.textMuted, fontSize: 12, marginLeft: "auto" },
+    pendingImageBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        backgroundColor: colors.bgInput,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+    },
+    pendingImageThumb: { width: 40, height: 40, borderRadius: 8 },
+    pendingImageName: { flex: 1, color: colors.textMuted, fontSize: 12 },
+    pendingImageRemove: { color: colors.danger, fontSize: 16, fontWeight: "700", paddingHorizontal: 4 },
+    attachBtn: {
+        width: 44,
+        height: 44,
+        borderRadius: 14,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.bgInput,
+    },
+    attachBtnText: { color: colors.text, fontSize: 24, lineHeight: 26 },
+    viewerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center" },
+    viewerImage: { width: "100%", height: "80%" },
     inputBar: {
         flexDirection: "row",
         alignItems: "center",

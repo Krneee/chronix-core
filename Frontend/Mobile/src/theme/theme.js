@@ -11,6 +11,25 @@ const base = {
 };
 
 export const palettes = {
+    core: {
+        // Chronix Core brand theme — electric blue gradient on near-black,
+        // taken straight from the logo.
+        label: "Chronix Core",
+        isDark: true,
+        bg: "#04060b",
+        bgTopbar: "#070a12",
+        bgSidebar: "#090d16",
+        bgInput: "#0e131d",
+        bgElevated: "#111726",
+        border: "#182234",
+        text: "#e6eef8",
+        textSecondary: "#93a6be",
+        textMuted: "#5c6f86",
+        textBody: "#c6d5e6",
+        accentStart: "#3bb4f5",
+        accentEnd: "#1667c0",
+        ...base,
+    },
     violet: {
         label: "Midnight Violet",
         isDark: true,
@@ -98,7 +117,20 @@ export const palettes = {
     },
 };
 
-export const DEFAULT_PALETTE_KEY = "violet";
+export const DEFAULT_PALETTE_KEY = "core";
+
+// Typography. Orbitron is the angular, futuristic display face that echoes the
+// "CORE" wordmark in the logo — used for brand marks and titles. Rajdhani is a
+// cleaner, slightly condensed techy sans used for everything else so body text
+// stays readable while still matching the logo's vibe.
+export const fonts = {
+    brand: "Orbitron_800ExtraBold",
+    brandBlack: "Orbitron_900Black",
+    title: "Rajdhani_700Bold",
+    semibold: "Rajdhani_600SemiBold",
+    medium: "Rajdhani_500Medium",
+    body: "Rajdhani_400Regular",
+};
 
 // Default colors export so any not-yet-themed module still resolves.
 export const colors = palettes[DEFAULT_PALETTE_KEY];

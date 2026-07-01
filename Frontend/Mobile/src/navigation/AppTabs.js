@@ -16,6 +16,7 @@ import ChatScreen from "../screens/ChatScreen";
 import NotificationsScreen from "../screens/NotificationsScreen";
 import SettingsScreen from "../screens/SettingsScreen";
 import { useTheme } from "../theme/ThemeContext";
+import { fonts } from "../theme/theme";
 
 const Tabs = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -167,6 +168,7 @@ function useScreenOptions() {
     return {
         headerStyle: { backgroundColor: colors.bgTopbar },
         headerTintColor: colors.text,
+        headerTitleStyle: { fontFamily: fonts.title, letterSpacing: 0.5 },
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.bg },
     };
