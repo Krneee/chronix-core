@@ -223,6 +223,7 @@ async function joinVoiceChannel(channelId, channelName, locked) {
     document.querySelector(".chat-area").style.display = "none";
     document.getElementById("voice-call-area").classList.add("active");
     renderVoiceCallUI();
+    window.parent.postMessage({ type: 'voice-joined', channelName }, '*');
 }
 
 async function leaveVoiceChannel(hideUI = true) {
@@ -247,6 +248,7 @@ async function leaveVoiceChannel(hideUI = true) {
         document.getElementById("voice-call-area").classList.remove("active");
         document.querySelector(".chat-area").style.display = "flex";
     }
+    window.parent.postMessage({ type: 'voice-left' }, '*');
     renderVoiceCallUI();
 }
 
@@ -269,3 +271,15 @@ function setVoiceDeafened(deafened) {
     }
     renderVoiceCallUI();
 }
+
+window.ChronixVoice = {
+    isActive: () => !!currentVoiceChannelId,
+    leave: leaveVoiceChannel,
+};
+
+window.addEventListener('message', ({ data }) => {
+    if (!data) return;
+    if (data.type === 'shell-leave-voice') leaveVoiceChannel();
+    if (data.type === 'shell-set-muted') setVoiceMuted(data.muted);
+    if (data.type === 'shell-set-deafened') setVoiceDeafened(data.deafened);
+});
