@@ -22,6 +22,7 @@ export default defineConfig({
     build: {
         rollupOptions: {
             input: {
+                shell: resolve(__dirname, "shell.html"),
                 main: resolve(__dirname, "index.html"),
                 login: resolve(__dirname, "html/login/login.html"),
                 register: resolve(__dirname, "html/register/register.html"),

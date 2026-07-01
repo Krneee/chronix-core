@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Chronix Core</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; overflow: hidden; background: #111318; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; display: flex; flex-direction: column; }
+
+        #shell-bar {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            height: 36px;
+            padding: 0 16px;
+            color: #fff;
+            font-size: 13px;
+            flex-shrink: 0;
+        }
+        #shell-bar.active { display: flex; }
+        #shell-bar.voice { background: #1e3a2a; border-bottom: 1px solid #2d6b45; }
+        #shell-bar.call  { background: #1a1d2e; border-bottom: 1px solid #3a3f55; }
+
+        .bar-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: #3fc66e;
+            animation: dot-pulse 2s infinite;
+        }
+        #shell-bar.call .bar-dot { background: #5c9eff; }
+
+        @keyframes dot-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+
+        #bar-label { font-weight: 600; }
+        #bar-detail { color: #9a9bab; flex: 1; }
+
+        .bar-btn {
+            background: none;
+            border: 1px solid #3a3f55;
+            color: #9a9bab;
+            cursor: pointer;
+            padding: 3px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        .bar-btn:hover { background: #2e3247; color: #fff; }
+        .bar-btn.danger { border-color: rgba(255,92,92,0.4); color: #ff7070; }
+        .bar-btn.danger:hover { background: #3f1a1a; color: #ff5c5c; border-color: #ff5c5c; }
+
+        #frame-wrap { position: relative; flex: 1; min-height: 0; }
+
+        iframe {
+            position: absolute; inset: 0;
+            width: 100%; height: 100%;
+            border: none;
+        }
+
+        #overlay-frame { z-index: 2; display: none; }
+        #overlay-frame.active { display: block; }
+    </style>
+</head>
+<body>
+    <div id="shell-bar">
+        <div class="bar-dot"></div>
+        <span id="bar-label">Voice verbunden</span>
+        <span id="bar-detail"></span>
+        <button class="bar-btn" id="bar-mute-btn">Stumm</button>
+        <button class="bar-btn danger" id="bar-leave-btn">Verlassen</button>
+    </div>
+
+    <div id="frame-wrap">
+        <iframe id="main-frame" src="html/login/login.html" allow="microphone *; camera *; autoplay *"></iframe>
+        <iframe id="overlay-frame" allow="microphone *; camera *; autoplay *"></iframe>
+    </div>
+
+    <script src="js/shell.js"></script>
+</body>
+</html>
