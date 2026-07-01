@@ -11,6 +11,25 @@ const base = {
 };
 
 export const palettes = {
+    core: {
+        // Chronix Core brand theme — electric blue gradient on near-black,
+        // taken straight from the logo.
+        label: "Chronix Core",
+        isDark: true,
+        bg: "#04060b",
+        bgTopbar: "#070a12",
+        bgSidebar: "#090d16",
+        bgInput: "#0e131d",
+        bgElevated: "#111726",
+        border: "#182234",
+        text: "#e6eef8",
+        textSecondary: "#93a6be",
+        textMuted: "#5c6f86",
+        textBody: "#c6d5e6",
+        accentStart: "#3bb4f5",
+        accentEnd: "#1667c0",
+        ...base,
+    },
     violet: {
         label: "Midnight Violet",
         isDark: true,
@@ -98,7 +117,7 @@ export const palettes = {
     },
 };
 
-export const DEFAULT_PALETTE_KEY = "violet";
+export const DEFAULT_PALETTE_KEY = "core";
 
 // Default colors export so any not-yet-themed module still resolves.
 export const colors = palettes[DEFAULT_PALETTE_KEY];
