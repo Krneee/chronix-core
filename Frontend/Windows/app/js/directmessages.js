@@ -395,6 +395,26 @@ function getHubConnection() {
         dmClearTypingUser(userId);
     });
 
+    hubConnection.on("FriendRequestReceived", (n) => {
+        if (!n) return;
+        const navigate = () => {
+            const pendingTab = document.querySelector('.friends-tab[data-tab="pending"]');
+            if (pendingTab) pendingTab.click();
+            if (typeof openFriendsPanel === "function") openFriendsPanel();
+        };
+        if (window.chronixNotify) {
+            chronixNotify({
+                title: n.senderName,
+                text: "hat dir eine Freundschaftsanfrage gesendet",
+                avatarName: n.senderName,
+                onClick: navigate,
+            });
+        }
+        if (window.ChronixInbox) {
+            ChronixInbox.addItem({ authorName: n.senderName, label: "Freundschaftsanfrage", time: n.createdAt, onClick: navigate });
+        }
+    });
+
     // ── Voice-call signaling (reuses the hub's user-targeted offer/answer) ──
     hubConnection.on("ReceiveOffer", ({ channelId, fromUserId, sdpOffer }) => {
         // Incoming DM call — stash the offer and show the accept/decline prompt.

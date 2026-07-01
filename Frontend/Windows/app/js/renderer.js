@@ -254,6 +254,26 @@ function getMsgHub() {
         renderMessageReactions(messageId);
     });
 
+    msgHub.on("FriendRequestReceived", (n) => {
+        if (!n) return;
+        const navigate = () => {
+            const pendingTab = document.querySelector('.friends-tab[data-tab="pending"]');
+            if (pendingTab) pendingTab.click();
+            if (typeof openFriendsPanel === "function") openFriendsPanel();
+        };
+        if (window.chronixNotify) {
+            chronixNotify({
+                title: n.senderName,
+                text: "hat dir eine Freundschaftsanfrage gesendet",
+                avatarName: n.senderName,
+                onClick: navigate,
+            });
+        }
+        if (window.ChronixInbox) {
+            ChronixInbox.addItem({ authorName: n.senderName, label: "Freundschaftsanfrage", time: n.createdAt, onClick: navigate });
+        }
+    });
+
     // Incoming 1:1 calls can arrive while we're on the server view (not in any DM).
     // Show the ringing card here too, buffering ICE candidates so the call still
     // connects once we hand off to the DM page on accept.
