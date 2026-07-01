@@ -21,8 +21,10 @@ public class User
 
     public required string Email { get; set; }
 
-    // Bcrypt / Argon2 hash — never store plain-text passwords
-    public required string PasswordHash { get; set; }
+    // Bcrypt / Argon2 hash — never store plain-text passwords.
+    // Null for accounts created via an OAuth provider (Google/Microsoft) that
+    // never set a local password.
+    public string? PasswordHash { get; set; }
 
     // Optional profile picture URL
     public string? AvatarUrl { get; set; }
@@ -37,6 +39,10 @@ public class User
 
     // True once the user has confirmed their e-mail address
     public bool IsVerified { get; set; }
+
+    // True while the user has disabled (deactivated) their own account.
+    // Disabled accounts can't log in until the account is re-enabled.
+    public bool IsDisabled { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

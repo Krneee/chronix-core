@@ -29,6 +29,12 @@ public class Program
 
         builder.Services.AddScoped<ITokenService, TokenService>();
 
+        // Verifies Google/Microsoft sign-in codes server-side. Registered as a
+        // singleton so each provider's JWKS (signing keys) get cached across
+        // requests instead of being re-fetched on every login.
+        builder.Services.AddHttpClient();
+        builder.Services.AddSingleton<IExternalAuthService, ExternalAuthService>();
+
         builder.Services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>

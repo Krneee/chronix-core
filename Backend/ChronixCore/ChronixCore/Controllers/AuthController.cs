@@ -15,11 +15,15 @@ public class AuthController : ControllerBase
 {
     private readonly MyDbContext _dbContext;
     private readonly ITokenService _tokenService;
+    private readonly IExternalAuthService _externalAuthService;
+    private readonly IConfiguration _config;
 
-    public AuthController(MyDbContext dbContext, ITokenService tokenService)
+    public AuthController(MyDbContext dbContext, ITokenService tokenService, IExternalAuthService externalAuthService, IConfiguration config)
     {
         _dbContext = dbContext;
         _tokenService = tokenService;
+        _externalAuthService = externalAuthService;
+        _config = config;
     }
 
     // POST /api/auth/register
@@ -59,14 +63,125 @@ public class AuthController : ControllerBase
     {
         var user = await _dbContext.FindUserByEmailAsync(request.Email);
 
-        // Same generic response whether the email is unknown or the password is wrong,
-        // so we don't leak which emails are registered.
-        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        // Same generic response whether the email is unknown, the account has no
+        // local password (it was created via Google/Microsoft), or the password is
+        // wrong — so we don't leak which case applies.
+        if (user is null || user.PasswordHash is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             return Unauthorized("Invalid email or password.");
+
+        // Logging back in re-enables a previously disabled (deactivated) account.
+        if (user.IsDisabled)
+        {
+            user.IsDisabled = false;
+            await _dbContext.SaveChangesAsync();
+        }
 
         var token = _tokenService.CreateToken(user);
         var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, Email: user.Email);
         return Ok(new AuthResponse(token, dto));
+    }
+
+    // GET /api/auth/oauth/{provider}/config
+    // Hands the Electron app the provider's client ID so it can build the
+    // authorization URL itself. Client IDs aren't secret — they're already
+    // visible in that URL — the client secret never leaves this server.
+    [HttpGet("oauth/{provider}/config")]
+    public IActionResult GetOAuthConfig(string provider)
+    {
+        var clientId = _config.GetSection($"OAuth:{provider}")["ClientId"] ?? "";
+        return Ok(new { clientId });
+    }
+
+    // POST /api/auth/oauth/{provider}
+    // Signs in (or transparently registers) a user via Google/Microsoft. The
+    // Electron app has already run the provider's authorization-code + PKCE dance
+    // and hands us the resulting code — we do the actual token exchange and ID
+    // token verification here, server-side, so the client can never just assert
+    // "I am user X".
+    [HttpPost("oauth/{provider}")]
+    public async Task<IActionResult> OAuthLogin(string provider, [FromBody] OAuthLoginRequest request)
+    {
+        ExternalTokenResult result;
+        try
+        {
+            result = await _externalAuthService.ExchangeCodeAsync(provider, request.Code, request.CodeVerifier, request.RedirectUri);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+
+        var link = await _dbContext.FindOAuthProviderAsync(provider, result.ProviderUserId);
+        User user;
+
+        if (link is not null)
+        {
+            user = await _dbContext.Users.FindAsync(link.UserId)
+                ?? throw new InvalidOperationException("Linked OAuth provider points at a user that no longer exists.");
+        }
+        else
+        {
+            // No link yet — fall back to matching by e-mail (the provider already
+            // verified it) so someone who registered with a password can sign in
+            // with the matching Google/Microsoft account without creating a
+            // duplicate profile, then link this provider to that account.
+            user = await _dbContext.FindUserByEmailAsync(result.Email) ?? await CreateUserFromExternalAsync(result);
+        }
+
+        await _dbContext.HandleOAuthCallbackAsync(
+            user.Id, provider, result.ProviderUserId, result.AccessToken, result.RefreshToken, result.AccessTokenExpiresAt);
+
+        // Logging in via a linked provider re-enables a previously disabled account,
+        // same as a normal email/password login.
+        if (user.IsDisabled)
+        {
+            user.IsDisabled = false;
+            await _dbContext.SaveChangesAsync();
+        }
+
+        var token = _tokenService.CreateToken(user);
+        var dto = new UserDto(user.Id, user.Username, user.DisplayName, user.AvatarUrl, user.Status, Email: user.Email);
+        return Ok(new AuthResponse(token, dto));
+    }
+
+    private async Task<User> CreateUserFromExternalAsync(ExternalTokenResult result)
+    {
+        var username = await GenerateUniqueUsernameAsync(result.Email);
+        var user = new User
+        {
+            Username = username,
+            DisplayName = string.IsNullOrWhiteSpace(result.Name) ? username : result.Name,
+            Email = result.Email,
+            PasswordHash = null,
+            IsVerified = true, // the provider already verified this e-mail address
+            Status = UserStatus.Offline,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+
+        _dbContext.Users.Add(user);
+        await _dbContext.SaveChangesAsync();
+        return user;
+    }
+
+    // Derives a valid, unique username from an e-mail address (e.g.
+    // "jane.doe@gmail.com" -> "janedoe", "janedoe1" if that's taken, ...).
+    private async Task<string> GenerateUniqueUsernameAsync(string email)
+    {
+        var localPart = email.Split('@')[0];
+        var basis = new string(localPart.Where(char.IsLetterOrDigit).ToArray());
+        if (basis.Length < 3) basis = (basis + "user").PadRight(3, '0');
+        if (basis.Length > 28) basis = basis[..28];
+
+        var candidate = basis;
+        var suffix = 0;
+        while (await _dbContext.FindUserByUsernameAsync(candidate) is not null)
+        {
+            suffix++;
+            candidate = $"{basis}{suffix}";
+        }
+
+        return candidate;
     }
 }
 
@@ -83,3 +198,9 @@ public record LoginRequest(
 );
 
 public record AuthResponse(string Token, UserDto User);
+
+public record OAuthLoginRequest(
+    [Required] string Code,
+    [Required] string CodeVerifier,
+    [Required] string RedirectUri
+);
