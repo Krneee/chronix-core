@@ -60,6 +60,14 @@ export default function ServerDetailScreen({ route, navigation }) {
                 <View style={{ flexDirection: "row" }}>
                     {isOwner ? (
                         <Pressable
+                            onPress={() => navigation.navigate("Roles", { serverId })}
+                            style={styles.headerBtn}
+                        >
+                            <Text style={styles.headerBtnText}>Roles</Text>
+                        </Pressable>
+                    ) : null}
+                    {isOwner ? (
+                        <Pressable
                             onPress={() => {
                                 setEditName(server?.name || serverName);
                                 setEditIcon(null);
@@ -303,15 +311,25 @@ export default function ServerDetailScreen({ route, navigation }) {
                 <Text style={styles.error}>{error}</Text>
             ) : (
                 <FlatList
-                    data={members}
+                    // The owner always shows up first, regardless of join order,
+                    // so it's immediately obvious who runs this server.
+                    data={members.slice().sort((a, b) =>
+                        (b.user.id === server?.ownerId ? 1 : 0) - (a.user.id === server?.ownerId ? 1 : 0)
+                    )}
                     keyExtractor={(item) => String(item.user.id)}
                     contentContainerStyle={styles.memberList}
                     renderItem={({ item, index }) => {
                         const name = item.nickname || item.user.displayName || item.user.username;
+                        const isServerOwner = item.user.id === server?.ownerId;
                         return (
                             <Pressable style={styles.memberRow} onPress={() => setProfileUserId(item.user.id)}>
                                 <Avatar name={name} uri={item.user.avatarUrl} colorIndex={index + 1} size={32} fontSize={13} status={presence[item.user.id] ?? item.user.status} />
-                                <Text style={styles.memberName}>{name}</Text>
+                                <Text style={styles.memberName} numberOfLines={1}>{name}</Text>
+                                {isServerOwner ? (
+                                    <View style={styles.ownerBadge}>
+                                        <Text style={styles.ownerBadgeText}>Owner</Text>
+                                    </View>
+                                ) : null}
                             </Pressable>
                         );
                     }}
@@ -472,7 +490,16 @@ const createStyles = (colors) => StyleSheet.create({
     channelEditBtnText: { color: colors.textMuted, fontSize: 16, fontWeight: "700" },
     memberList: { paddingHorizontal: 16, gap: 12, paddingBottom: 16 },
     memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 2 },
-    memberName: { color: colors.text, fontSize: 13, fontWeight: "600" },
+    memberName: { color: colors.text, fontSize: 13, fontWeight: "600", flex: 1 },
+    ownerBadge: {
+        backgroundColor: colors.accentStart + "22",
+        borderWidth: 1,
+        borderColor: colors.accentStart + "55",
+        borderRadius: 8,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+    },
+    ownerBadgeText: { color: colors.accentStart, fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
     error: { color: colors.danger, padding: 16, fontSize: 13 },
     empty: { color: colors.textMuted, fontSize: 13, paddingHorizontal: 16, paddingVertical: 8 },
     modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 24 },
