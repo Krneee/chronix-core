@@ -18,7 +18,7 @@ import { useAuth } from "../auth/AuthContext";
 import { serversApi, invitesApi } from "../api/servers";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
-import { pickImageAsDataUrl } from "../utils/pickImage";
+import { captureImageAsDataUrl } from "../utils/pickImage";
 
 export default function ServersScreen({ navigation }) {
     const { colors } = useTheme();
@@ -71,8 +71,16 @@ export default function ServersScreen({ navigation }) {
         setServers((prev) => prev.filter((s) => s.id !== notification.serverId));
     }, [notification]);
 
-    const pickNewServerIcon = async () => {
-        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+    const pickNewServerIcon = () => {
+        Alert.alert("Server Icon", undefined, [
+            { text: "Take Photo", onPress: () => applyNewServerIcon("camera") },
+            { text: "Choose from Library", onPress: () => applyNewServerIcon("library") },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const applyNewServerIcon = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
         if (pickError) {
             Alert.alert("Could not pick image", pickError);
             return;
@@ -162,8 +170,16 @@ export default function ServersScreen({ navigation }) {
         );
     };
 
-    const pickEditIcon = async () => {
-        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+    const pickEditIcon = () => {
+        Alert.alert("Server Icon", undefined, [
+            { text: "Take Photo", onPress: () => applyEditIcon("camera") },
+            { text: "Choose from Library", onPress: () => applyEditIcon("library") },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const applyEditIcon = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
         if (pickError) {
             Alert.alert("Could not pick image", pickError);
             return;
