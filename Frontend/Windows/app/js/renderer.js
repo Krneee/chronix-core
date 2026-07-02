@@ -365,6 +365,11 @@ function maybeNotify(n) {
     // surface a mention, even if that channel is open.
     if (n.kind === "channel" && n.channelId === activeChannelId && document.hasFocus() && !mentionsMe) return;
 
+    // "Only notify on mentions" (Settings → Notifications) only makes sense for
+    // channel messages — DMs and server events are already addressed to us directly.
+    const prefs = window.chronixNotificationPrefs ? window.chronixNotificationPrefs.get() : null;
+    if (prefs && prefs.mentionsOnly && n.kind === "channel" && !mentionsMe) return;
+
     getAvatarUrl(n.authorId).then((url) => {
         window.chronixNotify({
             title: mentionsMe ? `${n.authorName} hat dich erwähnt` : n.authorName,

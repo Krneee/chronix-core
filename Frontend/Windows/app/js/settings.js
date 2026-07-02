@@ -49,6 +49,49 @@ document.querySelectorAll(".theme-card").forEach((card) => {
     });
 });
 
+// ── Notification preferences ─────────────────────────────────────────────────
+// Read by notifications.js (desktop/sound) and renderer.js's maybeNotify()
+// (mentionsOnly) via window.chronixNotificationPrefs / the same localStorage key.
+// Not loaded here since settings.html never shows a toast itself.
+(function wireNotificationPrefs() {
+    const PREFS_KEY = "chronix_notification_prefs";
+    const DEFAULT_PREFS = { desktop: true, sound: true, mentionsOnly: false };
+
+    function getPrefs() {
+        try {
+            return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") };
+        } catch (_) {
+            return { ...DEFAULT_PREFS };
+        }
+    }
+
+    function savePrefs(prefs) {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    }
+
+    const desktopToggle = document.getElementById("notif-desktop-toggle");
+    const soundToggle = document.getElementById("notif-sound-toggle");
+    const mentionsToggle = document.getElementById("notif-mentions-toggle");
+    if (!desktopToggle || !soundToggle || !mentionsToggle) return;
+
+    const prefs = getPrefs();
+    desktopToggle.checked = prefs.desktop;
+    soundToggle.checked = prefs.sound;
+    mentionsToggle.checked = prefs.mentionsOnly;
+
+    function bind(toggle, key) {
+        toggle.addEventListener("change", () => {
+            const current = getPrefs();
+            current[key] = toggle.checked;
+            savePrefs(current);
+        });
+    }
+
+    bind(desktopToggle, "desktop");
+    bind(soundToggle, "sound");
+    bind(mentionsToggle, "mentionsOnly");
+})();
+
 function goToLogin() {
     localStorage.removeItem("chronix_token");
     localStorage.removeItem("chronix_user");
