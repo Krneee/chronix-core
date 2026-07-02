@@ -395,8 +395,6 @@ export default function SettingsScreen() {
                                 />
                             ))}
                         </View>
-
-                
                     </View>
                 )}
 
