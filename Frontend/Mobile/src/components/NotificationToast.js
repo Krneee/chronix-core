@@ -36,10 +36,12 @@ export default function NotificationToast() {
             : "You can rejoin with a new invite.";
     } else if (isDm) {
         title = notification.authorName;
-        body = notification.content;
+        // "Show message previews" toggle in Settings — when off, the toast
+        // still tells you who messaged but hides the actual text.
+        body = notification.showPreview === false ? "Sent you a message" : notification.content;
     } else {
         title = `${notification.authorName} mentioned you`;
-        body = notification.content;
+        body = notification.showPreview === false ? "Tap to view the message" : notification.content;
     }
 
     const handlePress = () => {

@@ -30,16 +30,17 @@ const SECTIONS = [
 export default function SettingsScreen() {
     const { user, logout, updateUser } = useAuth();
     const { colors, palettes, paletteKey, setPaletteKey } = useTheme();
-    const { presence, updateStatus } = usePresence();
+    // notificationSettings/updateNotificationSetting are backed by AsyncStorage
+    // in PresenceContext (key: chronix_notification_settings_<userId>). That
+    // context is also the one reading these values when a message comes in
+    // over SignalR — this screen only displays/edits them.
+    const { presence, updateStatus, notificationSettings, updateNotificationSetting } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const currentStatus = presence[user?.id] ?? user?.status ?? 1;
     const [panel, setPanel] = useState("account");
     const [density, setDensity] = useState("standard");
     const [friendRequests, setFriendRequests] = useState(true);
     const [dmsFromMembers, setDmsFromMembers] = useState(true);
-    const [desktopNotifs, setDesktopNotifs] = useState(true);
-    const [notifSounds, setNotifSounds] = useState(true);
-    const [mentionsOnly, setMentionsOnly] = useState(false);
 
     const [displayName, setDisplayName] = useState(user?.displayName || "");
     const [isSavingName, setIsSavingName] = useState(false);
@@ -408,9 +409,54 @@ export default function SettingsScreen() {
                 {panel === "notifications" && (
                     <View>
                         <Text style={styles.h1}>Notifications</Text>
-                        <ToggleRow styles={styles} colors={colors} label="Push Notifications" value={desktopNotifs} onValueChange={setDesktopNotifs} />
-                        <ToggleRow styles={styles} colors={colors} label="Notification Sounds" value={notifSounds} onValueChange={setNotifSounds} />
-                        <ToggleRow styles={styles} colors={colors} label="Only notify on mentions" value={mentionsOnly} onValueChange={setMentionsOnly} />
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Push Notifications"
+                            sub="Master switch — off disables every pop-up below, no matter what."
+                            value={notificationSettings.pushEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ pushEnabled: v })}
+                        />
+
+                        <Text style={[styles.label, { marginTop: 12 }]}>Notify me about</Text>
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Direct Messages"
+                            sub="Pop up when a friend sends you a DM."
+                            value={notificationSettings.dmEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ dmEnabled: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Mentions (@)"
+                            sub="Pop up when someone @mentions you in a channel."
+                            value={notificationSettings.mentionEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ mentionEnabled: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
+
+                        <Text style={[styles.label, { marginTop: 12 }]}>Pop-up behavior</Text>
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Notification Sounds"
+                            sub="Vibrate when a notification pop-up is shown."
+                            value={notificationSettings.soundEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ soundEnabled: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Show Message Previews"
+                            sub="Off hides the message text in the pop-up — just shows who it's from."
+                            value={notificationSettings.showPreview}
+                            onValueChange={(v) => updateNotificationSetting({ showPreview: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
                     </View>
                 )}
 
@@ -586,9 +632,9 @@ function DangerField({ styles, label, sub, actionLabel, danger, onPress }) {
     );
 }
 
-function ToggleRow({ styles, colors, label, sub, value, onValueChange }) {
+function ToggleRow({ styles, colors, label, sub, value, onValueChange, disabled }) {
     return (
-        <View style={styles.toggleRow}>
+        <View style={[styles.toggleRow, disabled && styles.toggleRowDisabled]}>
             <View style={{ flex: 1 }}>
                 <Text style={styles.toggleLabel}>{label}</Text>
                 {sub ? <Text style={styles.toggleSub}>{sub}</Text> : null}
@@ -596,6 +642,7 @@ function ToggleRow({ styles, colors, label, sub, value, onValueChange }) {
             <Switch
                 value={value}
                 onValueChange={onValueChange}
+                disabled={disabled}
                 trackColor={{ false: colors.bgInput, true: colors.accentStart }}
                 thumbColor="white"
             />
@@ -729,6 +776,7 @@ const createStyles = (colors) => StyleSheet.create({
         borderBottomColor: colors.border,
         borderBottomWidth: 1,
     },
+    toggleRowDisabled: { opacity: 0.45 },
     toggleLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
     toggleSub: { color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 16 },
     primaryBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
