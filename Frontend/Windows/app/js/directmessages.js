@@ -9,6 +9,7 @@ let activeConversation = null; // the DirectConversationDto currently open, or n
 let activeFriendId = null;     // set for 1:1 conversations only; null while a group is open
 let activeConversationId = null;
 let hubConnection = null;
+let attachmentStaging = null; // files picked/dropped, staged until send is actually hit
 
 const dmTypingIndicatorEl = document.getElementById("dm-typing-indicator");
 const dmTypingUsers = new Map(); // userId -> { username, timer }
@@ -740,10 +741,10 @@ document.addEventListener("click", (e) => {
     }
 });
 
-async function sendMessage(extra) {
+async function sendMessage() {
     if (!activeConversationId) return;
     const text = chatInputEl.value.trim();
-    const attachments = (extra && extra.attachments) || [];
+    const attachments = attachmentStaging ? attachmentStaging.list() : [];
     if (!text && !attachments.length) return;
 
     chatInputEl.value = "";
@@ -752,6 +753,7 @@ async function sendMessage(extra) {
     try {
         const msg = await api.post(`/dm/conversations/${activeConversationId}/messages`, { content: text, attachments });
         appendMessage(msg); // realtime echo for the same id is deduped
+        if (attachmentStaging) attachmentStaging.clear();
     } catch (err) {
         chatSubtitleEl.textContent = `Could not send: ${err.message}`;
         if (text) chatInputEl.value = text; // restore so the user doesn't lose their text
@@ -1118,11 +1120,13 @@ chatInputEl.addEventListener("input", () => {
 });
 
 // Emoji insertion + file attachment from the composer buttons, and dropping
-// files from Explorer straight onto the chat.
+// files from Explorer straight onto the chat. Picked/dropped files are staged
+// above the input — they only actually send once the user hits send.
 if (window.ChronixCompose) {
+    attachmentStaging = ChronixCompose.createAttachmentStaging(document.getElementById("dm-attachment-preview"));
     ChronixCompose.attachEmojiButton(document.getElementById("dm-emoji-btn"), chatInputEl);
-    ChronixCompose.attachFileButton(document.getElementById("dm-attach-btn"), (att) => sendMessage({ attachments: [att] }));
-    ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => sendMessage({ attachments: [att] }));
+    ChronixCompose.attachFileButton(document.getElementById("dm-attach-btn"), (att) => attachmentStaging.add(att));
+    ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => attachmentStaging.add(att));
 }
 
 async function dmSafeNavigate(url) {

@@ -303,5 +303,61 @@
         });
     }
 
-    window.ChronixCompose = { MAX_BYTES, attachEmojiButton, attachFileButton, attachDropZone, renderAttachments, formatSize };
+    // ── Pending-attachment staging ───────────────────────────────────────────
+    // Files picked or dropped land here first (shown as removable chips above
+    // the input) instead of sending immediately — the caller reads .list() when
+    // the user actually hits send, then calls .clear().
+    function createAttachmentStaging(container) {
+        const items = []; // { fileName, mimeType, fileSize, dataUrl }
+
+        function render() {
+            if (!container) return;
+            container.innerHTML = "";
+            container.style.display = items.length ? "flex" : "none";
+            items.forEach((att, index) => {
+                const isImage = (att.mimeType || "").startsWith("image/") || !!guessImageMimeType(att.fileName);
+                const chip = document.createElement("div");
+                chip.className = "staged-attachment";
+
+                if (isImage) {
+                    const img = document.createElement("img");
+                    img.className = "staged-attachment-thumb";
+                    img.src = att.dataUrl;
+                    img.alt = att.fileName || "";
+                    chip.appendChild(img);
+                } else {
+                    const icon = document.createElement("span");
+                    icon.textContent = "📎";
+                    chip.appendChild(icon);
+                }
+
+                const name = document.createElement("span");
+                name.className = "staged-attachment-name";
+                name.textContent = att.fileName || "Datei";
+                chip.appendChild(name);
+
+                const remove = document.createElement("button");
+                remove.type = "button";
+                remove.className = "staged-attachment-remove";
+                remove.title = "Entfernen";
+                remove.textContent = "✕";
+                remove.addEventListener("click", () => { items.splice(index, 1); render(); });
+                chip.appendChild(remove);
+
+                container.appendChild(chip);
+            });
+        }
+
+        return {
+            add(att) { items.push(att); render(); },
+            list() { return items.slice(); },
+            clear() { items.length = 0; render(); },
+            isEmpty() { return items.length === 0; },
+        };
+    }
+
+    window.ChronixCompose = {
+        MAX_BYTES, attachEmojiButton, attachFileButton, attachDropZone,
+        renderAttachments, formatSize, createAttachmentStaging,
+    };
 })();

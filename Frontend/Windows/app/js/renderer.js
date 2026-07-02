@@ -51,6 +51,7 @@ let contextChannelName = null;
 let pendingChannelType = 0;
 let activeChannelId = null;
 let msgHub = null;
+let attachmentStaging = null; // files picked/dropped, staged until send is actually hit
 let serverMembers = []; // members of the active server, used for @-mention autocomplete/highlighting
 let reactionsByMessage = {};     // messageId -> [{ id, messageId, userId, username, emoji }]
 let incomingRing = null;         // { conversationId, fromUserId } — pending incoming DM call ring on the server view
@@ -505,10 +506,10 @@ async function loadChannelMessages(channelId) {
     } catch (_) { /* no reactions / ignore */ }
 }
 
-async function sendMessage(extra) {
+async function sendMessage() {
     if (!activeChannelId) return;
     const text = chatInputEl.value.trim();
-    const attachments = (extra && extra.attachments) || [];
+    const attachments = attachmentStaging ? attachmentStaging.list() : [];
     if (!text && !attachments.length) return;
     chatInputEl.value = "";
     clearTimeout(channelTypingOutTimer);
@@ -516,6 +517,7 @@ async function sendMessage(extra) {
     try {
         const msg = await api.post("/messages", { channelId: activeChannelId, content: text, attachments });
         appendChannelMessage(msg); // realtime echo with the same id is deduped
+        if (attachmentStaging) attachmentStaging.clear();
     } catch (err) {
         if (text) chatInputEl.value = text;
         alert(`Could not send: ${err.message}`);
@@ -1296,11 +1298,13 @@ if (window.ChronixMentions) {
 }
 
 // Emoji insertion + file attachment from the composer buttons, and dropping
-// files from Explorer straight onto the chat.
+// files from Explorer straight onto the chat. Picked/dropped files are staged
+// above the input — they only actually send once the user hits send.
 if (window.ChronixCompose) {
+    attachmentStaging = ChronixCompose.createAttachmentStaging(document.getElementById("attachment-preview"));
     ChronixCompose.attachEmojiButton(document.getElementById("emoji-btn"), chatInputEl);
-    ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => sendMessage({ attachments: [att] }));
-    ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => sendMessage({ attachments: [att] }));
+    ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => attachmentStaging.add(att));
+    ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => attachmentStaging.add(att));
 }
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {

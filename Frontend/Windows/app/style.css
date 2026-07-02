@@ -688,6 +688,55 @@ body {
 .attachment-file:hover { border-color: #7c5cff; color: #fff; }
 .attachment-file .att-size { color: #8a93a6; font-size: 12px; }
 
+/* Pending attachments staged above the input, before the message is sent. */
+.attachment-preview {
+    display: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 20px 0;
+}
+.staged-attachment {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 4px 4px;
+    background: #1c1c26;
+    border: 1px solid #232330;
+    border-radius: 8px;
+    font-size: 12px;
+    color: #c7cdda;
+    max-width: 200px;
+}
+.staged-attachment-thumb {
+    width: 32px;
+    height: 32px;
+    object-fit: cover;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+.staged-attachment-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.staged-attachment-remove {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #2a2b38;
+    border: none;
+    color: #fff;
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 2px;
+}
+.staged-attachment-remove:hover { background: #ff5c5c; }
+
 .chat-input-bar {
     display: flex;
     align-items: center;
