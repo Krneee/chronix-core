@@ -3,6 +3,11 @@
 <head>
     <meta charset="UTF-8" />
     <title>Chronix Core – Direct Messages</title>
+    <link rel="stylesheet" href="../../theme.css" />
+    <script>
+        // Applied before any CSS is parsed so the page never flashes the wrong theme.
+        document.documentElement.setAttribute("data-theme", localStorage.getItem("chronix_theme") || "violet");
+    </script>
     <link rel="stylesheet" href="../../style.css" />
     <link rel="stylesheet" href="directmessages.css" />
 </head>
@@ -191,6 +196,7 @@
         window.location.href = "../login/login.html";
     }
 </script>
+<script src="../../js/theme.js"></script>
 <script src="../../js/api.js"></script>
 <script src="../../node_modules/@microsoft/signalr/dist/browser/signalr.min.js"></script>
 <script src="../../node_modules/heic2any/dist/heic2any.min.js"></script>

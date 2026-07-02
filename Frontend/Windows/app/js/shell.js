@@ -99,6 +99,13 @@ window.addEventListener('message', ({ data }) => {
             callActive = false;
             updateBar();
             break;
+        case 'theme-changed':
+            document.documentElement.setAttribute('data-theme', data.theme);
+            // Relay to whichever frame didn't originate the change (posting to
+            // both is harmless — applying the same theme twice is a no-op).
+            mainFrame.contentWindow.postMessage(data, '*');
+            if (overlayFrame.classList.contains('active')) overlayFrame.contentWindow.postMessage(data, '*');
+            break;
     }
 });
 
