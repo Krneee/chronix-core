@@ -24,6 +24,10 @@ export const dmApi = {
     send:             (conversationId, content, attachments, replyToId) => api.post(`/dm/conversations/${conversationId}/messages`, { content, attachments, replyToId }),
     edit:             (messageId, content) => api.put(`/dm/messages/${messageId}`, { content }),
     remove:           (messageId)         => api.delete(`/dm/messages/${messageId}`),
+    // Wipes the whole conversation's message history (for both participants) —
+    // also frees up whatever old base64-inlined image attachments are still
+    // weighing down this chat's load time (see AttachmentStorage on the backend).
+    clear:            (conversationId)    => api.delete(`/dm/conversations/${conversationId}/messages`),
     reactions:        (conversationId)    => api.get(`/dm/conversations/${conversationId}/reactions`),
     addReaction:      (messageId, emoji)  => api.post(`/dm/messages/${messageId}/reactions`, { emoji }),
     removeReaction:   (messageId)         => api.delete(`/dm/messages/${messageId}/reactions`),

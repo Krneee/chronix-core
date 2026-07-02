@@ -16,6 +16,7 @@ import {
     View,
 } from "react-native";
 import { useHeaderHeight } from "@react-navigation/elements";
+import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
@@ -224,22 +225,64 @@ export default function ChatScreen({ route, navigation }) {
         }
     }, [notification, isDm, resolvedServerId, navigation]);
 
+    // Wipes the whole chat's message history server-side (see AttachmentStorage
+    // for why old chats can be slow to load — this is the escape hatch until
+    // that migration retroactively shrinks them). For DMs this deletes for
+    // both participants; for channels it requires the delete_messages
+    // permission and the backend 403s otherwise.
+    const clearChatHistory = () => {
+        if (isDm && !conversationId) return;
+        Alert.alert(
+            "Clear Chat History?",
+            "This permanently deletes every message in this chat, for everyone involved. This cannot be undone.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete Everything",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            if (isDm) await dmApi.clear(conversationId);
+                            else await messagesApi.clear(channelId);
+                            setMessages([]);
+                            setReactions({});
+                        } catch (err) {
+                            Alert.alert("Could not clear chat", err.message);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const openChatMenu = () => {
+        Alert.alert("Chat Options", undefined, [
+            { text: "Clear Chat History", style: "destructive", onPress: clearChatHistory },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
     useEffect(() => {
         navigation.setOptions({
             title: title || (isDm ? "Direct Message" : `# ${channelId}`),
-            headerRight: isDm
-                ? () => (
-                      <Pressable onPress={() => setProfileUserId(friendId)} style={styles.headerBtn} hitSlop={8}>
-                          <Avatar
-                              name={friendProfile?.displayName || friendProfile?.username || title}
-                              uri={friendProfile?.avatarUrl}
-                              size={28}
-                          />
-                      </Pressable>
-                  )
-                : undefined,
+            headerRight: () => (
+                <View style={styles.headerActions}>
+                    {isDm ? (
+                        <Pressable onPress={() => setProfileUserId(friendId)} style={styles.headerBtn} hitSlop={8}>
+                            <Avatar
+                                name={friendProfile?.displayName || friendProfile?.username || title}
+                                uri={friendProfile?.avatarUrl}
+                                size={28}
+                            />
+                        </Pressable>
+                    ) : null}
+                    <Pressable onPress={openChatMenu} style={styles.headerBtn} hitSlop={8}>
+                        <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+                    </Pressable>
+                </View>
+            ),
         });
-    }, [navigation, title, isDm, channelId, friendId, friendProfile, styles]);
+    }, [navigation, title, isDm, channelId, conversationId, friendId, friendProfile, styles, colors]);
 
     // Groups a flat reaction list into { [messageId]: [{ emoji, count, isMine }] }
     const groupReactions = useCallback((list) => {
@@ -855,6 +898,7 @@ export default function ChatScreen({ route, navigation }) {
 
 const createStyles = (colors, insetBottom) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
+    headerActions: { flexDirection: "row", alignItems: "center" },
     headerBtn: { paddingHorizontal: 12 },
     subtitle: { color: colors.textMuted, fontSize: 12, padding: 12, paddingBottom: 0 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
