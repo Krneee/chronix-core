@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { friendshipsApi } from "../api/friendships";
 import { invitesApi } from "../api/servers";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import DirectMessagesScreen from "../screens/DirectMessagesScreen";
 import FriendsScreen from "../screens/FriendsScreen";
@@ -23,11 +24,11 @@ const Tabs = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
 const TAB_META = {
-    Servers: { icon: "grid", label: "Servers" },
-    "Direct Messages": { icon: "chatbubbles", label: "Messages" },
-    Friends: { icon: "people", label: "Friends" },
-    Notifications: { icon: "notifications", label: "Alerts" },
-    Settings: { icon: "settings", label: "Settings" },
+    Servers: { icon: "grid", labelKey: "tabServers" },
+    "Direct Messages": { icon: "chatbubbles", labelKey: "tabMessages" },
+    Friends: { icon: "people", labelKey: "tabFriends" },
+    Notifications: { icon: "notifications", labelKey: "tabAlerts" },
+    Settings: { icon: "settings", labelKey: "tabSettings" },
 };
 
 // Tabs that should show a red dot while there's something the user hasn't
@@ -78,6 +79,7 @@ function useBadgeCounts() {
 
 function DockTabBar({ state, navigation }) {
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const badgeCounts = useBadgeCounts();
 
@@ -117,9 +119,11 @@ function DockTabBar({ state, navigation }) {
                             </View>
                             <Text
                                 numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.7}
                                 style={[styles.label, { color: isFocused ? colors.text : colors.textMuted }]}
                             >
-                                {meta.label}
+                                {t(meta.labelKey)}
                             </Text>
                         </Pressable>
                     );
@@ -161,7 +165,12 @@ const styles = StyleSheet.create({
         backgroundColor: "#ff3b30",
         borderWidth: 1.5,
     },
-    label: { fontSize: 10.5, fontWeight: "600" },
+    // width:"100%" + textAlign:"center" gives the Text an actual bounding box
+    // to shrink against — without it, alignItems:"center" on the parent lets
+    // the Text size to its own content instead of the tab's width, so
+    // adjustsFontSizeToFit would never trigger (longer German labels like
+    // "Benachrichtigungen" would just overflow instead of shrinking to fit).
+    label: { fontSize: 10.5, fontWeight: "600", width: "100%", textAlign: "center" },
 });
 
 function useScreenOptions() {

@@ -15,6 +15,7 @@ import {
 import { ActivityIndicator, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "./src/auth/AuthContext";
+import { LanguageProvider } from "./src/i18n/LanguageContext";
 import { PresenceProvider } from "./src/realtime/PresenceContext";
 import NotificationToast from "./src/components/NotificationToast";
 import { navigationRef } from "./src/navigation/navigationRef";
@@ -73,14 +74,16 @@ export default function App() {
         <SafeAreaProvider>
             <ThemeProvider>
                 <AuthProvider>
-                    <PresenceProvider>
-                        <NavigationContainer ref={navigationRef}>
-                            <RootNavigator />
-                            {/* Sits above every screen so DM/mention toasts show up app-wide */}
-                            <NotificationToast />
-                        </NavigationContainer>
-                        <ThemedStatusBar />
-                    </PresenceProvider>
+                    <LanguageProvider>
+                        <PresenceProvider>
+                            <NavigationContainer ref={navigationRef}>
+                                <RootNavigator />
+                                {/* Sits above every screen so DM/mention toasts show up app-wide */}
+                                <NotificationToast />
+                            </NavigationContainer>
+                            <ThemedStatusBar />
+                        </PresenceProvider>
+                    </LanguageProvider>
                 </AuthProvider>
             </ThemeProvider>
         </SafeAreaProvider>

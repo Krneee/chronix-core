@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } fr
 import { rolesApi } from "../api/roles";
 import { serversApi } from "../api/servers";
 import { usersApi } from "../api/users";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { statusColor, statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
@@ -17,6 +18,7 @@ import Avatar from "./Avatar";
 // and — if the viewer has permission — assign/unassign them right here.
 export default function ProfileModal({ visible, userId, fallbackName, serverId, onClose }) {
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const { presence } = usePresence();
     const styles = createStyles(colors);
     const [profile, setProfile] = useState(null);
@@ -134,7 +136,7 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
                             {liveStatus != null ? (
                                 <View style={styles.statusRow}>
                                     <View style={[styles.statusDot, { backgroundColor: statusColor(liveStatus, colors) }]} />
-                                    <Text style={styles.statusText}>{statusLabel(liveStatus)}</Text>
+                                    <Text style={styles.statusText}>{t(statusLabel(liveStatus))}</Text>
                                 </View>
                             ) : null}
                             {profile?.pronouns ? <Text style={styles.pronouns}>{profile.pronouns}</Text> : null}
@@ -143,10 +145,10 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
                             {serverId != null ? (
                                 <View style={styles.rolesSection}>
                                     <View style={styles.rolesHeader}>
-                                        <Text style={styles.rolesLabel}>Roles</Text>
+                                        <Text style={styles.rolesLabel}>{t("profileRoles")}</Text>
                                         {canManageRoles && !isEditingRoles ? (
                                             <Pressable onPress={startEditingRoles}>
-                                                <Text style={styles.editLink}>Edit</Text>
+                                                <Text style={styles.editLink}>{t("commonEdit")}</Text>
                                             </Pressable>
                                         ) : null}
                                     </View>
@@ -155,7 +157,7 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
                                         <View style={styles.chipRow}>
                                             {isServerOwner ? (
                                                 <View style={[styles.chip, styles.ownerChip]}>
-                                                    <Text style={styles.ownerChipText}>Owner</Text>
+                                                    <Text style={styles.ownerChipText}>{t("profileOwner")}</Text>
                                                 </View>
                                             ) : null}
                                             {assignedRoles.map((r) => (
@@ -165,7 +167,7 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
                                                 </View>
                                             ))}
                                             {!isServerOwner && assignedRoles.length === 0 ? (
-                                                <Text style={styles.noRoles}>No roles assigned</Text>
+                                                <Text style={styles.noRoles}>{t("profileNoRolesAssigned")}</Text>
                                             ) : null}
                                         </View>
                                     ) : (
@@ -188,13 +190,13 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
                                             })}
                                             <View style={styles.editActions}>
                                                 <Pressable style={styles.cancelBtn} onPress={() => setIsEditingRoles(false)}>
-                                                    <Text style={styles.cancelBtnText}>Cancel</Text>
+                                                    <Text style={styles.cancelBtnText}>{t("commonCancel")}</Text>
                                                 </Pressable>
                                                 <Pressable style={styles.saveBtn} onPress={saveRoles} disabled={isSavingRoles}>
                                                     {isSavingRoles ? (
                                                         <ActivityIndicator size="small" color="#fff" />
                                                     ) : (
-                                                        <Text style={styles.saveBtnText}>Save</Text>
+                                                        <Text style={styles.saveBtnText}>{t("commonSave")}</Text>
                                                     )}
                                                 </Pressable>
                                             </View>
@@ -205,7 +207,7 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
                         </>
                     )}
                     <Pressable style={styles.closeBtn} onPress={onClose}>
-                        <Text style={styles.closeBtnText}>Close</Text>
+                        <Text style={styles.closeBtnText}>{t("commonClose")}</Text>
                     </Pressable>
                 </Pressable>
             </Pressable>

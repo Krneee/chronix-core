@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { fonts } from "../theme/theme";
 import { usersApi } from "../api/users";
 import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
 
-// The app's UI text is English-only for now — picking a language here only
-// saves a preference (per account, in AsyncStorage) for whenever real
-// translations are wired up. It doesn't change any on-screen text yet.
+// Language names are shown in their own language (standard convention), not
+// translated — "Deutsch" stays "Deutsch" even when the app is in English.
 const LANGUAGES = [
     { code: "en", label: "English" },
     { code: "de", label: "Deutsch" },
@@ -21,18 +20,10 @@ const LANGUAGES = [
 // Offline is included here as a manual "appear offline" choice — picking it
 // sends UpdatePresence(0) over the still-open connection, it does not disconnect.
 const STATUS_OPTIONS = [
-    { value: 1, label: "Online", color: "#3fc66e" },
-    { value: 2, label: "Away", color: "#f6c343" },
-    { value: 3, label: "Busy", color: "#ff5c5c" },
-    { value: 0, label: "Offline", color: "#5b5f6b" },
-];
-
-const SECTIONS = [
-    { key: "account", label: "My Account" },
-    { key: "profile", label: "Profile" },
-    { key: "appearance", label: "Appearance" },
-    { key: "notifications", label: "Notifications" },
-    { key: "language", label: "Language" },
+    { value: 1, labelKey: "statusOnline", color: "#3fc66e" },
+    { value: 2, labelKey: "statusAway", color: "#f6c343" },
+    { value: 3, labelKey: "statusBusy", color: "#ff5c5c" },
+    { value: 0, labelKey: "statusOffline", color: "#5b5f6b" },
 ];
 
 export default function SettingsScreen() {
@@ -41,28 +32,21 @@ export default function SettingsScreen() {
     // notificationSettings/updateNotificationSetting are backed by AsyncStorage
     // in PresenceContext (key: chronix_notification_settings_<userId>). That
     // context is also the one reading these values when a message comes in
-    // over SignalR — this screen only displays/edits them.
+    // over SignalR — this screen only displays/edits them. language/setLanguage
+    // work the same way, backed by LanguageContext.
     const { presence, updateStatus, notificationSettings, updateNotificationSetting } = usePresence();
+    const { t, language, setLanguage } = useLanguage();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const currentStatus = presence[user?.id] ?? user?.status ?? 1;
+    const SECTIONS = [
+        { key: "account", label: t("settingsSectionAccount") },
+        { key: "profile", label: t("settingsSectionProfile") },
+        { key: "appearance", label: t("settingsSectionAppearance") },
+        { key: "notifications", label: t("settingsSectionNotifications") },
+        { key: "language", label: t("settingsSectionLanguage") },
+    ];
     const [panel, setPanel] = useState("account");
     const [density, setDensity] = useState("standard");
-    const [languageCode, setLanguageCode] = useState("en");
-
-    // Load the saved language preference for this account, same pattern as
-    // the notification settings in PresenceContext (per-user AsyncStorage key).
-    useEffect(() => {
-        if (!user?.id) return;
-        (async () => {
-            const saved = await AsyncStorage.getItem(`chronix_language_${user.id}`);
-            if (saved) setLanguageCode(saved);
-        })();
-    }, [user?.id]);
-
-    const selectLanguage = (code) => {
-        setLanguageCode(code);
-        if (user?.id) AsyncStorage.setItem(`chronix_language_${user.id}`, code).catch(() => {});
-    };
 
     const [displayName, setDisplayName] = useState(user?.displayName || "");
     const [isSavingName, setIsSavingName] = useState(false);
@@ -125,7 +109,7 @@ export default function SettingsScreen() {
 
     const savePassword = async () => {
         if (!modalValue2 || !modalValue) {
-            setModalError("Please fill in both fields.");
+            setModalError(t("settingsFillBothFields"));
             return;
         }
         setModalLoading(true);
@@ -133,7 +117,7 @@ export default function SettingsScreen() {
         try {
             await usersApi.changePassword(user.id, modalValue2, modalValue);
             closeModal();
-            Alert.alert("Password changed", "Your password has been updated.");
+            Alert.alert(t("settingsPasswordChanged"), t("settingsPasswordChangedBody"));
         } catch (err) {
             setModalError(err.message || "Could not change password.");
         } finally {
@@ -147,7 +131,7 @@ export default function SettingsScreen() {
     // has no separate "confirm" endpoint and just deletes on DELETE /users/{id}.
     const deleteAccount = async () => {
         if (modalValue.trim().toUpperCase() !== "DELETE") {
-            setModalError('Type "DELETE" to confirm.');
+            setModalError(t("settingsModalTypeDeleteToConfirm") + ".");
             return;
         }
         setModalLoading(true);
@@ -186,13 +170,13 @@ export default function SettingsScreen() {
     };
 
     const pickAvatar = () => {
-        Alert.alert("Profile Picture", undefined, [
-            { text: "Take Photo", onPress: () => applyAvatar("camera") },
-            { text: "Choose from Library", onPress: () => applyAvatar("library") },
+        Alert.alert(t("settingsProfilePictureTitle"), undefined, [
+            { text: t("commonTakePhoto"), onPress: () => applyAvatar("camera") },
+            { text: t("commonChooseFromLibrary"), onPress: () => applyAvatar("library") },
             ...(user?.avatarUrl
-                ? [{ text: "Save Current Picture", onPress: () => saveAvatarToDevice() }]
+                ? [{ text: t("settingsSaveCurrentPicture"), onPress: () => saveAvatarToDevice() }]
                 : []),
-            { text: "Cancel", style: "cancel" },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -201,7 +185,7 @@ export default function SettingsScreen() {
         if (saveError) {
             Alert.alert("Could not save image", saveError);
         } else {
-            Alert.alert("Saved", "Profile picture saved to your photos.");
+            Alert.alert(t("settingsSavedTitle"), t("settingsProfilePictureSaved"));
         }
     };
 
@@ -212,9 +196,9 @@ export default function SettingsScreen() {
         setNameStatus("");
         try {
             await updateUser({ displayName: trimmed });
-            setNameStatus("Saved!");
+            setNameStatus(t("commonSaved"));
         } catch (err) {
-            setNameStatus(`Error: ${err.message}`);
+            setNameStatus(`${t("commonErrorPrefix")}${err.message}`);
         } finally {
             setIsSavingName(false);
         }
@@ -227,9 +211,9 @@ export default function SettingsScreen() {
         setPronounsStatus("");
         try {
             await updateUser({ pronouns: trimmed });
-            setPronounsStatus("Saved!");
+            setPronounsStatus(t("commonSaved"));
         } catch (err) {
-            setPronounsStatus(`Error: ${err.message}`);
+            setPronounsStatus(`${t("commonErrorPrefix")}${err.message}`);
         } finally {
             setIsSavingPronouns(false);
         }
@@ -242,9 +226,9 @@ export default function SettingsScreen() {
         setAboutMeStatus("");
         try {
             await updateUser({ aboutMe: trimmed });
-            setAboutMeStatus("Saved!");
+            setAboutMeStatus(t("commonSaved"));
         } catch (err) {
-            setAboutMeStatus(`Error: ${err.message}`);
+            setAboutMeStatus(`${t("commonErrorPrefix")}${err.message}`);
         } finally {
             setIsSavingAboutMe(false);
         }
@@ -263,7 +247,7 @@ export default function SettingsScreen() {
             <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
                 {panel === "account" && (
                     <View>
-                        <Text style={styles.h1}>My Account</Text>
+                        <Text style={styles.h1}>{t("settingsSectionAccount")}</Text>
 
                         <View style={styles.accountCard}>
                             <Pressable onPress={pickAvatar} disabled={isUploadingAvatar} style={styles.avatarPressable}>
@@ -282,7 +266,7 @@ export default function SettingsScreen() {
                             </View>
                         </View>
 
-                        <Text style={styles.label}>Status</Text>
+                        <Text style={styles.label}>{t("settingsStatus")}</Text>
                         <View style={styles.statusRow}>
                             {STATUS_OPTIONS.map((opt) => {
                                 const active = currentStatus === opt.value;
@@ -293,22 +277,22 @@ export default function SettingsScreen() {
                                         onPress={() => updateStatus(opt.value)}
                                     >
                                         <View style={[styles.statusDot, { backgroundColor: opt.color }]} />
-                                        <Text style={[styles.statusPillText, active && styles.statusPillTextActive]}>{opt.label}</Text>
+                                        <Text style={[styles.statusPillText, active && styles.statusPillTextActive]}>{t(opt.labelKey)}</Text>
                                     </Pressable>
                                 );
                             })}
                         </View>
 
-                        <Field styles={styles} label="Username" value={user?.username || ""} onPress={() => openModal("username")} />
-                        <Field styles={styles} label="Email" value={user?.email ? maskEmail(user.email) : "—"} onPress={() => openModal("email")} />
-                        <Field styles={styles} label="Password" value="••••••••" actionLabel="Change" onPress={() => openModal("password")} />
+                        <Field styles={styles} label={t("settingsUsername")} value={user?.username || ""} actionLabel={t("commonEdit")} onPress={() => openModal("username")} />
+                        <Field styles={styles} label={t("settingsEmail")} value={user?.email ? maskEmail(user.email) : "—"} actionLabel={t("commonEdit")} onPress={() => openModal("email")} />
+                        <Field styles={styles} label={t("settingsPassword")} value="••••••••" actionLabel={t("commonChange")} onPress={() => openModal("password")} />
 
-                        <Text style={styles.dangerTitle}>Danger Zone</Text>
+                        <Text style={styles.dangerTitle}>{t("settingsDangerZone")}</Text>
                         <DangerField
                             styles={styles}
-                            label="Delete Account"
-                            sub="This action cannot be undone."
-                            actionLabel="Delete"
+                            label={t("settingsDeleteAccount")}
+                            sub={t("settingsDeleteAccountSub")}
+                            actionLabel={t("commonDelete")}
                             danger
                             onPress={() => openModal("delete")}
                         />
@@ -317,8 +301,8 @@ export default function SettingsScreen() {
 
                 {panel === "profile" && (
                     <View>
-                        <Text style={styles.h1}>Profile</Text>
-                        <Text style={styles.label}>Display Name</Text>
+                        <Text style={styles.h1}>{t("settingsSectionProfile")}</Text>
+                        <Text style={styles.label}>{t("settingsDisplayName")}</Text>
                         <View style={styles.addRow}>
                             <TextInput
                                 style={[styles.input, { flex: 1 }]}
@@ -330,37 +314,37 @@ export default function SettingsScreen() {
                                 {isSavingName ? (
                                     <ActivityIndicator size="small" color="#fff" />
                                 ) : (
-                                    <Text style={styles.submitBtnText}>Save</Text>
+                                    <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
                                 )}
                             </Pressable>
                         </View>
                         {nameStatus ? <Text style={styles.addStatus}>{nameStatus}</Text> : null}
 
-                        <Text style={styles.label}>Pronouns</Text>
+                        <Text style={styles.label}>{t("settingsPronouns")}</Text>
                         <View style={styles.addRow}>
                             <TextInput
                                 style={[styles.input, { flex: 1 }]}
                                 value={pronouns}
                                 onChangeText={setPronouns}
-                                placeholder="e.g. he/him"
+                                placeholder={t("settingsPronounsPlaceholder")}
                                 placeholderTextColor={colors.textMuted}
                             />
                             <Pressable style={styles.submitBtn} onPress={savePronouns} disabled={isSavingPronouns}>
                                 {isSavingPronouns ? (
                                     <ActivityIndicator size="small" color="#fff" />
                                 ) : (
-                                    <Text style={styles.submitBtnText}>Save</Text>
+                                    <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
                                 )}
                             </Pressable>
                         </View>
                         {pronounsStatus ? <Text style={styles.addStatus}>{pronounsStatus}</Text> : null}
 
-                        <Text style={styles.label}>About Me</Text>
+                        <Text style={styles.label}>{t("settingsAboutMe")}</Text>
                         <TextInput
                             style={[styles.input, styles.textarea]}
                             value={aboutMe}
                             onChangeText={setAboutMe}
-                            placeholder="Tell us about yourself..."
+                            placeholder={t("settingsAboutMePlaceholder")}
                             placeholderTextColor={colors.textMuted}
                             multiline
                         />
@@ -368,7 +352,7 @@ export default function SettingsScreen() {
                             {isSavingAboutMe ? (
                                 <ActivityIndicator size="small" color="#fff" />
                             ) : (
-                                <Text style={styles.submitBtnText}>Save</Text>
+                                <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
                             )}
                         </Pressable>
                         {aboutMeStatus ? <Text style={styles.addStatus}>{aboutMeStatus}</Text> : null}
@@ -378,8 +362,8 @@ export default function SettingsScreen() {
 
                 {panel === "appearance" && (
                     <View>
-                        <Text style={styles.h1}>Appearance</Text>
-                        <Text style={styles.label}>Theme</Text>
+                        <Text style={styles.h1}>{t("settingsSectionAppearance")}</Text>
+                        <Text style={styles.label}>{t("settingsTheme")}</Text>
                         <View style={styles.themeRow}>
                             {Object.entries(palettes).map(([key, palette]) => (
                                 <ThemeCard
@@ -400,22 +384,22 @@ export default function SettingsScreen() {
 
                 {panel === "notifications" && (
                     <View>
-                        <Text style={styles.h1}>Notifications</Text>
+                        <Text style={styles.h1}>{t("settingsSectionNotifications")}</Text>
                         <ToggleRow
                             styles={styles}
                             colors={colors}
-                            label="Push Notifications"
-                            sub="Master switch — off disables every pop-up below, no matter what."
+                            label={t("settingsPushNotifications")}
+                            sub={t("settingsPushNotificationsSub")}
                             value={notificationSettings.pushEnabled}
                             onValueChange={(v) => updateNotificationSetting({ pushEnabled: v })}
                         />
 
-                        <Text style={[styles.label, { marginTop: 12 }]}>Notify me about</Text>
+                        <Text style={[styles.label, { marginTop: 12 }]}>{t("settingsNotifyMeAbout")}</Text>
                         <ToggleRow
                             styles={styles}
                             colors={colors}
-                            label="Direct Messages"
-                            sub="Pop up when a friend sends you a DM."
+                            label={t("settingsDirectMessages")}
+                            sub={t("settingsDirectMessagesSub")}
                             value={notificationSettings.dmEnabled}
                             onValueChange={(v) => updateNotificationSetting({ dmEnabled: v })}
                             disabled={!notificationSettings.pushEnabled}
@@ -423,19 +407,19 @@ export default function SettingsScreen() {
                         <ToggleRow
                             styles={styles}
                             colors={colors}
-                            label="Mentions (@)"
-                            sub="Pop up when someone @mentions you in a channel."
+                            label={t("settingsMentions")}
+                            sub={t("settingsMentionsSub")}
                             value={notificationSettings.mentionEnabled}
                             onValueChange={(v) => updateNotificationSetting({ mentionEnabled: v })}
                             disabled={!notificationSettings.pushEnabled}
                         />
 
-                        <Text style={[styles.label, { marginTop: 12 }]}>Pop-up behavior</Text>
+                        <Text style={[styles.label, { marginTop: 12 }]}>{t("settingsPopupBehavior")}</Text>
                         <ToggleRow
                             styles={styles}
                             colors={colors}
-                            label="Notification Sounds"
-                            sub="Vibrate when a notification pop-up is shown."
+                            label={t("settingsNotificationSounds")}
+                            sub={t("settingsNotificationSoundsSub")}
                             value={notificationSettings.soundEnabled}
                             onValueChange={(v) => updateNotificationSetting({ soundEnabled: v })}
                             disabled={!notificationSettings.pushEnabled}
@@ -443,8 +427,8 @@ export default function SettingsScreen() {
                         <ToggleRow
                             styles={styles}
                             colors={colors}
-                            label="Show Message Previews"
-                            sub="Off hides the message text in the pop-up — just shows who it's from."
+                            label={t("settingsShowPreviews")}
+                            sub={t("settingsShowPreviewsSub")}
                             value={notificationSettings.showPreview}
                             onValueChange={(v) => updateNotificationSetting({ showPreview: v })}
                             disabled={!notificationSettings.pushEnabled}
@@ -454,25 +438,23 @@ export default function SettingsScreen() {
 
                 {panel === "language" && (
                     <View>
-                        <Text style={styles.h1}>Language</Text>
-                        <Text style={styles.label}>App Language</Text>
+                        <Text style={styles.h1}>{t("settingsSectionLanguage")}</Text>
+                        <Text style={styles.label}>{t("settingsAppLanguage")}</Text>
                         {LANGUAGES.map((lang) => (
                             <RadioRow
                                 key={lang.code}
                                 styles={styles}
                                 label={lang.label}
-                                active={languageCode === lang.code}
-                                onPress={() => selectLanguage(lang.code)}
+                                active={language === lang.code}
+                                onPress={() => setLanguage(lang.code)}
                             />
                         ))}
-                        <Text style={styles.addStatus}>
-                            Only English is currently translated — this just saves your preference for when more languages are added.
-                        </Text>
+                        <Text style={styles.addStatus}>{t("settingsLanguageHint")}</Text>
                     </View>
                 )}
 
                 <Pressable style={styles.logoutBtn} onPress={logout}>
-                    <Text style={styles.logoutBtnText}>Log Out</Text>
+                    <Text style={styles.logoutBtnText}>{t("settingsLogOut")}</Text>
                 </Pressable>
             </ScrollView>
 
@@ -480,10 +462,10 @@ export default function SettingsScreen() {
             <Modal visible={activeModal === "username"} transparent animationType="fade" onRequestClose={closeModal}>
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalCard}>
-                        <Text style={styles.modalTitle}>Change Username</Text>
+                        <Text style={styles.modalTitle}>{t("settingsModalChangeUsername")}</Text>
                         <TextInput
                             style={styles.modalInput}
-                            placeholder={user?.username || "New username"}
+                            placeholder={user?.username || t("settingsModalNewUsername")}
                             placeholderTextColor={colors.textMuted}
                             value={modalValue}
                             onChangeText={setModalValue}
@@ -493,10 +475,10 @@ export default function SettingsScreen() {
                         {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
                         <View style={styles.modalActions}>
                             <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
-                                <Text style={styles.modalCancelText}>Cancel</Text>
+                                <Text style={styles.modalCancelText}>{t("commonCancel")}</Text>
                             </Pressable>
                             <Pressable style={styles.modalSaveBtn} onPress={saveUsername} disabled={modalLoading}>
-                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Save</Text>}
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>{t("commonSave")}</Text>}
                             </Pressable>
                         </View>
                     </View>
@@ -507,10 +489,10 @@ export default function SettingsScreen() {
             <Modal visible={activeModal === "email"} transparent animationType="fade" onRequestClose={closeModal}>
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalCard}>
-                        <Text style={styles.modalTitle}>Change Email</Text>
+                        <Text style={styles.modalTitle}>{t("settingsModalChangeEmail")}</Text>
                         <TextInput
                             style={styles.modalInput}
-                            placeholder="New email address"
+                            placeholder={t("settingsModalNewEmail")}
                             placeholderTextColor={colors.textMuted}
                             value={modalValue}
                             onChangeText={setModalValue}
@@ -521,10 +503,10 @@ export default function SettingsScreen() {
                         {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
                         <View style={styles.modalActions}>
                             <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
-                                <Text style={styles.modalCancelText}>Cancel</Text>
+                                <Text style={styles.modalCancelText}>{t("commonCancel")}</Text>
                             </Pressable>
                             <Pressable style={styles.modalSaveBtn} onPress={saveEmail} disabled={modalLoading}>
-                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Save</Text>}
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>{t("commonSave")}</Text>}
                             </Pressable>
                         </View>
                     </View>
@@ -535,10 +517,10 @@ export default function SettingsScreen() {
             <Modal visible={activeModal === "password"} transparent animationType="fade" onRequestClose={closeModal}>
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalCard}>
-                        <Text style={styles.modalTitle}>Change Password</Text>
+                        <Text style={styles.modalTitle}>{t("settingsModalChangePassword")}</Text>
                         <TextInput
                             style={[styles.modalInput, { marginBottom: 10 }]}
-                            placeholder="Current password"
+                            placeholder={t("settingsModalCurrentPassword")}
                             placeholderTextColor={colors.textMuted}
                             value={modalValue2}
                             onChangeText={setModalValue2}
@@ -547,7 +529,7 @@ export default function SettingsScreen() {
                         />
                         <TextInput
                             style={styles.modalInput}
-                            placeholder="New password"
+                            placeholder={t("settingsModalNewPassword")}
                             placeholderTextColor={colors.textMuted}
                             value={modalValue}
                             onChangeText={setModalValue}
@@ -556,10 +538,10 @@ export default function SettingsScreen() {
                         {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
                         <View style={styles.modalActions}>
                             <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
-                                <Text style={styles.modalCancelText}>Cancel</Text>
+                                <Text style={styles.modalCancelText}>{t("commonCancel")}</Text>
                             </Pressable>
                             <Pressable style={styles.modalSaveBtn} onPress={savePassword} disabled={modalLoading}>
-                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Save</Text>}
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>{t("commonSave")}</Text>}
                             </Pressable>
                         </View>
                     </View>
@@ -570,13 +552,13 @@ export default function SettingsScreen() {
             <Modal visible={activeModal === "delete"} transparent animationType="fade" onRequestClose={closeModal}>
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalCard}>
-                        <Text style={styles.modalTitle}>Delete Account</Text>
+                        <Text style={styles.modalTitle}>{t("settingsModalDeleteAccount")}</Text>
                         <Text style={styles.modalWarning}>
-                            This permanently deletes your account, messages and server memberships. This cannot be undone.
+                            {t("settingsModalDeleteWarning")}
                         </Text>
                         <TextInput
                             style={styles.modalInput}
-                            placeholder='Type "DELETE" to confirm'
+                            placeholder={t("settingsModalTypeDeleteToConfirm")}
                             placeholderTextColor={colors.textMuted}
                             value={modalValue}
                             onChangeText={setModalValue}
@@ -586,10 +568,10 @@ export default function SettingsScreen() {
                         {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
                         <View style={styles.modalActions}>
                             <Pressable style={styles.modalCancelBtn} onPress={closeModal}>
-                                <Text style={styles.modalCancelText}>Cancel</Text>
+                                <Text style={styles.modalCancelText}>{t("commonCancel")}</Text>
                             </Pressable>
                             <Pressable style={styles.dangerBtn} onPress={deleteAccount} disabled={modalLoading}>
-                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>Delete Forever</Text>}
+                                {modalLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.modalSaveText}>{t("settingsModalDeleteForever")}</Text>}
                             </Pressable>
                         </View>
                     </View>
