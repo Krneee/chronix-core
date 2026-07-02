@@ -11,17 +11,19 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import Avatar from "../components/Avatar";
 import ScreenHeader from "../components/ScreenHeader";
 import { friendshipsApi } from "../api/friendships";
 import { usePresence } from "../realtime/PresenceContext";
-import { statusLabel } from "../theme/theme";
+import { fonts, statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
 const TABS = [
-    { key: "friends", label: "All" },
-    { key: "pending", label: "Pending" },
-    { key: "add", label: "Add" },
+    { key: "friends", label: "All", icon: "people" },
+    { key: "pending", label: "Pending", icon: "time" },
+    { key: "add", label: "Add", icon: "person-add" },
 ];
 
 export default function FriendsScreen({ navigation }) {
@@ -156,20 +158,28 @@ export default function FriendsScreen({ navigation }) {
             <ScreenHeader eyebrow="Your people" title="Friends" />
             <View style={styles.tabsWrap}>
                 <View style={styles.tabs}>
-                    {TABS.map((t) => (
-                        <Pressable
-                            key={t.key}
-                            style={[styles.tab, tab === t.key && styles.tabActive]}
-                            onPress={() => setTab(t.key)}
-                        >
-                            <Text style={[styles.tabText, tab === t.key && styles.tabTextActive]}>{t.label}</Text>
-                            {t.key === "pending" && pending.length ? (
-                                <View style={styles.badge}>
-                                    <Text style={styles.badgeText}>{pending.length}</Text>
-                                </View>
-                            ) : null}
-                        </Pressable>
-                    ))}
+                    {TABS.map((t) => {
+                        const active = tab === t.key;
+                        return (
+                            <Pressable
+                                key={t.key}
+                                style={[styles.tab, active && styles.tabActive]}
+                                onPress={() => setTab(t.key)}
+                            >
+                                <Ionicons
+                                    name={active ? t.icon : `${t.icon}-outline`}
+                                    size={15}
+                                    color={active ? "#fff" : colors.textSecondary}
+                                />
+                                <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
+                                {t.key === "pending" && pending.length ? (
+                                    <View style={styles.badge}>
+                                        <Text style={styles.badgeText}>{pending.length}</Text>
+                                    </View>
+                                ) : null}
+                            </Pressable>
+                        );
+                    })}
                 </View>
             </View>
 
@@ -184,12 +194,30 @@ export default function FriendsScreen({ navigation }) {
                             data={friends}
                             keyExtractor={(item) => String(item.id)}
                             contentContainerStyle={styles.list}
-                            ListEmptyComponent={<Text style={styles.empty}>No friends added yet.</Text>}
+                            ListHeaderComponent={
+                                friends.length ? <Text style={styles.sectionLabel}>Friends — {friends.length}</Text> : null
+                            }
+                            ListEmptyComponent={
+                                <View style={styles.emptyState}>
+                                    <View style={styles.emptyIconWrap}>
+                                        <Ionicons name="people-outline" size={26} color={colors.textMuted} />
+                                    </View>
+                                    <Text style={styles.emptyTitle}>No friends yet</Text>
+                                    <Text style={styles.empty}>Add someone from the Add tab to start chatting.</Text>
+                                </View>
+                            }
                             renderItem={({ item, index }) => {
                                 const name = item.friend.displayName || item.friend.username;
+                                const liveStatus = presence[item.friend.id] ?? item.friend.status;
+                                const isOnline = liveStatus === 1;
+                                const accentColor = isOnline ? colors.online ?? "#3fc66e" : colors.textMuted;
                                 return (
                                     <Pressable
-                                        style={[styles.row, managingId === item.id && styles.rowDisabled]}
+                                        style={({ pressed }) => [
+                                            styles.row,
+                                            pressed && styles.rowPressed,
+                                            managingId === item.id && styles.rowDisabled,
+                                        ]}
                                         onPress={() =>
                                             navigation.navigate("Chat", {
                                                 mode: "dm",
@@ -200,19 +228,27 @@ export default function FriendsScreen({ navigation }) {
                                         // Long-press opens the Remove/Block action sheet for this friend.
                                         onLongPress={() => openFriendActions(item.id, name)}
                                     >
-                                        <Avatar
-                                            name={name}
-                                            uri={item.friend.avatarUrl}
-                                            colorIndex={index + 1}
-                                            status={presence[item.friend.id] ?? item.friend.status}
-                                        />
-                                        <View style={styles.rowInfo}>
-                                            <Text style={styles.rowName}>{name}</Text>
-                                            <Text style={styles.rowSub}>
-                                                {managingId === item.id ? "Updating…" : statusLabel(presence[item.friend.id] ?? item.friend.status)}
-                                            </Text>
+                                        <View style={[styles.avatarRing, isOnline && { borderColor: accentColor }]}>
+                                            <Avatar
+                                                name={name}
+                                                uri={item.friend.avatarUrl}
+                                                colorIndex={index + 1}
+                                                size={46}
+                                                status={liveStatus}
+                                            />
                                         </View>
-                                        <Text style={styles.chevron}>›</Text>
+                                        <View style={styles.rowInfo}>
+                                            <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
+                                            <View style={styles.rowSubWrap}>
+                                                <View style={[styles.statusDot, { backgroundColor: accentColor }]} />
+                                                <Text style={styles.rowSub}>
+                                                    {managingId === item.id ? "Updating…" : statusLabel(liveStatus)}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        <View style={styles.chatBtn}>
+                                            <Ionicons name="chatbubble-outline" size={15} color={colors.textSecondary} />
+                                        </View>
                                     </Pressable>
                                 );
                             }}
@@ -224,44 +260,105 @@ export default function FriendsScreen({ navigation }) {
                             data={pending}
                             keyExtractor={(item) => String(item.id)}
                             contentContainerStyle={styles.list}
-                            ListEmptyComponent={<Text style={styles.empty}>No pending requests.</Text>}
-                            renderItem={({ item, index }) => (
-                                <View style={styles.row}>
-                                    <Avatar name={item.friend.displayName || item.friend.username} uri={item.friend.avatarUrl} colorIndex={index + 2} />
-                                    <View style={styles.rowInfo}>
-                                        <Text style={styles.rowName}>{item.friend.displayName || item.friend.username}</Text>
-                                        <Text style={styles.rowSub}>Wants to connect</Text>
+                            ListHeaderComponent={
+                                pending.length ? <Text style={styles.sectionLabel}>Requests — {pending.length}</Text> : null
+                            }
+                            ListEmptyComponent={
+                                <View style={styles.emptyState}>
+                                    <View style={styles.emptyIconWrap}>
+                                        <Ionicons name="time-outline" size={26} color={colors.textMuted} />
                                     </View>
-                                    <View style={styles.rowActions}>
-                                        <Pressable style={styles.acceptBtn} onPress={() => respond(item.id, "accept")} disabled={!!respondingId}>
-                                            <Text style={styles.acceptBtnText}>{respondingId === item.id ? "…" : "✓"}</Text>
-                                        </Pressable>
-                                        <Pressable style={styles.declineBtn} onPress={() => respond(item.id, "decline")} disabled={!!respondingId}>
-                                            <Text style={styles.declineBtnText}>{respondingId === item.id ? "…" : "✕"}</Text>
-                                        </Pressable>
-                                    </View>
+                                    <Text style={styles.emptyTitle}>All caught up</Text>
+                                    <Text style={styles.empty}>No pending friend requests right now.</Text>
                                 </View>
-                            )}
+                            }
+                            renderItem={({ item, index }) => {
+                                const isBusy = respondingId === item.id;
+                                return (
+                                    <View style={[styles.row, styles.pendingRow]}>
+                                        <View style={styles.avatarRingPending}>
+                                            <Avatar name={item.friend.displayName || item.friend.username} uri={item.friend.avatarUrl} colorIndex={index + 2} size={46} />
+                                        </View>
+                                        <View style={styles.rowInfo}>
+                                            <Text style={styles.rowName} numberOfLines={1}>{item.friend.displayName || item.friend.username}</Text>
+                                            <Text style={styles.pendingSub}>Wants to connect</Text>
+                                        </View>
+                                        <View style={styles.rowActions}>
+                                            <Pressable style={styles.declineBtn} onPress={() => respond(item.id, "decline")} disabled={!!respondingId}>
+                                                {isBusy ? <ActivityIndicator size="small" color={colors.textSecondary} /> : <Ionicons name="close" size={17} color={colors.textSecondary} />}
+                                            </Pressable>
+                                            <Pressable style={styles.acceptBtn} onPress={() => respond(item.id, "accept")} disabled={!!respondingId}>
+                                                {isBusy ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="checkmark" size={18} color="#fff" />}
+                                            </Pressable>
+                                        </View>
+                                    </View>
+                                );
+                            }}
                         />
                     )}
 
                     {tab === "add" && (
                         <View style={styles.addForm}>
-                            <Text style={styles.label}>Add by username</Text>
-                            <View style={styles.addRow}>
-                                <TextInput
-                                    style={styles.input}
-                                    placeholder="e.g. maxmustermann"
-                                    placeholderTextColor={colors.textMuted}
-                                    autoCapitalize="none"
-                                    value={username}
-                                    onChangeText={setUsername}
-                                />
-                                <Pressable style={styles.submitBtn} onPress={sendRequest} disabled={isSending}>
-                                    <Text style={styles.submitBtnText}>{isSending ? "…" : "Send"}</Text>
+                            <View style={styles.addCard}>
+                                <LinearGradient
+                                    colors={[colors.accentStart, colors.accentEnd]}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                    style={styles.addIconWrap}
+                                >
+                                    <Ionicons name="person-add" size={26} color="#fff" />
+                                </LinearGradient>
+                                <Text style={styles.addTitle}>Add a Friend</Text>
+                                <Text style={styles.addSubtitle}>
+                                    Enter their exact username to send a friend request.
+                                </Text>
+
+                                <View style={styles.inputWrap}>
+                                    <Ionicons name="at" size={16} color={colors.textMuted} style={styles.inputIcon} />
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="username"
+                                        placeholderTextColor={colors.textMuted}
+                                        autoCapitalize="none"
+                                        autoCorrect={false}
+                                        value={username}
+                                        onChangeText={setUsername}
+                                        onSubmitEditing={sendRequest}
+                                    />
+                                </View>
+
+                                <Pressable onPress={sendRequest} disabled={isSending || !username.trim()}>
+                                    <LinearGradient
+                                        colors={[colors.accentStart, colors.accentEnd]}
+                                        start={{ x: 0, y: 0 }}
+                                        end={{ x: 1, y: 0 }}
+                                        style={[styles.submitBtn, (isSending || !username.trim()) && styles.submitBtnDisabled]}
+                                    >
+                                        {isSending ? (
+                                            <ActivityIndicator size="small" color="#fff" />
+                                        ) : (
+                                            <View style={styles.submitBtnRow}>
+                                                <Ionicons name="paper-plane-outline" size={15} color="#fff" style={styles.submitBtnIconSlot} />
+                                                <Text style={styles.submitBtnText}>Send Request</Text>
+                                                <View style={styles.submitBtnIconSlot} />
+                                            </View>
+                                        )}
+                                    </LinearGradient>
                                 </Pressable>
+
+                                {addStatus ? (
+                                    <View style={styles.addStatusRow}>
+                                        <Ionicons
+                                            name={addStatus.startsWith("Error") ? "alert-circle" : "checkmark-circle"}
+                                            size={14}
+                                            color={addStatus.startsWith("Error") ? colors.danger : colors.online ?? "#3fc66e"}
+                                        />
+                                        <Text style={[styles.addStatus, addStatus.startsWith("Error") && { color: colors.danger }]}>
+                                            {addStatus}
+                                        </Text>
+                                    </View>
+                                ) : null}
                             </View>
-                            {addStatus ? <Text style={styles.addStatus}>{addStatus}</Text> : null}
                         </View>
                     )}
                 </>
@@ -272,69 +369,177 @@ export default function FriendsScreen({ navigation }) {
 
 const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
-    header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
-    eyebrow: { color: colors.accentEnd, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 },
-    title: { color: colors.text, fontSize: 24, fontWeight: "800", marginTop: 2, marginBottom: 14 },
-    tabsWrap: { paddingHorizontal: 20, paddingBottom: 12 },
-    tabs: { flexDirection: "row", gap: 8 },
+    tabsWrap: { paddingHorizontal: 20, paddingBottom: 14 },
+    tabs: {
+        flexDirection: "row",
+        gap: 6,
+        backgroundColor: colors.bgInput,
+        borderRadius: 16,
+        padding: 4,
+    },
     tab: {
+        flex: 1,
         flexDirection: "row",
         alignItems: "center",
+        justifyContent: "center",
         gap: 6,
-        paddingVertical: 8,
-        paddingHorizontal: 16,
-        borderRadius: 20,
-        backgroundColor: colors.bgInput,
+        paddingVertical: 9,
+        borderRadius: 12,
     },
-    tabActive: { backgroundColor: colors.accentStart },
-    tabText: { color: colors.textSecondary, fontSize: 13, fontWeight: "600" },
+    tabActive: {
+        backgroundColor: colors.accentStart,
+        shadowColor: colors.accentStart,
+        shadowOpacity: 0.3,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 2,
+    },
+    tabText: { color: colors.textSecondary, fontSize: 13, fontFamily: fonts.semibold },
     tabTextActive: { color: "#fff" },
     badge: { backgroundColor: colors.danger, borderRadius: 10, minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, alignItems: "center" },
     badgeText: { color: "#fff", fontSize: 11, fontWeight: "700" },
-    list: { padding: 14, gap: 10 },
+    list: { padding: 16, paddingTop: 4, gap: 10 },
+    sectionLabel: {
+        color: colors.textMuted,
+        fontSize: 11,
+        fontFamily: fonts.brand,
+        textTransform: "uppercase",
+        letterSpacing: 1.2,
+        marginBottom: 8,
+        paddingHorizontal: 2,
+    },
     row: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 12,
-        padding: 14,
+        gap: 14,
+        padding: 12,
         borderRadius: 16,
         backgroundColor: colors.bgSidebar,
         borderWidth: 1,
         borderColor: colors.border,
+        shadowColor: "#000",
+        shadowOpacity: 0.05,
+        shadowRadius: 5,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 1,
     },
+    rowPressed: { backgroundColor: colors.bgInput, borderColor: colors.bgInput },
     rowDisabled: { opacity: 0.5 },
+    pendingRow: { borderColor: "#f6c34355" },
+    avatarRing: {
+        borderRadius: 25,
+        borderWidth: 2,
+        borderColor: "transparent",
+        padding: 2,
+    },
+    avatarRingPending: {
+        borderRadius: 25,
+        borderWidth: 2,
+        borderColor: "#f6c34366",
+        padding: 2,
+    },
     rowInfo: { flex: 1 },
-    rowName: { color: colors.text, fontSize: 14, fontWeight: "700" },
-    rowSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-    chevron: { color: colors.textMuted, fontSize: 22, fontWeight: "300" },
-    rowActions: { flexDirection: "row", gap: 8 },
-    acceptBtn: {
-        width: 34, height: 34, borderRadius: 17,
-        backgroundColor: colors.accentStart, alignItems: "center", justifyContent: "center",
-    },
-    acceptBtnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
-    declineBtn: {
-        width: 34, height: 34, borderRadius: 17,
-        backgroundColor: colors.bgInput, alignItems: "center", justifyContent: "center",
-    },
-    declineBtnText: { color: colors.textSecondary, fontSize: 14, fontWeight: "700" },
-    empty: { color: colors.textMuted, fontSize: 13, padding: 12 },
-    error: { color: colors.danger, padding: 12, fontSize: 13 },
-    addForm: { padding: 20 },
-    label: { color: colors.textMuted, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
-    addRow: { flexDirection: "row", gap: 10 },
-    input: {
-        flex: 1,
+    rowName: { color: colors.text, fontSize: 15, fontFamily: fonts.semibold },
+    rowSubWrap: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
+    statusDot: { width: 7, height: 7, borderRadius: 4 },
+    rowSub: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body },
+    pendingSub: { color: "#e0a72e", fontSize: 12, fontFamily: fonts.medium, marginTop: 2 },
+    chatBtn: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        alignItems: "center",
+        justifyContent: "center",
         backgroundColor: colors.bgInput,
         borderWidth: 1,
         borderColor: colors.border,
-        color: colors.text,
-        borderRadius: 12,
+    },
+    rowActions: { flexDirection: "row", gap: 8 },
+    acceptBtn: {
+        width: 36, height: 36, borderRadius: 18,
+        backgroundColor: colors.accentStart, alignItems: "center", justifyContent: "center",
+        shadowColor: colors.accentStart, shadowOpacity: 0.35, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    },
+    declineBtn: {
+        width: 36, height: 36, borderRadius: 18,
+        backgroundColor: colors.bgInput, alignItems: "center", justifyContent: "center",
+        borderWidth: 1, borderColor: colors.border,
+    },
+    empty: { color: colors.textMuted, fontSize: 13, textAlign: "center" },
+    error: { color: colors.danger, padding: 12, fontSize: 13 },
+    emptyState: { alignItems: "center", paddingTop: 48, paddingHorizontal: 30, gap: 6 },
+    emptyIconWrap: {
+        width: 56, height: 56, borderRadius: 28,
+        backgroundColor: colors.bgSidebar, borderWidth: 1, borderColor: colors.border,
+        alignItems: "center", justifyContent: "center", marginBottom: 6,
+    },
+    emptyTitle: { color: colors.text, fontSize: 15, fontFamily: fonts.semibold },
+    addForm: { padding: 20, alignItems: "center" },
+    addCard: {
+        width: "100%",
+        alignItems: "center",
+        backgroundColor: colors.bgSidebar,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 22,
+        paddingVertical: 28,
+        paddingHorizontal: 22,
+        gap: 6,
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 2,
+    },
+    addIconWrap: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 4,
+    },
+    addTitle: { color: colors.text, fontSize: 17, fontFamily: fonts.title },
+    addSubtitle: { color: colors.textMuted, fontSize: 12.5, textAlign: "center", lineHeight: 17, marginBottom: 12, maxWidth: 260 },
+    inputWrap: {
+        width: "100%",
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: colors.bgInput,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 14,
         paddingHorizontal: 14,
-        paddingVertical: 11,
+        marginBottom: 12,
+    },
+    inputIcon: { marginRight: 6 },
+    input: {
+        flex: 1,
+        color: colors.text,
+        paddingVertical: 12,
         fontSize: 14,
     },
-    submitBtn: { backgroundColor: colors.accentStart, borderRadius: 12, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
-    submitBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-    addStatus: { color: colors.textSecondary, fontSize: 12, marginTop: 12 },
+    submitBtn: {
+        width: "100%",
+        borderRadius: 14,
+        paddingVertical: 13,
+        alignItems: "center",
+        justifyContent: "center",
+        shadowColor: colors.accentStart,
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 2,
+    },
+    submitBtnDisabled: { opacity: 0.5 },
+    // [icon][text][invisible icon-sized spacer] instead of just [icon, gap,
+    // text] — a plain icon+text row centered as one block visually drags the
+    // text off-center (the group's center isn't the text's center). Mirroring
+    // the icon's width on the other side with a same-size empty spacer makes
+    // the text's own flex:1 + textAlign:center land it truly in the middle.
+    submitBtnRow: { flexDirection: "row", alignItems: "center", width: "100%", paddingHorizontal: 18 },
+    submitBtnIconSlot: { width: 15 },
+    submitBtnText: { flex: 1, textAlign: "center", color: "#fff", fontFamily: fonts.semibold, fontSize: 14 },
+    addStatusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14 },
+    addStatus: { color: colors.textSecondary, fontSize: 12.5 },
 });
