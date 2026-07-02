@@ -20,8 +20,8 @@ function updateChannelTypingIndicator() {
     const names = [...channelTypingUsers.values()].map((u) => u.username);
     if (!names.length) { channelTypingIndicatorEl.style.display = "none"; return; }
     const label = names.length === 1
-        ? `<span>${escapeHtml(names[0])} schreibt</span>`
-        : `<span>${names.map(escapeHtml).join(", ")} schreiben</span>`;
+        ? `<span>${t("chat.typingOne", { name: escapeHtml(names[0]) })}</span>`
+        : `<span>${t("chat.typingMany", { names: names.map(escapeHtml).join(", ") })}</span>`;
     channelTypingIndicatorEl.innerHTML = `${label}<div class="typing-dots"><span></span><span></span><span></span></div>`;
     channelTypingIndicatorEl.style.display = "flex";
 }
@@ -63,6 +63,10 @@ const voiceChannelListEl = document.getElementById("voice-channel-list");
 
 function initials(name) {
     return (name || "?").slice(0, 1).toUpperCase();
+}
+
+function t(key, vars) {
+    return window.ChronixI18n ? ChronixI18n.t(key, vars) : key;
 }
 
 function escapeHtml(value) {
@@ -227,22 +231,22 @@ function getMsgHub() {
         if (n.kind === "channel") {
             const chEl = channelListEl.querySelector(`.channel[data-channel-id="${n.channelId}"]`);
             const chName = chEl ? chEl.textContent.replace("#", "").trim() : null;
-            label = chName ? `#${chName}` : (activeServer?.name || "Server Nachricht");
+            label = chName ? `#${chName}` : (activeServer?.name || t("notif.serverMessage"));
             onClick = () => { if (chEl) chEl.click(); };
         } else if (n.kind === "dm") {
-            label = "Direktnachricht";
+            label = t("notif.directMessage");
             onClick = () => { window.location.href = `html/directmessages/directmessages.html?friendId=${n.authorId}`; };
         } else if (n.kind === "server_removed") {
-            label = n.action === "banned" ? `Von "${n.serverName}" gebannt` : `Von "${n.serverName}" gekickt`;
+            label = t(n.action === "banned" ? "notif.banned" : "notif.kicked", { server: n.serverName });
             onClick = () => {};
         } else if (n.kind === "server_owner_transferred") {
-            label = `Jetzt Owner von "${n.serverName}"`;
+            label = t("notif.nowOwner", { server: n.serverName });
             onClick = () => {};
         } else {
-            label = "Benachrichtigung";
+            label = t("notif.generic");
             onClick = () => {};
         }
-        ChronixInbox.addItem({ authorName: n.authorName || n.serverName || "Unbekannt", label, time: n.createdAt, onClick });
+        ChronixInbox.addItem({ authorName: n.authorName || n.serverName || t("common.unknown"), label, time: n.createdAt, onClick });
     });
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
@@ -282,13 +286,13 @@ function getMsgHub() {
         if (window.chronixNotify) {
             chronixNotify({
                 title: n.senderName,
-                text: "hat dir eine Freundschaftsanfrage gesendet",
+                text: t("notif.friendRequestText"),
                 avatarName: n.senderName,
                 onClick: navigate,
             });
         }
         if (window.ChronixInbox) {
-            ChronixInbox.addItem({ authorName: n.senderName, label: "Freundschaftsanfrage", time: n.createdAt, onClick: navigate });
+            ChronixInbox.addItem({ authorName: n.senderName, label: t("notif.friendRequestLabel"), time: n.createdAt, onClick: navigate });
         }
     });
 
@@ -352,8 +356,8 @@ function maybeNotify(n) {
         window.chronixNotify({
             title: n.serverName || "Server",
             text: n.kind === "server_owner_transferred"
-                ? "Du bist jetzt der Owner dieses Servers."
-                : (n.action === "banned" ? "Du wurdest von diesem Server gebannt." : "Du wurdest von diesem Server gekickt."),
+                ? t("toast.nowOwnerBody")
+                : (n.action === "banned" ? t("toast.bannedBody") : t("toast.kickedBody")),
             avatarName: n.serverName,
             onClick: () => {},
         });
@@ -372,7 +376,7 @@ function maybeNotify(n) {
 
     getAvatarUrl(n.authorId).then((url) => {
         window.chronixNotify({
-            title: mentionsMe ? `${n.authorName} hat dich erwähnt` : n.authorName,
+            title: mentionsMe ? t("toast.mentionedTitle", { name: n.authorName }) : n.authorName,
             text: n.content,
             avatarName: n.authorName,
             avatarUrl: url || null,
@@ -462,7 +466,7 @@ function renderMessageReactions(messageId) {
     const add = document.createElement("span");
     add.className = "reaction add-reaction";
     add.textContent = "＋";
-    add.title = "Reaktion hinzufügen";
+    add.title = t("chat.addReaction");
     add.addEventListener("click", (e) => openEmojiPicker(e, messageId));
     row.appendChild(add);
 }
@@ -480,7 +484,7 @@ async function toggleReaction(messageId, emoji, mine) {
             await api.post(`/messages/${messageId}/reactions`, { emoji });
         }
     } catch (err) {
-        alert(`Reaktion fehlgeschlagen: ${err.message}`);
+        alert(t("error.reactionFailed", { message: err.message }));
     }
 }
 
@@ -650,15 +654,15 @@ function canKickMembers() { return isOwner || myPermissions.has("administrator")
 function canBanMembers() { return isOwner || myPermissions.has("administrator") || myPermissions.has("ban_members"); }
 
 const PERMISSION_DEFS = [
-    { id: "send_messages",   label: "Nachrichten schreiben" },
-    { id: "delete_messages", label: "Nachrichten von anderen löschen" },
-    { id: "manage_roles",    label: "Rollen von anderen ändern" },
-    { id: "manage_channels", label: "Channels erstellen/löschen" },
-    { id: "kick_members",    label: "Mitglieder kicken" },
-    { id: "ban_members",     label: "Mitglieder bannen" },
-    { id: "create_invite",   label: "Leute einladen" },
-    { id: "manage_server",   label: "Server-Einstellungen ändern (Name/Foto)" },
-    { id: "administrator",   label: "Administrator (alles außer Owner-Rechte entziehen)" },
+    { id: "send_messages",   label: "perm.sendMessages" },
+    { id: "delete_messages", label: "perm.deleteMessages" },
+    { id: "manage_roles",    label: "perm.manageRoles" },
+    { id: "manage_channels", label: "perm.manageChannels" },
+    { id: "kick_members",    label: "perm.kickMembers" },
+    { id: "ban_members",     label: "perm.banMembers" },
+    { id: "create_invite",   label: "perm.createInvite" },
+    { id: "manage_server",   label: "perm.manageServer" },
+    { id: "administrator",   label: "perm.administrator" },
 ];
 
 let rolesModalRoles = [];
@@ -684,7 +688,7 @@ function switchRolesModalTab(tab) {
     document.querySelectorAll(".roles-modal-panel").forEach((el) => {
         el.style.display = el.dataset.panel === tab ? "block" : "none";
     });
-    const titles = { roles: "Rollen", members: "Mitglieder", bans: "Bans" };
+    const titles = { roles: t("roles.tabRoles"), members: t("roles.tabMembers"), bans: t("roles.tabBans") };
     document.getElementById("roles-modal-title").textContent = titles[tab] || "";
     if (tab === "bans") renderBansList();
 }
@@ -708,7 +712,7 @@ function renderRoleList() {
         dot.style.cssText = `width:10px; height:10px; border-radius:50%; display:inline-block; background:${r.color};`;
         item.appendChild(dot);
         const label = document.createElement("span");
-        label.textContent = r.name + (r.isDefault ? " (Standard)" : "");
+        label.textContent = r.name + (r.isDefault ? t("roles.defaultSuffix") : "");
         item.appendChild(label);
         item.addEventListener("click", () => selectRole(r.id));
         el.appendChild(item);
@@ -733,15 +737,15 @@ function renderRoleEditor(role, permSet) {
         <label class="settings-label" style="color:#aab; font-size:12px;">Name</label>
         <input id="role-name-input" type="text" maxlength="64" ${readOnly ? "disabled" : ""}
                style="width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box; margin-bottom:12px;" />
-        <label class="settings-label" style="color:#aab; font-size:12px;">Farbe</label>
+        <label class="settings-label" style="color:#aab; font-size:12px;">${t("common.color")}</label>
         <input id="role-color-input" type="color" ${readOnly ? "disabled" : ""}
                style="display:block; margin-bottom:14px; width:60px; height:30px; border:none; background:none; cursor:pointer;" />
-        <label class="settings-label" style="color:#aab; font-size:12px;">Berechtigungen</label>
+        <label class="settings-label" style="color:#aab; font-size:12px;">${t("roles.permissions")}</label>
         <div id="role-permissions-list" style="display:flex; flex-direction:column; gap:6px; margin:8px 0 14px;"></div>
         <div id="role-editor-error" style="color:#ff5c5c; font-size:12px; min-height:16px;"></div>
         <div style="display:flex; gap:8px;">
-            ${readOnly ? "" : `<button id="role-save-btn" class="btn-primary">Speichern</button>`}
-            ${(!role.isDefault && !readOnly) ? `<button id="role-delete-btn" class="btn-danger-outline">Löschen</button>` : ""}
+            ${readOnly ? "" : `<button id="role-save-btn" class="btn-primary">${t("common.save")}</button>`}
+            ${(!role.isDefault && !readOnly) ? `<button id="role-delete-btn" class="btn-danger-outline">${t("common.delete")}</button>` : ""}
         </div>
     `;
     // Set via properties (not HTML attributes) so role names/colors can never break out of markup.
@@ -759,7 +763,7 @@ function renderRoleEditor(role, permSet) {
         cb.disabled = readOnly;
         row.appendChild(cb);
         const span = document.createElement("span");
-        span.textContent = p.label;
+        span.textContent = t(p.label);
         row.appendChild(span);
         permsListEl.appendChild(row);
     });
@@ -775,7 +779,7 @@ async function saveRole(roleId) {
     const errEl = document.getElementById("role-editor-error");
     const name = document.getElementById("role-name-input").value.trim();
     const color = document.getElementById("role-color-input").value;
-    if (name.length < 1) { errEl.textContent = "Name darf nicht leer sein."; return; }
+    if (name.length < 1) { errEl.textContent = t("error.nameRequired"); return; }
     const role = rolesModalRoles.find((r) => r.id === roleId);
     const checkedPerms = [...document.querySelectorAll('#role-permissions-list input[type="checkbox"]:checked')]
         .map((cb) => cb.dataset.perm);
@@ -785,30 +789,30 @@ async function saveRole(roleId) {
         await loadRolesList();
         await selectRole(roleId);
     } catch (err) {
-        errEl.textContent = `Konnte nicht speichern: ${err.message}`;
+        errEl.textContent = t("error.couldNotSave", { message: err.message });
     }
 }
 
 async function deleteRole(roleId) {
-    if (!confirm("Diese Rolle wirklich löschen?")) return;
+    if (!confirm(t("confirm.deleteRole"))) return;
     try {
         await api.delete(`/roles/${roleId}`);
         rolesModalSelectedRoleId = null;
-        document.getElementById("role-editor").innerHTML = `<div style="color:#8a93a6;">Wähle eine Rolle aus oder erstelle eine neue.</div>`;
+        document.getElementById("role-editor").innerHTML = `<div style="color:#8a93a6;">${t("roles.selectOrCreate")}</div>`;
         await loadRolesList();
     } catch (err) {
-        alert(`Konnte Rolle nicht löschen: ${err.message}`);
+        alert(t("error.couldNotDeleteRole", { message: err.message }));
     }
 }
 
 async function createRole() {
     try {
         const position = rolesModalRoles.length;
-        const created = await api.post("/roles", { serverId: activeServerId, name: "Neue Rolle", color: "#5865f2", position, isDefault: false });
+        const created = await api.post("/roles", { serverId: activeServerId, name: t("roles.newRoleName"), color: "#5865f2", position, isDefault: false });
         await loadRolesList();
         await selectRole(created.id);
     } catch (err) {
-        alert(`Konnte Rolle nicht erstellen: ${err.message}`);
+        alert(t("error.couldNotCreateRole", { message: err.message }));
     }
 }
 
@@ -855,7 +859,7 @@ async function renderRolesModalMembers() {
             const rolesBtn = document.createElement("button");
             rolesBtn.className = "btn-secondary";
             rolesBtn.style.cssText = "font-size:12px; padding:5px 10px;";
-            rolesBtn.textContent = "Rollen";
+            rolesBtn.textContent = t("roles.tabRoles");
             rolesBtn.addEventListener("click", () => toggleMemberRolesEditor(u.id, row));
             actions.appendChild(rolesBtn);
         }
@@ -871,7 +875,7 @@ async function renderRolesModalMembers() {
             const banBtn = document.createElement("button");
             banBtn.className = "btn-danger-outline";
             banBtn.style.cssText = "font-size:12px; padding:5px 10px;";
-            banBtn.textContent = "Bannen";
+            banBtn.textContent = t("action.ban");
             banBtn.addEventListener("click", () => banMember(u.id, name));
             actions.appendChild(banBtn);
         }
@@ -879,7 +883,7 @@ async function renderRolesModalMembers() {
             const ownerBtn = document.createElement("button");
             ownerBtn.className = "btn-secondary";
             ownerBtn.style.cssText = "font-size:12px; padding:5px 10px;";
-            ownerBtn.textContent = "👑 Owner machen";
+            ownerBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" style="vertical-align:-1px; margin-right:4px;"><path d="M5 18h14l1-9-5 3-3-5-3 5-5-3z"/></svg>${t("action.makeOwner")}`;
             ownerBtn.addEventListener("click", () => makeOwner(u.id, name));
             actions.appendChild(ownerBtn);
         }
@@ -896,7 +900,7 @@ async function toggleMemberRolesEditor(userId, rowEl) {
     const panel = document.createElement("div");
     panel.className = "member-roles-editor";
     panel.style.cssText = "margin:8px 0 4px; padding:10px; background:#181a29; border-radius:8px;";
-    panel.innerHTML = `<div style="color:#8a93a6; font-size:12px;">Lade…</div>`;
+    panel.innerHTML = `<div style="color:#8a93a6; font-size:12px;">${t("common.loading")}</div>`;
     rowEl.appendChild(panel);
 
     let assignedRoleIds = [];
@@ -905,7 +909,7 @@ async function toggleMemberRolesEditor(userId, rowEl) {
     const assignable = rolesModalRoles.filter((r) => !r.isDefault);
     panel.innerHTML = "";
     if (assignable.length === 0) {
-        panel.innerHTML = `<div style="color:#8a93a6; font-size:12px;">Keine zuweisbaren Rollen vorhanden. Erstelle zuerst eine Rolle.</div>`;
+        panel.innerHTML = `<div style="color:#8a93a6; font-size:12px;">${t("roles.noAssignable")}</div>`;
         return;
     }
     assignable.forEach((r) => {
@@ -932,7 +936,7 @@ async function toggleMemberRolesEditor(userId, rowEl) {
     const saveBtn = document.createElement("button");
     saveBtn.className = "btn-primary";
     saveBtn.style.cssText = "margin-top:4px; padding:6px 12px; font-size:12px;";
-    saveBtn.textContent = "Speichern";
+    saveBtn.textContent = t("common.save");
     saveBtn.addEventListener("click", async () => {
         const roleIds = [...panel.querySelectorAll('input[type="checkbox"]:checked')]
             .map((cb) => parseInt(cb.dataset.roleId, 10));
@@ -940,37 +944,37 @@ async function toggleMemberRolesEditor(userId, rowEl) {
             await api.put(`/servers/${activeServerId}/members/${userId}/roles`, { roleIds });
             panel.remove();
         } catch (err) {
-            errEl.textContent = `Konnte Rollen nicht speichern: ${err.message}`;
+            errEl.textContent = t("error.couldNotSaveRoles", { message: err.message });
         }
     });
     panel.appendChild(saveBtn);
 }
 
 async function kickMember(userId, name) {
-    if (!confirm(`"${name}" wirklich vom Server entfernen?`)) return;
+    if (!confirm(t("confirm.kickMember", { name }))) return;
     try {
         await api.delete(`/servers/${activeServerId}/members/${userId}`);
         await renderRolesModalMembers();
         await loadServerMembers(activeServerId);
     } catch (err) {
-        alert(`Konnte Mitglied nicht kicken: ${err.message}`);
+        alert(t("error.couldNotKick", { message: err.message }));
     }
 }
 
 async function banMember(userId, name) {
-    if (!confirm(`"${name}" wirklich bannen? Diese Person kann dem Server nicht mehr beitreten, bis sie entbannt wird.`)) return;
+    if (!confirm(t("confirm.banMember", { name }))) return;
     try {
         await api.post(`/servers/${activeServerId}/bans/${userId}`, {});
         await renderRolesModalMembers();
         await loadServerMembers(activeServerId);
         await renderBansList();
     } catch (err) {
-        alert(`Konnte Mitglied nicht bannen: ${err.message}`);
+        alert(t("error.couldNotBan", { message: err.message }));
     }
 }
 
 async function makeOwner(userId, name) {
-    if (!confirm(`"${name}" wirklich zum neuen Owner machen? Du verlierst danach deine Owner-Rechte und wirst zu einem normalen Mitglied.`)) return;
+    if (!confirm(t("confirm.transferOwnership", { name }))) return;
     try {
         const updated = await api.put(`/servers/${activeServerId}/owner`, { newOwnerId: userId });
         activeServer = { ...activeServer, ownerId: updated.ownerId };
@@ -979,14 +983,14 @@ async function makeOwner(userId, name) {
         await renderRolesModalMembers();
         await loadServerMembers(activeServerId);
     } catch (err) {
-        alert(`Konnte Owner nicht übertragen: ${err.message}`);
+        alert(t("error.couldNotTransferOwnership", { message: err.message }));
     }
 }
 
 async function renderBansList() {
     const listEl = document.getElementById("server-bans-list");
     if (!canBanMembers()) {
-        listEl.innerHTML = `<div style="color:#8a93a6;">Du hast keine Berechtigung, Bans zu sehen.</div>`;
+        listEl.innerHTML = `<div style="color:#8a93a6;">${t("roles.noBansPermission")}</div>`;
         return;
     }
     let bans = [];
@@ -997,7 +1001,7 @@ async function renderBansList() {
         return;
     }
     if (bans.length === 0) {
-        listEl.innerHTML = `<div style="color:#8a93a6;">Keine gebannten Nutzer.</div>`;
+        listEl.innerHTML = `<div style="color:#8a93a6;">${t("roles.noBannedUsers")}</div>`;
         return;
     }
     listEl.innerHTML = "";
@@ -1020,13 +1024,13 @@ async function renderBansList() {
         const unbanBtn = document.createElement("button");
         unbanBtn.className = "btn-secondary";
         unbanBtn.style.cssText = "font-size:12px; padding:5px 10px;";
-        unbanBtn.textContent = "Entbannen";
+        unbanBtn.textContent = t("action.unban");
         unbanBtn.addEventListener("click", async () => {
             try {
                 await api.delete(`/servers/${activeServerId}/bans/${b.userId}`);
                 await renderBansList();
             } catch (err) {
-                alert(`Konnte nicht entbannen: ${err.message}`);
+                alert(t("error.couldNotUnban", { message: err.message }));
             }
         });
         row.appendChild(unbanBtn);
@@ -1264,7 +1268,7 @@ function renderChannels(list) {
 
         const chEl = document.createElement("div");
         chEl.className = "channel voice";
-        chEl.textContent = `🔊 ${ch.name}`;
+        chEl.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:4px;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" /></svg>${escapeHtml(ch.name)}`;
         chEl.addEventListener("click", () => {
             if (typeof currentVoiceChannelId !== "undefined" && currentVoiceChannelId === String(ch.id)) {
                 leaveVoiceChannel();
@@ -1307,7 +1311,7 @@ function openCreateChannelModal(type) {
     if (!activeServerId) return;
     pendingChannelType = type;
     document.getElementById("create-channel-title").textContent =
-        type === 1 ? "Create voice channel" : "Create text channel";
+        type === 1 ? t("channels.createVoice") : t("channels.createText");
     document.getElementById("create-channel-name").value = "";
     document.getElementById("create-channel-error").textContent = "";
     document.getElementById("create-channel-modal").style.display = "flex";
@@ -1518,7 +1522,7 @@ function resetServerView() {
     isOwner = false;
     myPermissions = new Set();
 
-    document.getElementById("server-name-label").innerHTML = `Kein Server ausgewählt <span class="caret">▾</span>`;
+    document.getElementById("server-name-label").innerHTML = `${t("server.noneSelected")} <span class="caret">▾</span>`;
     document.getElementById("channel-sections").style.display = "none";
     document.getElementById("channel-list").innerHTML = "";
     if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
@@ -1527,7 +1531,7 @@ function resetServerView() {
 
     chatTitleEl.textContent = "";
     chatSubtitleEl.textContent = "";
-    document.getElementById("server-card-name").textContent = "Kein Server ausgewählt";
+    document.getElementById("server-card-name").textContent = t("server.noneSelected");
     document.getElementById("server-desc").textContent = "";
     document.getElementById("stat-members").textContent = "0";
     onlineCountEl.textContent = "0";
@@ -1559,31 +1563,31 @@ async function leaveServer() {
     if (!activeServerId) return;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     if (!me) return;
-    const label = activeServer ? activeServer.name : "diesen Server";
+    const label = activeServer ? activeServer.name : t("server.thisServer");
     const warning = isOwner
-        ? `"${label}" verlassen? Da du der Owner bist, wird die Owner-Rolle automatisch an das dienstälteste Mitglied übergeben.`
-        : `"${label}" wirklich verlassen?`;
+        ? t("server.leaveConfirmOwner", { label })
+        : t("server.leaveConfirm", { label });
     if (!confirm(warning)) return;
     try {
         await api.delete(`/servers/${activeServerId}/members/${me.id}`);
         resetServerView();
         await loadServers();
     } catch (err) {
-        alert(`Konnte Server nicht verlassen: ${err.message}`);
+        alert(t("error.couldNotLeaveServer", { message: err.message }));
     }
 }
 
 async function deleteServer() {
     closeServerMenu();
     if (!activeServerId) return;
-    const label = activeServer ? activeServer.name : "this server";
-    if (!confirm(`Delete "${label}"? This removes all its channels and cannot be undone.`)) return;
+    const label = activeServer ? activeServer.name : t("server.thisServer");
+    if (!confirm(t("confirm.deleteServer", { label }))) return;
     try {
         await api.delete(`/servers/${activeServerId}`);
         resetServerView();
         await loadServers();
     } catch (err) {
-        alert(`Could not delete server: ${err.message}`);
+        alert(t("error.couldNotDeleteServer", { message: err.message }));
     }
 }
 
@@ -1725,10 +1729,58 @@ async function safeNavigate(url, { force = false } = {}) {
     }
     // Standalone / dev fallback
     if (window.ChronixVoice && window.ChronixVoice.isActive()) {
-        if (!force && !confirm("Du bist im Voice-Chat. Beim Verlassen wirst du automatisch getrennt.\nTrotzdem fortfahren?")) return;
+        if (!force && !confirm(t("confirm.leaveVoice"))) return;
         try { await window.ChronixVoice.leave(); } catch (_) {}
     }
     window.location.href = url;
+}
+
+document.getElementById("dm-show-all-btn").addEventListener("click", () => {
+    safeNavigate("html/directmessages/directmessages.html");
+});
+
+// ── Topbar quick search (Ctrl/Cmd+K) ─────────────────────────────────────────
+// Client-side only — there's no backend search endpoint yet, so this filters
+// whatever's already loaded: my servers, the active server's channels, and DMs.
+if (window.ChronixSearch) {
+    ChronixSearch.attach(document.querySelector(".search"), (query) => {
+        const q = query.toLowerCase();
+        const results = [];
+
+        myServers
+            .filter((s) => s.name.toLowerCase().includes(q))
+            .forEach((s) => results.push({
+                icon: initials(s.name),
+                label: s.name,
+                sub: "Server",
+                onSelect: () => selectServer(s),
+            }));
+
+        if (activeServerId) {
+            [...channelListEl.querySelectorAll(".channel"), ...voiceChannelListEl.querySelectorAll(".channel")]
+                .filter((el) => el.textContent.toLowerCase().includes(q))
+                .forEach((el) => results.push({
+                    icon: "#",
+                    label: el.textContent.replace(/^#/, "").trim(),
+                    sub: activeServer ? activeServer.name : "Channel",
+                    onSelect: () => el.click(),
+                }));
+        }
+
+        dmListEl.querySelectorAll(".dm-item[data-user-id]")
+            .forEach((el) => {
+                const name = el.querySelector(".name")?.textContent || "";
+                if (!name.toLowerCase().includes(q)) return;
+                results.push({
+                    icon: initials(name),
+                    label: name,
+                    sub: "Direct Message",
+                    onSelect: () => safeNavigate(`html/directmessages/directmessages.html?friendId=${el.dataset.userId}`),
+                });
+            });
+
+        return results;
+    });
 }
 
 renderCurrentUser();

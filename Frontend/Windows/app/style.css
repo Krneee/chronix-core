@@ -55,6 +55,26 @@ body {
     background: var(--surface-hover);
 }
 
+/* Shared row style for dropdown/context-menu items (server options, DM options,
+   right-click menus, ...) — icon + label, consistently spaced. */
+.ctx-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.ctx-menu-item:hover {
+    background: var(--surface-hover);
+}
+
+.ctx-menu-item svg { flex-shrink: 0; }
+
 .topbar {
     height: 56px;
     background: var(--bg-topbar);
@@ -93,6 +113,7 @@ body {
 }
 
 .search-wrap {
+    position: relative;
     flex: 1;
     max-width: 480px;
     margin: 0 auto;
@@ -102,6 +123,65 @@ body {
     align-items: center;
     padding: 8px 12px;
     gap: 8px;
+    color: var(--text-muted);
+}
+
+.search-results-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: var(--bg-elevated);
+    border: 1px solid var(--surface-soft);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    z-index: 500;
+}
+
+.search-result-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+
+.search-result-item.active {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+.search-result-icon {
+    flex-shrink: 0;
+    width: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+}
+
+.search-result-text { min-width: 0; }
+
+.search-result-label {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.search-result-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 1px;
+}
+
+.search-result-empty {
+    padding: 14px 12px;
+    text-align: center;
+    font-size: 12px;
     color: var(--text-muted);
 }
 

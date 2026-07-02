@@ -36,7 +36,7 @@ function createWindow() {
     win.webContents.on("context-menu", (_event, params) => {
         if (params.mediaType !== "image" || !params.srcURL) return;
         Menu.buildFromTemplate([
-            { label: "Bild speichern unter…", click: () => win.webContents.downloadURL(params.srcURL) },
+            { label: "Save image as…", click: () => win.webContents.downloadURL(params.srcURL) },
         ]).popup({ window: win });
     });
 
@@ -177,7 +177,7 @@ app.whenReady().then(() => {
     session.defaultSession.on("will-download", (_event, item) => {
         if (!/^download(\.\w+)?$/i.test(item.getFilename())) return;
         const ext = (item.getMimeType() || "").split("/").pop() || "png";
-        item.setSaveDialogOptions({ defaultPath: `chronix-bild-${Date.now()}.${ext}` });
+        item.setSaveDialogOptions({ defaultPath: `chronix-image-${Date.now()}.${ext}` });
     });
 
     ipcMain.handle("oauth-authorize", (_event, { provider, clientId, codeChallenge, state }) => {

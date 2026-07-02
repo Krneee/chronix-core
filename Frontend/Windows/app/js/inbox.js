@@ -8,6 +8,10 @@
     let bellBtn = null;
     let badgeEl = null;
 
+    function t(key, vars) {
+        return window.ChronixI18n ? ChronixI18n.t(key, vars) : key;
+    }
+
     function init(btn) {
         bellBtn = btn;
         if (!btn) return;
@@ -47,10 +51,11 @@
         if (isNaN(d)) return "";
         const now = new Date();
         const diff = now - d;
-        if (diff < 60_000) return "gerade eben";
-        if (diff < 3_600_000) return `vor ${Math.floor(diff / 60_000)} Min.`;
-        if (diff < 86_400_000) return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-        return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+        const locale = window.ChronixI18n && ChronixI18n.get() === "de" ? "de-DE" : "en-US";
+        if (diff < 60_000) return t("time.justNow");
+        if (diff < 3_600_000) return t("time.minutesAgo", { n: Math.floor(diff / 60_000) });
+        if (diff < 86_400_000) return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+        return d.toLocaleDateString(locale, { day: "2-digit", month: "2-digit" });
     }
 
     function esc(v) {
@@ -64,7 +69,7 @@
         if (!list) return;
         list.innerHTML = "";
         if (items.length === 0) {
-            list.innerHTML = `<div class="inbox-empty">Keine neuen Benachrichtigungen</div>`;
+            list.innerHTML = `<div class="inbox-empty">${t("inbox.empty")}</div>`;
             return;
         }
         items.forEach((item) => {
@@ -77,7 +82,7 @@
                 </div>
                 <div class="inbox-item-meta">
                     <div class="inbox-time">${formatTime(item.time)}</div>
-                    <div class="inbox-hint">tippe zum ansehen →</div>
+                    <div class="inbox-hint">${t("inbox.tapToView")}</div>
                 </div>
             `;
             row.addEventListener("click", () => { close(); item.onClick(); });
@@ -102,10 +107,10 @@
         const header = document.createElement("div");
         header.className = "inbox-header";
         header.innerHTML = `
-            <span>Benachrichtigungen</span>
+            <span>${t("nav.notifications")}</span>
             <div class="inbox-header-actions">
-                <button class="inbox-clear-btn">Leeren</button>
-                <button class="inbox-close-btn">✕</button>
+                <button class="inbox-clear-btn">${t("inbox.clear")}</button>
+                <button class="inbox-close-btn"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg></button>
             </div>`;
         header.querySelector(".inbox-close-btn").addEventListener("click", close);
         header.querySelector(".inbox-clear-btn").addEventListener("click", clearAll);

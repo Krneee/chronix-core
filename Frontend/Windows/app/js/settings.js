@@ -69,6 +69,15 @@ document.querySelectorAll(".settings-nav-item[data-panel]").forEach((item) => {
     });
 })();
 
+// ── Language switcher (English / German, see js/i18n.js) ────────────────────
+(function wireLanguageSelect() {
+    const select = document.getElementById("language-select");
+    if (!select || !window.ChronixI18n) return;
+
+    select.value = ChronixI18n.get();
+    select.addEventListener("change", () => ChronixI18n.set(select.value));
+})();
+
 // ── Notification preferences ─────────────────────────────────────────────────
 // Read by notifications.js (desktop/sound) and renderer.js's maybeNotify()
 // (mentionsOnly) via window.chronixNotificationPrefs / the same localStorage key.
