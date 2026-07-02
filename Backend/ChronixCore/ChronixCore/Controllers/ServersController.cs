@@ -1,9 +1,11 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ChronixCore.Data;
+using ChronixCore.Hubs;
 using ChronixCore.Model;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChronixCore.Controllers;
@@ -14,11 +16,28 @@ namespace ChronixCore.Controllers;
 public class ServersController : ControllerBase
 {
     private readonly MyDbContext _dbContext;
+    private readonly IHubContext<ChatHub> _hub;
 
-    public ServersController(MyDbContext dbContext)
+    public ServersController(MyDbContext dbContext, IHubContext<ChatHub> hub)
     {
         _dbContext = dbContext;
+        _hub = hub;
     }
+
+    // Pushes a live "you were removed from a server" alert to the affected
+    // user. Sent on kick/ban (never on a self-initiated leave). Reuses the
+    // same "ReceiveNotification" channel the client already listens on for
+    // DMs and mentions; the "server_removed" kind tells the client to store
+    // it as a server alert and show the right toast.
+    private Task NotifyRemovedAsync(int userId, int serverId, string serverName, string action) =>
+        _hub.Clients.User(userId.ToString()).SendAsync("ReceiveNotification", new
+        {
+            kind = "server_removed",
+            action, // "kicked" or "banned"
+            serverId,
+            serverName,
+            createdAt = DateTime.UtcNow
+        });
 
     // GET /api/servers — returns only public servers
     [HttpGet]
@@ -220,6 +239,11 @@ public class ServersController : ControllerBase
         _dbContext.ServerMembers.Remove(member);
         await _dbContext.SaveChangesAsync();
 
+        // Only tell them if they were kicked by someone else — a normal
+        // self-leave doesn't need a "you were removed" alert.
+        if (userId != currentUserId)
+            await NotifyRemovedAsync(userId, id, server.Name, "kicked");
+
         return NoContent();
     }
 
@@ -329,6 +353,9 @@ public class ServersController : ControllerBase
         });
 
         await _dbContext.SaveChangesAsync();
+
+        await NotifyRemovedAsync(userId, id, server.Name, "banned");
+
         return NoContent();
     }
 

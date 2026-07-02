@@ -395,10 +395,6 @@ export default function SettingsScreen() {
                                 />
                             ))}
                         </View>
-
-                        <Text style={styles.label}>Message Display</Text>
-                        <RadioRow styles={styles} label="Standard" active={density === "standard"} onPress={() => setDensity("standard")} />
-                        <RadioRow styles={styles} label="Compact" active={density === "compact"} onPress={() => setDensity("compact")} />
                     </View>
                 )}
 
