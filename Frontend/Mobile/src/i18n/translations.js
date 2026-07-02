@@ -240,6 +240,9 @@ export const translations = {
         chatAddReaction: "Add reaction",
         chatEditedSuffix: " · edited",
         chatImageSaved: "Image saved to your photos.",
+        chatGifSearchPlaceholder: "Search GIFs...",
+        chatNoGifsFound: "No GIFs found.",
+        chatAddGif: "Add GIF",
     },
     de: {
         // ── Common ─────────────────────────────────────────────────────────
@@ -472,5 +475,8 @@ export const translations = {
         chatAddReaction: "Reaktion hinzufügen",
         chatEditedSuffix: " · bearbeitet",
         chatImageSaved: "Bild in deinen Fotos gespeichert.",
+        chatGifSearchPlaceholder: "GIFs suchen...",
+        chatNoGifsFound: "Keine GIFs gefunden.",
+        chatAddGif: "GIF hinzufügen",
     },
 };
