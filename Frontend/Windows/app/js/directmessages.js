@@ -1127,6 +1127,7 @@ if (window.ChronixCompose) {
     ChronixCompose.attachEmojiButton(document.getElementById("dm-emoji-btn"), chatInputEl);
     ChronixCompose.attachFileButton(document.getElementById("dm-attach-btn"), (att) => attachmentStaging.add(att));
     ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => attachmentStaging.add(att));
+    if (window.ChronixGif) ChronixGif.attachGifButton(document.getElementById("dm-gif-btn"), (att) => attachmentStaging.add(att));
 }
 
 async function dmSafeNavigate(url) {
