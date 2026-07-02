@@ -1501,6 +1501,33 @@ async function deleteCurrentChannel() {
     }
 }
 
+// Fully clears every piece of server-view UI back to the "no server selected"
+// state. deleteServer/leaveServer used to only reset some of these — the rest
+// (chat title, member stats, banner) kept showing the server you just left,
+// which looked like you were still half inside it.
+function resetServerView() {
+    activeServerId = null;
+    activeServer = null;
+    activeChannelId = null;
+    isOwner = false;
+    myPermissions = new Set();
+
+    document.getElementById("server-name-label").innerHTML = `Kein Server ausgewählt <span class="caret">▾</span>`;
+    document.getElementById("channel-list").innerHTML = "";
+    if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
+    messagesEl.innerHTML = "";
+    memberListEl.innerHTML = "";
+
+    chatTitleEl.textContent = "Kein Server ausgewählt";
+    chatSubtitleEl.textContent = "Wähle links einen Server aus oder erstelle einen neuen.";
+    document.getElementById("server-card-name").textContent = "Kein Server ausgewählt";
+    document.getElementById("server-desc").textContent = "Wähle links einen Server aus, oder erstelle einen neuen mit dem +-Button.";
+    document.getElementById("stat-members").textContent = "0";
+    onlineCountEl.textContent = "0";
+    applyServerBanner(null);
+    document.getElementById("add-friends-btn").style.display = "none";
+}
+
 async function leaveServer() {
     closeServerMenu();
     if (!activeServerId) return;
@@ -1513,18 +1540,7 @@ async function leaveServer() {
     if (!confirm(warning)) return;
     try {
         await api.delete(`/servers/${activeServerId}/members/${me.id}`);
-        activeServerId = null;
-        activeServer = null;
-        activeChannelId = null;
-        isOwner = false;
-        document.getElementById("server-name-label").innerHTML = `Select a server <span class="caret">▾</span>`;
-        document.getElementById("channel-list").innerHTML = "";
-        if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
-        messagesEl.innerHTML = "";
-        memberListEl.innerHTML = "";
-        document.getElementById("server-card-name").textContent = "Select a server";
-        document.getElementById("server-desc").textContent = "";
-        document.getElementById("add-friends-btn").style.display = "none";
+        resetServerView();
         await loadServers();
     } catch (err) {
         alert(`Konnte Server nicht verlassen: ${err.message}`);
@@ -1538,17 +1554,7 @@ async function deleteServer() {
     if (!confirm(`Delete "${label}"? This removes all its channels and cannot be undone.`)) return;
     try {
         await api.delete(`/servers/${activeServerId}`);
-        activeServerId = null;
-        activeServer = null;
-        activeChannelId = null;
-        document.getElementById("server-name-label").innerHTML = `Select a server <span class="caret">▾</span>`;
-        document.getElementById("channel-list").innerHTML = "";
-        if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
-        messagesEl.innerHTML = "";
-        memberListEl.innerHTML = "";
-        document.getElementById("server-card-name").textContent = "Select a server";
-        document.getElementById("server-desc").textContent = "";
-        document.getElementById("add-friends-btn").style.display = "none";
+        resetServerView();
         await loadServers();
     } catch (err) {
         alert(`Could not delete server: ${err.message}`);
