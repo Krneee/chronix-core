@@ -207,6 +207,19 @@ function getMsgHub() {
     // top-center toast.
     msgHub.on("ReceiveNotification", (n) => {
         maybeNotify(n);
+
+        // Owner changed for a server we're a member of — keep our local state
+        // (rail list, and isOwner/permissions if it's the server we're viewing) in sync.
+        if (n && n.kind === "server_owner_transferred") {
+            if (n.serverId === activeServerId) {
+                const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+                isOwner = !!(me && me.id); // we're only ever notified when *we* became the owner
+                if (activeServer) activeServer = { ...activeServer, ownerId: me ? me.id : activeServer.ownerId };
+                loadMyPermissions(activeServerId);
+            }
+            loadServers();
+        }
+
         if (!window.ChronixInbox || !n) return;
         const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
         if (me && n.authorId === me.id) return;
@@ -219,11 +232,17 @@ function getMsgHub() {
         } else if (n.kind === "dm") {
             label = "Direktnachricht";
             onClick = () => { window.location.href = `html/directmessages/directmessages.html?friendId=${n.authorId}`; };
+        } else if (n.kind === "server_removed") {
+            label = n.action === "banned" ? `Von "${n.serverName}" gebannt` : `Von "${n.serverName}" gekickt`;
+            onClick = () => {};
+        } else if (n.kind === "server_owner_transferred") {
+            label = `Jetzt Owner von "${n.serverName}"`;
+            onClick = () => {};
         } else {
             label = "Benachrichtigung";
             onClick = () => {};
         }
-        ChronixInbox.addItem({ authorName: n.authorName || "Unbekannt", label, time: n.createdAt, onClick });
+        ChronixInbox.addItem({ authorName: n.authorName || n.serverName || "Unbekannt", label, time: n.createdAt, onClick });
     });
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
@@ -327,6 +346,19 @@ function maybeNotify(n) {
     if (!window.chronixNotify || !n) return;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     if (me && n.authorId === me.id) return;
+
+    // These carry a serverName instead of an author — show a simple toast, no avatar lookup.
+    if (n.kind === "server_removed" || n.kind === "server_owner_transferred") {
+        window.chronixNotify({
+            title: n.serverName || "Server",
+            text: n.kind === "server_owner_transferred"
+                ? "Du bist jetzt der Owner dieses Servers."
+                : (n.action === "banned" ? "Du wurdest von diesem Server gebannt." : "Du wurdest von diesem Server gekickt."),
+            avatarName: n.serverName,
+            onClick: () => {},
+        });
+        return;
+    }
 
     const mentionsMe = me && Array.isArray(n.mentionedUserIds) && n.mentionedUserIds.includes(me.id);
     // Suppress the channel we're actively viewing while focused — but always
@@ -837,6 +869,14 @@ async function renderRolesModalMembers() {
             banBtn.addEventListener("click", () => banMember(u.id, name));
             actions.appendChild(banBtn);
         }
+        if (!isOwnerRow && !isSelf && isOwner) {
+            const ownerBtn = document.createElement("button");
+            ownerBtn.className = "btn-secondary";
+            ownerBtn.style.cssText = "font-size:12px; padding:5px 10px;";
+            ownerBtn.textContent = "👑 Owner machen";
+            ownerBtn.addEventListener("click", () => makeOwner(u.id, name));
+            actions.appendChild(ownerBtn);
+        }
         top.appendChild(actions);
         row.appendChild(top);
         listEl.appendChild(row);
@@ -920,6 +960,20 @@ async function banMember(userId, name) {
         await renderBansList();
     } catch (err) {
         alert(`Konnte Mitglied nicht bannen: ${err.message}`);
+    }
+}
+
+async function makeOwner(userId, name) {
+    if (!confirm(`"${name}" wirklich zum neuen Owner machen? Du verlierst danach deine Owner-Rechte und wirst zu einem normalen Mitglied.`)) return;
+    try {
+        const updated = await api.put(`/servers/${activeServerId}/owner`, { newOwnerId: userId });
+        activeServer = { ...activeServer, ownerId: updated.ownerId };
+        isOwner = false;
+        await loadMyPermissions(activeServerId);
+        await renderRolesModalMembers();
+        await loadServerMembers(activeServerId);
+    } catch (err) {
+        alert(`Konnte Owner nicht übertragen: ${err.message}`);
     }
 }
 
@@ -1447,6 +1501,36 @@ async function deleteCurrentChannel() {
     }
 }
 
+async function leaveServer() {
+    closeServerMenu();
+    if (!activeServerId) return;
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (!me) return;
+    const label = activeServer ? activeServer.name : "diesen Server";
+    const warning = isOwner
+        ? `"${label}" verlassen? Da du der Owner bist, wird die Owner-Rolle automatisch an das dienstälteste Mitglied übergeben.`
+        : `"${label}" wirklich verlassen?`;
+    if (!confirm(warning)) return;
+    try {
+        await api.delete(`/servers/${activeServerId}/members/${me.id}`);
+        activeServerId = null;
+        activeServer = null;
+        activeChannelId = null;
+        isOwner = false;
+        document.getElementById("server-name-label").innerHTML = `Select a server <span class="caret">▾</span>`;
+        document.getElementById("channel-list").innerHTML = "";
+        if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
+        messagesEl.innerHTML = "";
+        memberListEl.innerHTML = "";
+        document.getElementById("server-card-name").textContent = "Select a server";
+        document.getElementById("server-desc").textContent = "";
+        document.getElementById("add-friends-btn").style.display = "none";
+        await loadServers();
+    } catch (err) {
+        alert(`Konnte Server nicht verlassen: ${err.message}`);
+    }
+}
+
 async function deleteServer() {
     closeServerMenu();
     if (!activeServerId) return;
@@ -1559,6 +1643,7 @@ document.getElementById("server-options-btn").addEventListener("click", toggleSe
 document.getElementById("server-edit-btn").addEventListener("click", openEditServerModal);
 document.getElementById("channel-delete-btn").addEventListener("click", deleteCurrentChannel);
 document.getElementById("server-delete-btn").addEventListener("click", deleteServer);
+document.getElementById("server-leave-btn").addEventListener("click", leaveServer);
 document.getElementById("server-roles-btn").addEventListener("click", () => openRolesModal("roles"));
 document.getElementById("edit-server-submit").addEventListener("click", submitEditServer);
 document.getElementById("edit-server-cancel").addEventListener("click", closeEditServerModal);
