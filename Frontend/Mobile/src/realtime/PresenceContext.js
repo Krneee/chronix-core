@@ -1,7 +1,7 @@
 import * as signalR from "@microsoft/signalr";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Vibration } from "react-native";
 import { getHubUrl, getToken } from "../api/api";
 import { useAuth } from "../auth/AuthContext";
 
@@ -9,6 +9,17 @@ import { useAuth } from "../auth/AuthContext";
 const MAX_STORED_MENTIONS = 50;
 // Same idea for "you were kicked/banned from a server" alerts.
 const MAX_STORED_SERVER_ALERTS = 30;
+
+// Defaults for the "Notifications" panel in Settings. Each flag is checked in
+// the ReceiveNotification handler below to decide whether/how to surface an
+// incoming DM or @mention as an in-app toast.
+const DEFAULT_NOTIFICATION_SETTINGS = {
+  pushEnabled: true, // master switch — off mutes every toast below, no matter what
+  dmEnabled: true, // show a toast for direct messages
+  mentionEnabled: true, // show a toast when someone @mentions you in a channel
+  soundEnabled: true, // vibrate when a toast is shown (see note near Vibration.vibrate)
+  showPreview: true, // off replaces the message text in the toast with a generic line
+};
 
 const PresenceContext = createContext({
   presence: {},
@@ -19,6 +30,8 @@ const PresenceContext = createContext({
   clearMentions: () => {},
   serverAlerts: [],
   clearServerAlerts: () => {},
+  notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+  updateNotificationSetting: () => {},
 });
 
 export function PresenceProvider({ children }) {
@@ -33,6 +46,9 @@ export function PresenceProvider({ children }) {
   // Alerts screen the same way mentions are.
   const [serverAlerts, setServerAlerts] = useState([]);
   const [typingUsers, setTypingUsers] = useState({});
+  // Backs the "Notifications" panel in Settings. Loaded from AsyncStorage per
+  // account (see notificationSettingsKey below) so choices survive restarts.
+  const [notificationSettings, setNotificationSettings] = useState(DEFAULT_NOTIFICATION_SETTINGS);
   const connectionRef = useRef(null);
   // Mirrors connectionRef as state — refs don't trigger re-renders, so
   // consumers that need to attach hub listeners exactly once per connection
@@ -40,6 +56,12 @@ export function PresenceProvider({ children }) {
   // which would otherwise silently miss the initial connection if their own
   // effect happens to run before this one does.
   const [hubConnection, setHubConnection] = useState(null);
+  // The SignalR "ReceiveNotification" callback is registered once per socket
+  // connection (inside the `userId` effect further down) and would otherwise
+  // close over whatever notificationSettings looked like at that time. This
+  // ref lets the callback always read the current settings instead.
+  const notificationSettingsRef = useRef(notificationSettings);
+  notificationSettingsRef.current = notificationSettings;
 
   // Only the id matters for the effects below — using it instead of the whole
   // `user` object means we don't tear down/reconnect the socket every time
@@ -49,6 +71,20 @@ export function PresenceProvider({ children }) {
   // Each account gets its own saved mention list on this device.
   const mentionsKey = userId ? `chronix_mentions_${userId}` : null;
   const serverAlertsKey = userId ? `chronix_server_alerts_${userId}` : null;
+  const notificationSettingsKey = userId ? `chronix_notification_settings_${userId}` : null;
+
+  // Load this account's saved notification preferences (or fall back to the
+  // defaults for a first-time user) whenever the logged-in account changes.
+  useEffect(() => {
+    if (!notificationSettingsKey) {
+      setNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS);
+      return;
+    }
+    (async () => {
+      const raw = await AsyncStorage.getItem(notificationSettingsKey);
+      setNotificationSettings(raw ? { ...DEFAULT_NOTIFICATION_SETTINGS, ...JSON.parse(raw) } : DEFAULT_NOTIFICATION_SETTINGS);
+    })();
+  }, [notificationSettingsKey]);
 
   useEffect(() => {
     if (!mentionsKey) {
@@ -113,8 +149,9 @@ export function PresenceProvider({ children }) {
       const isDm = n.kind === "dm";
       if (!isDm && !isMention) return;
 
-      setNotification({ ...n, isMention });
-
+      // Mentions are always recorded for the Alerts screen — that list isn't
+      // affected by the toast/sound preferences checked further below, which
+      // only control the live pop-up.
       if (isMention) {
         setMentions((prev) => {
           const next = [
@@ -128,6 +165,23 @@ export function PresenceProvider({ children }) {
           return next;
         });
       }
+
+      const settings = notificationSettingsRef.current;
+      // Master switch: with push notifications off, nothing below fires.
+      if (!settings.pushEnabled) return;
+      // Per-kind switches: a DM only pops a toast if DMs are enabled, a
+      // mention only if mentions are enabled.
+      if (isDm && !settings.dmEnabled) return;
+      if (isMention && !settings.mentionEnabled) return;
+
+      // showPreview controls whether NotificationToast renders n.content or a
+      // generic "New message" line — see its use in NotificationToast.js.
+      setNotification({ ...n, isMention, showPreview: settings.showPreview });
+
+      // No bundled notification sound asset yet, so a short vibration stands
+      // in as the audible/haptic cue for "Notification Sounds" until one is
+      // added (swap this for an Audio.Sound.playAsync call at that point).
+      if (settings.soundEnabled) Vibration.vibrate(200);
     });
 
     connection.on("UserTyping", ({ channelId, userId, username }) => {
@@ -234,6 +288,17 @@ export function PresenceProvider({ children }) {
       AsyncStorage.setItem(serverAlertsKey, JSON.stringify([])).catch(() => {});
   };
 
+  // Flips one or more flags in the Notifications panel (e.g. { dmEnabled: false })
+  // and persists the merged result so it's still set after an app restart.
+  const updateNotificationSetting = (patch) => {
+    setNotificationSettings((prev) => {
+      const next = { ...prev, ...patch };
+      if (notificationSettingsKey)
+        AsyncStorage.setItem(notificationSettingsKey, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
+
   return (
     <PresenceContext.Provider
       value={{
@@ -248,6 +313,8 @@ export function PresenceProvider({ children }) {
         typingUsers,
         connectionRef,
         hubConnection,
+        notificationSettings,
+        updateNotificationSetting,
       }}
     >
       {children}

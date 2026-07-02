@@ -29,6 +29,22 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ChronixCore to access your photos so you can set images.",
+          "cameraPermission": "Allow ChronixCore to access your camera so you can take photos."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow ChronixCore to access your photos.",
+          "savePhotosPermission": "Allow ChronixCore to save images to your photos."
+        }
+      ]
+    ]
   }
 }

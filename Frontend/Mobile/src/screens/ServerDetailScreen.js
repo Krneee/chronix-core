@@ -7,11 +7,13 @@ import {
     Modal,
     Platform,
     Pressable,
+    ScrollView,
     StyleSheet,
     Text,
     TextInput,
     View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "@react-navigation/native";
 import Avatar from "../components/Avatar";
 import ProfileModal from "../components/ProfileModal";
@@ -22,7 +24,7 @@ import { friendshipsApi } from "../api/friendships";
 import { usePresence } from "../realtime/PresenceContext";
 import { useVoice } from "../voice/VoiceContext";
 import { useTheme } from "../theme/ThemeContext";
-import { pickImageAsDataUrl } from "../utils/pickImage";
+import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
 
 // The API serializes ChannelType as a string ("Text"/"Voice"); accept the
 // numeric form too, matching Frontend/Windows/app/js/renderer.js.
@@ -189,13 +191,34 @@ export default function ServerDetailScreen({ route, navigation }) {
         }
     };
 
-    const pickServerIcon = async () => {
-        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+    const applyServerIcon = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
         if (pickError) {
             Alert.alert("Could not pick image", pickError);
             return;
         }
         if (dataUrl) setEditIcon(dataUrl);
+    };
+
+    const pickServerIcon = () => {
+        const currentIcon = editIcon || server?.iconUrl;
+        Alert.alert("Server Icon", undefined, [
+            { text: "Take Photo", onPress: () => applyServerIcon("camera") },
+            { text: "Choose from Library", onPress: () => applyServerIcon("library") },
+            ...(currentIcon
+                ? [{ text: "Save Current Icon", onPress: () => saveServerIconToDevice(currentIcon) }]
+                : []),
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const saveServerIconToDevice = async (iconUrl) => {
+        const { error: saveError } = await downloadDataUrlImage(iconUrl);
+        if (saveError) {
+            Alert.alert("Could not save image", saveError);
+        } else {
+            Alert.alert("Saved", "Server icon saved to your photos.");
+        }
     };
 
     const saveServerSettings = async () => {
@@ -384,162 +407,196 @@ export default function ServerDetailScreen({ route, navigation }) {
         }
     };
 
+    const sortedMembers = members.slice().sort((a, b) =>
+        (b.user.id === server?.ownerId ? 1 : 0) - (a.user.id === server?.ownerId ? 1 : 0)
+    );
+
     return (
         <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={styles.sectionHeader}>
-                <Text style={styles.sectionLabel}>Channels</Text>
-                <Pressable onPress={() => setShowCreateChannel((v) => !v)}>
-                    <Text style={styles.addLink}>{showCreateChannel ? "Cancel" : "+ Add"}</Text>
-                </Pressable>
-            </View>
+            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                <LinearGradient
+                    colors={[colors.accentStart, colors.accentEnd]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.hero}
+                >
+                    <Avatar name={server?.name || serverName || "?"} uri={server?.iconUrl} colorIndex={1} size={64} fontSize={24} />
+                    <Text style={styles.heroName} numberOfLines={1}>{server?.name || serverName}</Text>
+                    <Text style={styles.heroMeta}>
+                        {members.length} {members.length === 1 ? "member" : "members"} · {channels.length} {channels.length === 1 ? "channel" : "channels"}
+                    </Text>
+                </LinearGradient>
 
-            {showCreateChannel && (
-                <View>
-                    <View style={styles.typeToggleRow}>
-                        <Pressable
-                            style={[styles.typeToggleBtn, newChannelType === 0 && styles.typeToggleBtnActive]}
-                            onPress={() => setNewChannelType(0)}
-                        >
-                            <Text style={[styles.typeToggleText, newChannelType === 0 && styles.typeToggleTextActive]}># Text</Text>
-                        </Pressable>
-                        <Pressable
-                            style={[styles.typeToggleBtn, newChannelType === 1 && styles.typeToggleBtnActive]}
-                            onPress={() => setNewChannelType(1)}
-                        >
-                            <Text style={[styles.typeToggleText, newChannelType === 1 && styles.typeToggleTextActive]}>🔊 Voice</Text>
+                <View style={styles.card}>
+                    <View style={styles.sectionHeader}>
+                        <Text style={styles.sectionLabel}>Channels</Text>
+                        <Pressable onPress={() => setShowCreateChannel((v) => !v)}>
+                            <Text style={styles.addLink}>{showCreateChannel ? "Cancel" : "+ Add"}</Text>
                         </Pressable>
                     </View>
-                    <View style={styles.createRow}>
-                        <TextInput
-                            style={styles.input}
-                            placeholder="channel-name"
-                            placeholderTextColor={colors.textMuted}
-                            autoCapitalize="none"
-                            value={newChannelName}
-                            onChangeText={setNewChannelName}
-                        />
-                        <Pressable style={styles.submitBtn} onPress={createChannel} disabled={isCreatingChannel}>
-                            {isCreatingChannel ? (
-                                <ActivityIndicator size="small" color="#fff" />
-                            ) : (
-                                <Text style={styles.submitBtnText}>Create</Text>
-                            )}
-                        </Pressable>
-                    </View>
-                </View>
-            )}
 
-            <View style={styles.channelList}>
-                {channels.length === 0 && !isLoading ? (
-                    <Text style={styles.empty}>No channels yet. Add one to get started.</Text>
-                ) : (
-                    <>
-                        {channels.filter(isTextChannel).map((c) => (
-                            <Pressable
-                                key={c.id}
-                                style={styles.channelRow}
-                                onPress={() =>
-                                    navigation.navigate("Chat", {
-                                        mode: "channel",
-                                        channelId: c.id,
-                                        serverId,
-                                        title: `# ${c.name}`,
-                                        subtitle: c.topic,
-                                    })
-                                }
-                                onLongPress={isOwner ? () => openEditChannel(c) : undefined}
-                            >
-                                <Text style={styles.hash}>#</Text>
-                                <Text style={styles.channelName}>{c.name}</Text>
-                                {isOwner ? (
-                                    <Pressable onPress={() => openEditChannel(c)} style={styles.channelEditBtn}>
-                                        <Text style={styles.channelEditBtnText}>⋯</Text>
-                                    </Pressable>
-                                ) : null}
-                            </Pressable>
-                        ))}
+                    {showCreateChannel && (
+                        <View>
+                            <View style={styles.typeToggleRow}>
+                                <Pressable
+                                    style={[styles.typeToggleBtn, newChannelType === 0 && styles.typeToggleBtnActive]}
+                                    onPress={() => setNewChannelType(0)}
+                                >
+                                    <Text style={[styles.typeToggleText, newChannelType === 0 && styles.typeToggleTextActive]}># Text</Text>
+                                </Pressable>
+                                <Pressable
+                                    style={[styles.typeToggleBtn, newChannelType === 1 && styles.typeToggleBtnActive]}
+                                    onPress={() => setNewChannelType(1)}
+                                >
+                                    <Text style={[styles.typeToggleText, newChannelType === 1 && styles.typeToggleTextActive]}>🔊 Voice</Text>
+                                </Pressable>
+                            </View>
+                            <View style={styles.createRow}>
+                                <TextInput
+                                    style={styles.input}
+                                    placeholder="channel-name"
+                                    placeholderTextColor={colors.textMuted}
+                                    autoCapitalize="none"
+                                    value={newChannelName}
+                                    onChangeText={setNewChannelName}
+                                />
+                                <Pressable style={styles.submitBtn} onPress={createChannel} disabled={isCreatingChannel}>
+                                    {isCreatingChannel ? (
+                                        <ActivityIndicator size="small" color="#fff" />
+                                    ) : (
+                                        <Text style={styles.submitBtnText}>Create</Text>
+                                    )}
+                                </Pressable>
+                            </View>
+                        </View>
+                    )}
 
-                        {channels.filter(isVoiceChannel).map((c) => {
-                            const isJoined = voice.currentChannelId === String(c.id);
-                            const isBusy = voice.isConnecting && !isJoined;
-                            const channelParticipants = isJoined ? Object.values(voice.participants) : [];
-                            return (
-                                <View key={c.id} style={styles.voiceChannelGroup}>
+                    <View style={styles.channelList}>
+                        {channels.length === 0 && !isLoading ? (
+                            <Text style={styles.empty}>No channels yet. Add one to get started.</Text>
+                        ) : (
+                            <>
+                                {channels.filter(isTextChannel).map((c) => (
                                     <Pressable
-                                        style={[styles.channelRow, isJoined && styles.channelRowConnected]}
-                                        onPress={() => toggleVoiceChannel(c)}
+                                        key={c.id}
+                                        style={({ pressed }) => [styles.channelRow, pressed && styles.channelRowPressed]}
+                                        onPress={() =>
+                                            navigation.navigate("Chat", {
+                                                mode: "channel",
+                                                channelId: c.id,
+                                                serverId,
+                                                title: `# ${c.name}`,
+                                                subtitle: c.topic,
+                                            })
+                                        }
                                         onLongPress={isOwner ? () => openEditChannel(c) : undefined}
-                                        disabled={isBusy}
                                     >
-                                        <Text style={styles.hash}>🔊</Text>
-                                        <Text style={styles.channelName}>{c.name}</Text>
-                                        {isBusy ? (
-                                            <ActivityIndicator size="small" color={colors.accentStart} />
-                                        ) : (
-                                            <Text style={isJoined ? styles.voiceLeaveText : styles.voiceJoinText}>
-                                                {isJoined ? "Leave" : "Join"}
-                                            </Text>
-                                        )}
+                                        <View style={styles.hashBadge}>
+                                            <Text style={styles.hash}>#</Text>
+                                        </View>
+                                        <View style={styles.channelTextCol}>
+                                            <Text style={styles.channelName} numberOfLines={1}>{c.name}</Text>
+                                            {c.topic ? (
+                                                <Text style={styles.channelTopic} numberOfLines={1}>{c.topic}</Text>
+                                            ) : null}
+                                        </View>
                                         {isOwner ? (
                                             <Pressable onPress={() => openEditChannel(c)} style={styles.channelEditBtn}>
                                                 <Text style={styles.channelEditBtnText}>⋯</Text>
                                             </Pressable>
+                                        ) : (
+                                            <Text style={styles.chevron}>›</Text>
+                                        )}
+                                    </Pressable>
+                                ))}
+
+                                {channels.filter(isVoiceChannel).map((c) => {
+                                    const isJoined = voice.currentChannelId === String(c.id);
+                                    const isBusy = voice.isConnecting && !isJoined;
+                                    const channelParticipants = isJoined ? Object.values(voice.participants) : [];
+                                    return (
+                                        <View key={c.id} style={styles.voiceChannelGroup}>
+                                            <Pressable
+                                                style={({ pressed }) => [
+                                                    styles.channelRow,
+                                                    pressed && styles.channelRowPressed,
+                                                    isJoined && styles.channelRowConnected,
+                                                ]}
+                                                onPress={() => toggleVoiceChannel(c)}
+                                                onLongPress={isOwner ? () => openEditChannel(c) : undefined}
+                                                disabled={isBusy}
+                                            >
+                                                <View style={styles.hashBadge}>
+                                                    <Text style={styles.hash}>🔊</Text>
+                                                </View>
+                                                <View style={styles.channelTextCol}>
+                                                    <Text style={styles.channelName} numberOfLines={1}>{c.name}</Text>
+                                                </View>
+                                                {isBusy ? (
+                                                    <ActivityIndicator size="small" color={colors.accentStart} />
+                                                ) : (
+                                                    <Text style={isJoined ? styles.voiceLeaveText : styles.voiceJoinText}>
+                                                        {isJoined ? "Leave" : "Join"}
+                                                    </Text>
+                                                )}
+                                                {isOwner ? (
+                                                    <Pressable onPress={() => openEditChannel(c)} style={styles.channelEditBtn}>
+                                                        <Text style={styles.channelEditBtnText}>⋯</Text>
+                                                    </Pressable>
+                                                ) : null}
+                                            </Pressable>
+                                            {isJoined && channelParticipants.length > 0 ? (
+                                                <View style={styles.voiceParticipantList}>
+                                                    {channelParticipants.map((p, idx) => (
+                                                        <View key={idx} style={styles.voiceParticipantRow}>
+                                                            <Avatar name={p.name} colorIndex={idx + 1} size={22} fontSize={10} />
+                                                            <Text style={styles.voiceParticipantName} numberOfLines={1}>{p.name}</Text>
+                                                            {p.muted ? <Text style={styles.voiceMutedTag}>Muted</Text> : null}
+                                                        </View>
+                                                    ))}
+                                                </View>
+                                            ) : null}
+                                        </View>
+                                    );
+                                })}
+                            </>
+                        )}
+                    </View>
+                </View>
+
+                <View style={styles.card}>
+                    <Text style={styles.sectionLabel}>Members — {members.length}</Text>
+                    {isLoading ? (
+                        <ActivityIndicator color={colors.accentStart} style={{ marginVertical: 16 }} />
+                    ) : error ? (
+                        <Text style={styles.error}>{error}</Text>
+                    ) : (
+                        <View style={styles.memberGrid}>
+                            {sortedMembers.map((item, index) => {
+                                const name = item.nickname || item.user.displayName || item.user.username;
+                                const isServerOwner = item.user.id === server?.ownerId;
+                                const isBusy = managingMemberId === item.user.id;
+                                return (
+                                    <Pressable
+                                        key={item.user.id}
+                                        style={[styles.memberTile, isBusy && styles.memberRowBusy]}
+                                        onPress={() => setProfileUserId(item.user.id)}
+                                        onLongPress={() => openMemberActions(item)}
+                                    >
+                                        <Avatar name={name} uri={item.user.avatarUrl} colorIndex={index + 1} size={52} fontSize={18} status={presence[item.user.id] ?? item.user.status} />
+                                        <Text style={styles.memberTileName} numberOfLines={1}>{name}</Text>
+                                        {isServerOwner ? (
+                                            <View style={styles.ownerBadge}>
+                                                <Text style={styles.ownerBadgeText}>Owner</Text>
+                                            </View>
                                         ) : null}
                                     </Pressable>
-                                    {isJoined && channelParticipants.length > 0 ? (
-                                        <View style={styles.voiceParticipantList}>
-                                            {channelParticipants.map((p, idx) => (
-                                                <View key={idx} style={styles.voiceParticipantRow}>
-                                                    <Avatar name={p.name} colorIndex={idx + 1} size={22} fontSize={10} />
-                                                    <Text style={styles.voiceParticipantName} numberOfLines={1}>{p.name}</Text>
-                                                    {p.muted ? <Text style={styles.voiceMutedTag}>Muted</Text> : null}
-                                                </View>
-                                            ))}
-                                        </View>
-                                    ) : null}
-                                </View>
-                            );
-                        })}
-                    </>
-                )}
-            </View>
-
-            <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Members — {members.length}</Text>
-            {isLoading ? (
-                <ActivityIndicator color={colors.accentStart} style={{ marginTop: 12 }} />
-            ) : error ? (
-                <Text style={styles.error}>{error}</Text>
-            ) : (
-                <FlatList
-                    // The owner always shows up first, regardless of join order,
-                    // so it's immediately obvious who runs this server.
-                    data={members.slice().sort((a, b) =>
-                        (b.user.id === server?.ownerId ? 1 : 0) - (a.user.id === server?.ownerId ? 1 : 0)
+                                );
+                            })}
+                        </View>
                     )}
-                    keyExtractor={(item) => String(item.user.id)}
-                    contentContainerStyle={styles.memberList}
-                    renderItem={({ item, index }) => {
-                        const name = item.nickname || item.user.displayName || item.user.username;
-                        const isServerOwner = item.user.id === server?.ownerId;
-                        const isBusy = managingMemberId === item.user.id;
-                        return (
-                            <Pressable
-                                style={[styles.memberRow, isBusy && styles.memberRowBusy]}
-                                onPress={() => setProfileUserId(item.user.id)}
-                                onLongPress={() => openMemberActions(item)}
-                            >
-                                <Avatar name={name} uri={item.user.avatarUrl} colorIndex={index + 1} size={32} fontSize={13} status={presence[item.user.id] ?? item.user.status} />
-                                <Text style={styles.memberName} numberOfLines={1}>{name}</Text>
-                                {isServerOwner ? (
-                                    <View style={styles.ownerBadge}>
-                                        <Text style={styles.ownerBadgeText}>Owner</Text>
-                                    </View>
-                                ) : null}
-                            </Pressable>
-                        );
-                    }}
-                />
-            )}
+                </View>
+            </ScrollView>
 
             <Modal visible={showInvite} transparent animationType="fade" onRequestClose={() => setShowInvite(false)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowInvite(false)}>
@@ -686,6 +743,32 @@ const createStyles = (colors) => StyleSheet.create({
     flex: { flex: 1 },
     headerBtn: { paddingHorizontal: 12, paddingVertical: 6 },
     headerBtnText: { color: colors.accentEnd, fontSize: 14, fontWeight: "700" },
+    scrollContent: { paddingBottom: 32 },
+    hero: {
+        alignItems: "center",
+        paddingTop: 28,
+        paddingBottom: 24,
+        paddingHorizontal: 20,
+        borderBottomLeftRadius: 28,
+        borderBottomRightRadius: 28,
+        gap: 4,
+    },
+    heroName: { color: "#fff", fontSize: 20, fontWeight: "800", marginTop: 10 },
+    heroMeta: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "600" },
+    card: {
+        backgroundColor: colors.bgSidebar,
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginHorizontal: 16,
+        marginTop: 16,
+        paddingBottom: 12,
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 1,
+    },
     sectionHeader: {
         flexDirection: "row",
         alignItems: "center",
@@ -719,20 +802,28 @@ const createStyles = (colors) => StyleSheet.create({
     },
     submitBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, justifyContent: "center" },
     submitBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-    channelList: { paddingHorizontal: 12, gap: 4 },
+    channelList: { paddingHorizontal: 12, gap: 6 },
     channelRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 8,
+        gap: 10,
         paddingVertical: 10,
-        paddingHorizontal: 12,
+        paddingHorizontal: 10,
         borderRadius: 12,
-        backgroundColor: colors.bgSidebar,
-        borderWidth: 1,
-        borderColor: colors.border,
     },
-    hash: { color: colors.accentEnd, fontSize: 15, fontWeight: "700" },
-    channelName: { color: colors.textBody, fontSize: 14, fontWeight: "600", flex: 1 },
+    channelRowPressed: { backgroundColor: colors.bgInput },
+    hashBadge: {
+        width: 34,
+        height: 34,
+        borderRadius: 10,
+        backgroundColor: colors.accentStart + "1c",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    hash: { color: colors.accentStart, fontSize: 15, fontWeight: "800" },
+    channelTextCol: { flex: 1 },
+    channelName: { color: colors.textBody, fontSize: 14, fontWeight: "700" },
+    channelTopic: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
     channelEditBtn: { paddingHorizontal: 8, paddingVertical: 2 },
     channelEditBtnText: { color: colors.textMuted, fontSize: 16, fontWeight: "700" },
     typeToggleRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
@@ -755,17 +846,30 @@ const createStyles = (colors) => StyleSheet.create({
     voiceParticipantRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     voiceParticipantName: { color: colors.textSecondary, fontSize: 12, flexShrink: 1 },
     voiceMutedTag: { color: colors.textMuted, fontSize: 10, fontStyle: "italic" },
-    memberList: { paddingHorizontal: 16, gap: 12, paddingBottom: 16 },
-    memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 2 },
+    chevron: { color: colors.textMuted, fontSize: 20, fontWeight: "600" },
+    memberGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        paddingHorizontal: 10,
+        paddingTop: 4,
+        paddingBottom: 8,
+    },
+    memberTile: {
+        width: "25%",
+        alignItems: "center",
+        gap: 6,
+        paddingVertical: 10,
+        paddingHorizontal: 4,
+    },
+    memberTileName: { color: colors.text, fontSize: 11, fontWeight: "600", maxWidth: "100%" },
     memberRowBusy: { opacity: 0.5 },
-    memberName: { color: colors.text, fontSize: 13, fontWeight: "600", flex: 1 },
     ownerBadge: {
         backgroundColor: colors.accentStart + "22",
         borderWidth: 1,
         borderColor: colors.accentStart + "55",
         borderRadius: 8,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
     },
     ownerBadgeText: { color: colors.accentStart, fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
     error: { color: colors.danger, padding: 16, fontSize: 13 },

@@ -1,12 +1,21 @@
-import * as ImagePicker from "expo-image-picker";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { fonts } from "../theme/theme";
 import { usersApi } from "../api/users";
+import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
+
+// The app's UI text is English-only for now — picking a language here only
+// saves a preference (per account, in AsyncStorage) for whenever real
+// translations are wired up. It doesn't change any on-screen text yet.
+const LANGUAGES = [
+    { code: "en", label: "English" },
+    { code: "de", label: "Deutsch" },
+];
 
 // Matches the UserStatus enum in the backend (Model/users.cs).
 // Offline is included here as a manual "appear offline" choice — picking it
@@ -21,7 +30,6 @@ const STATUS_OPTIONS = [
 const SECTIONS = [
     { key: "account", label: "My Account" },
     { key: "profile", label: "Profile" },
-    { key: "privacy", label: "Privacy & Safety" },
     { key: "appearance", label: "Appearance" },
     { key: "notifications", label: "Notifications" },
     { key: "language", label: "Language" },
@@ -30,16 +38,31 @@ const SECTIONS = [
 export default function SettingsScreen() {
     const { user, logout, updateUser } = useAuth();
     const { colors, palettes, paletteKey, setPaletteKey } = useTheme();
-    const { presence, updateStatus } = usePresence();
+    // notificationSettings/updateNotificationSetting are backed by AsyncStorage
+    // in PresenceContext (key: chronix_notification_settings_<userId>). That
+    // context is also the one reading these values when a message comes in
+    // over SignalR — this screen only displays/edits them.
+    const { presence, updateStatus, notificationSettings, updateNotificationSetting } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const currentStatus = presence[user?.id] ?? user?.status ?? 1;
     const [panel, setPanel] = useState("account");
     const [density, setDensity] = useState("standard");
-    const [friendRequests, setFriendRequests] = useState(true);
-    const [dmsFromMembers, setDmsFromMembers] = useState(true);
-    const [desktopNotifs, setDesktopNotifs] = useState(true);
-    const [notifSounds, setNotifSounds] = useState(true);
-    const [mentionsOnly, setMentionsOnly] = useState(false);
+    const [languageCode, setLanguageCode] = useState("en");
+
+    // Load the saved language preference for this account, same pattern as
+    // the notification settings in PresenceContext (per-user AsyncStorage key).
+    useEffect(() => {
+        if (!user?.id) return;
+        (async () => {
+            const saved = await AsyncStorage.getItem(`chronix_language_${user.id}`);
+            if (saved) setLanguageCode(saved);
+        })();
+    }, [user?.id]);
+
+    const selectLanguage = (code) => {
+        setLanguageCode(code);
+        if (user?.id) AsyncStorage.setItem(`chronix_language_${user.id}`, code).catch(() => {});
+    };
 
     const [displayName, setDisplayName] = useState(user?.displayName || "");
     const [isSavingName, setIsSavingName] = useState(false);
@@ -144,34 +167,41 @@ export default function SettingsScreen() {
 
     const name = user?.displayName || user?.username || "";
 
-    const pickAvatar = async () => {
-        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) {
-            Alert.alert("Permission needed", "Allow photo library access to change your profile picture.");
+    const applyAvatar = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
+        if (pickError) {
+            Alert.alert("Could not update profile picture", pickError);
             return;
         }
-
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.7,
-            base64: true,
-        });
-        if (result.canceled) return;
-
-        const asset = result.assets[0];
-        if (!asset.base64) return;
+        if (!dataUrl) return;
 
         setIsUploadingAvatar(true);
         try {
-            const mime = asset.mimeType || "image/jpeg";
-            const avatarUrl = `data:${mime};base64,${asset.base64}`;
-            await updateUser({ avatarUrl });
+            await updateUser({ avatarUrl: dataUrl });
         } catch (err) {
             Alert.alert("Could not update profile picture", err.message);
         } finally {
             setIsUploadingAvatar(false);
+        }
+    };
+
+    const pickAvatar = () => {
+        Alert.alert("Profile Picture", undefined, [
+            { text: "Take Photo", onPress: () => applyAvatar("camera") },
+            { text: "Choose from Library", onPress: () => applyAvatar("library") },
+            ...(user?.avatarUrl
+                ? [{ text: "Save Current Picture", onPress: () => saveAvatarToDevice() }]
+                : []),
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const saveAvatarToDevice = async () => {
+        const { error: saveError } = await downloadDataUrlImage(user.avatarUrl);
+        if (saveError) {
+            Alert.alert("Could not save image", saveError);
+        } else {
+            Alert.alert("Saved", "Profile picture saved to your photos.");
         }
     };
 
@@ -345,36 +375,6 @@ export default function SettingsScreen() {
                     </View>
                 )}
 
-                {panel === "privacy" && (
-                    <View>
-                        <Text style={styles.h1}>Privacy & Safety</Text>
-                        <ToggleRow
-                            styles={styles}
-                            colors={colors}
-                            label="Allow friend requests from anyone"
-                            sub="Even from users who aren't on any of your servers."
-                            value={friendRequests}
-                            onValueChange={setFriendRequests}
-                        />
-                        <ToggleRow
-                            styles={styles}
-                            colors={colors}
-                            label="Direct messages from server members"
-                            sub="Allows DMs from members of shared servers."
-                            value={dmsFromMembers}
-                            onValueChange={setDmsFromMembers}
-                        />
-                        <View style={styles.toggleRow}>
-                            <View style={{ flex: 1 }}>
-                                <Text style={styles.toggleLabel}>Two-Factor Authentication</Text>
-                                <Text style={styles.toggleSub}>Extra protection for your account.</Text>
-                            </View>
-                            <Pressable style={styles.primaryBtn}>
-                                <Text style={styles.primaryBtnText}>Enable</Text>
-                            </Pressable>
-                        </View>
-                    </View>
-                )}
 
                 {panel === "appearance" && (
                     <View>
@@ -395,19 +395,60 @@ export default function SettingsScreen() {
                                 />
                             ))}
                         </View>
-
-                        <Text style={styles.label}>Message Display</Text>
-                        <RadioRow styles={styles} label="Standard" active={density === "standard"} onPress={() => setDensity("standard")} />
-                        <RadioRow styles={styles} label="Compact" active={density === "compact"} onPress={() => setDensity("compact")} />
                     </View>
                 )}
 
                 {panel === "notifications" && (
                     <View>
                         <Text style={styles.h1}>Notifications</Text>
-                        <ToggleRow styles={styles} colors={colors} label="Push Notifications" value={desktopNotifs} onValueChange={setDesktopNotifs} />
-                        <ToggleRow styles={styles} colors={colors} label="Notification Sounds" value={notifSounds} onValueChange={setNotifSounds} />
-                        <ToggleRow styles={styles} colors={colors} label="Only notify on mentions" value={mentionsOnly} onValueChange={setMentionsOnly} />
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Push Notifications"
+                            sub="Master switch — off disables every pop-up below, no matter what."
+                            value={notificationSettings.pushEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ pushEnabled: v })}
+                        />
+
+                        <Text style={[styles.label, { marginTop: 12 }]}>Notify me about</Text>
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Direct Messages"
+                            sub="Pop up when a friend sends you a DM."
+                            value={notificationSettings.dmEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ dmEnabled: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Mentions (@)"
+                            sub="Pop up when someone @mentions you in a channel."
+                            value={notificationSettings.mentionEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ mentionEnabled: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
+
+                        <Text style={[styles.label, { marginTop: 12 }]}>Pop-up behavior</Text>
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Notification Sounds"
+                            sub="Vibrate when a notification pop-up is shown."
+                            value={notificationSettings.soundEnabled}
+                            onValueChange={(v) => updateNotificationSetting({ soundEnabled: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
+                        <ToggleRow
+                            styles={styles}
+                            colors={colors}
+                            label="Show Message Previews"
+                            sub="Off hides the message text in the pop-up — just shows who it's from."
+                            value={notificationSettings.showPreview}
+                            onValueChange={(v) => updateNotificationSetting({ showPreview: v })}
+                            disabled={!notificationSettings.pushEnabled}
+                        />
                     </View>
                 )}
 
@@ -415,9 +456,18 @@ export default function SettingsScreen() {
                     <View>
                         <Text style={styles.h1}>Language</Text>
                         <Text style={styles.label}>App Language</Text>
-                        <View style={styles.input}>
-                            <Text style={{ color: colors.text }}>English</Text>
-                        </View>
+                        {LANGUAGES.map((lang) => (
+                            <RadioRow
+                                key={lang.code}
+                                styles={styles}
+                                label={lang.label}
+                                active={languageCode === lang.code}
+                                onPress={() => selectLanguage(lang.code)}
+                            />
+                        ))}
+                        <Text style={styles.addStatus}>
+                            Only English is currently translated — this just saves your preference for when more languages are added.
+                        </Text>
                     </View>
                 )}
 
@@ -583,9 +633,9 @@ function DangerField({ styles, label, sub, actionLabel, danger, onPress }) {
     );
 }
 
-function ToggleRow({ styles, colors, label, sub, value, onValueChange }) {
+function ToggleRow({ styles, colors, label, sub, value, onValueChange, disabled }) {
     return (
-        <View style={styles.toggleRow}>
+        <View style={[styles.toggleRow, disabled && styles.toggleRowDisabled]}>
             <View style={{ flex: 1 }}>
                 <Text style={styles.toggleLabel}>{label}</Text>
                 {sub ? <Text style={styles.toggleSub}>{sub}</Text> : null}
@@ -593,6 +643,7 @@ function ToggleRow({ styles, colors, label, sub, value, onValueChange }) {
             <Switch
                 value={value}
                 onValueChange={onValueChange}
+                disabled={disabled}
                 trackColor={{ false: colors.bgInput, true: colors.accentStart }}
                 thumbColor="white"
             />
@@ -726,6 +777,7 @@ const createStyles = (colors) => StyleSheet.create({
         borderBottomColor: colors.border,
         borderBottomWidth: 1,
     },
+    toggleRowDisabled: { opacity: 0.45 },
     toggleLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
     toggleSub: { color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 16 },
     primaryBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },

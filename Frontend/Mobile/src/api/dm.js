@@ -1,11 +1,33 @@
 import { api } from "./api";
 
+// Opening a DM always hits POST /dm/conversations, which does a real lookup
+// (and, the first time, an insert) to resolve/create the 1:1 conversation —
+// that's a full extra network+DB round trip before ChatScreen can even start
+// fetching messages, on top of the messages+reactions fetch that follows.
+// Channels don't pay this cost since the channelId is already known.
+// Caching the resolved id per friend for the lifetime of the app session
+// means only the very first time you open a given DM pays for it — every
+// later open in the same session skips straight to loading messages.
+const conversationIdCache = new Map();
+
+async function openConversation(recipientUserId) {
+    const cached = conversationIdCache.get(recipientUserId);
+    if (cached) return { id: cached };
+    const convo = await api.post("/dm/conversations", { recipientUserId, isGroup: false });
+    conversationIdCache.set(recipientUserId, convo.id);
+    return convo;
+}
+
 export const dmApi = {
-    openConversation: (recipientUserId)  => api.post("/dm/conversations", { recipientUserId, isGroup: false }),
+    openConversation,
     messages:         (conversationId)   => api.get(`/dm/conversations/${conversationId}/messages`),
-    send:             (conversationId, content, attachments) => api.post(`/dm/conversations/${conversationId}/messages`, { content, attachments }),
+    send:             (conversationId, content, attachments, replyToId) => api.post(`/dm/conversations/${conversationId}/messages`, { content, attachments, replyToId }),
     edit:             (messageId, content) => api.put(`/dm/messages/${messageId}`, { content }),
     remove:           (messageId)         => api.delete(`/dm/messages/${messageId}`),
+    // Wipes the whole conversation's message history (for both participants) —
+    // also frees up whatever old base64-inlined image attachments are still
+    // weighing down this chat's load time (see AttachmentStorage on the backend).
+    clear:            (conversationId)    => api.delete(`/dm/conversations/${conversationId}/messages`),
     reactions:        (conversationId)    => api.get(`/dm/conversations/${conversationId}/reactions`),
     addReaction:      (messageId, emoji)  => api.post(`/dm/messages/${messageId}/reactions`, { emoji }),
     removeReaction:   (messageId)         => api.delete(`/dm/messages/${messageId}/reactions`),

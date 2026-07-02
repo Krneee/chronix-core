@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
     ActivityIndicator,
     Alert,
+    Animated,
     FlatList,
     Image,
     KeyboardAvoidingView,
     Modal,
+    PanResponder,
     Platform,
     Pressable,
     StyleSheet,
@@ -14,6 +16,7 @@ import {
     View,
 } from "react-native";
 import { useHeaderHeight } from "@react-navigation/elements";
+import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
@@ -26,13 +29,81 @@ import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
-import { pickImageAttachment } from "../utils/pickImage";
+import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage";
 
 // Matches an "@" plus whatever's been typed after it, only if it's the very
 // end of the text — that's the part we offer autocomplete suggestions for.
 const MENTION_QUERY_REGEX = /@([A-Za-z0-9_.\-]*)$/;
 
 const POLL_INTERVAL_MS = 3000;
+
+// WhatsApp-style swipe-to-reply tuning: how far (in px, after resistance) the
+// bubble must travel before releasing counts as "reply", and the hard cap on
+// how far it's allowed to drag regardless of finger distance.
+const SWIPE_REPLY_THRESHOLD = 46;
+const SWIPE_REPLY_MAX = 64;
+
+// Wraps a message bubble so dragging it to the right reveals a reply icon and,
+// past SWIPE_REPLY_THRESHOLD, fires onReply on release. Built on PanResponder
+// (no extra gesture library) — it only claims the gesture once a drag is
+// clearly more horizontal than vertical, so the FlatList's own vertical
+// scroll and the bubble's long-press are unaffected.
+function SwipeToReplyRow({ onReply, children }) {
+    const translateX = useRef(new Animated.Value(0)).current;
+
+    const panResponder = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: () => false,
+            onMoveShouldSetPanResponderCapture: (_evt, gesture) =>
+                gesture.dx > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+            onPanResponderMove: (_evt, gesture) => {
+                const dx = Math.max(0, gesture.dx);
+                translateX.setValue(Math.min(dx * 0.6, SWIPE_REPLY_MAX));
+            },
+            onPanResponderRelease: (_evt, gesture) => {
+                const dx = Math.max(0, gesture.dx);
+                const traveled = Math.min(dx * 0.6, SWIPE_REPLY_MAX);
+                if (traveled >= SWIPE_REPLY_THRESHOLD) onReply();
+                Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+            },
+            onPanResponderTerminate: () => {
+                Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+            },
+        })
+    ).current;
+
+    const iconOpacity = translateX.interpolate({
+        inputRange: [0, SWIPE_REPLY_THRESHOLD],
+        outputRange: [0, 1],
+        extrapolate: "clamp",
+    });
+
+    return (
+        <View style={swipeStyles.wrap}>
+            <Animated.View style={[swipeStyles.icon, { opacity: iconOpacity }]} pointerEvents="none">
+                <Text style={swipeStyles.iconText}>↩</Text>
+            </Animated.View>
+            <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
+                {children}
+            </Animated.View>
+        </View>
+    );
+}
+
+const swipeStyles = StyleSheet.create({
+    wrap: { justifyContent: "center" },
+    icon: {
+        position: "absolute",
+        left: -30,
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(128,128,128,0.25)",
+    },
+    iconText: { fontSize: 14 },
+});
 
 export default function ChatScreen({ route, navigation }) {
     const { colors } = useTheme();
@@ -59,6 +130,9 @@ export default function ChatScreen({ route, navigation }) {
     const [resolvedServerId, setResolvedServerId] = useState(routeServerId ?? null);
     // When set, the input bar is in "edit mode" for this message id instead of sending a new message.
     const [editingMessageId, setEditingMessageId] = useState(null);
+    // The message being replied to (swipe-to-reply, or the "Reply" action),
+    // or null. Sent as replyToId alongside the next message.
+    const [replyTarget, setReplyTarget] = useState(null);
     // { [messageId]: [{ emoji, count, isMine }] }
     const [reactions, setReactions] = useState({});
     // messageId for which the emoji picker is open, or null
@@ -72,6 +146,12 @@ export default function ChatScreen({ route, navigation }) {
     const [serverMembers, setServerMembers] = useState([]);
     const listRef = useRef(null);
     const headerHeight = useHeaderHeight();
+    // Whether the list is scrolled near its bottom edge — read inside the
+    // polling effect via a ref (not state) so the 3s poll tick can check it
+    // without re-subscribing. Starts true so the initial load lands at the
+    // bottom like a normal chat.
+    const isNearBottomRef = useRef(true);
+    const [showScrollToBottom, setShowScrollToBottom] = useState(false);
 
     useEffect(() => {
         if (!isDm) return;
@@ -145,22 +225,64 @@ export default function ChatScreen({ route, navigation }) {
         }
     }, [notification, isDm, resolvedServerId, navigation]);
 
+    // Wipes the whole chat's message history server-side (see AttachmentStorage
+    // for why old chats can be slow to load — this is the escape hatch until
+    // that migration retroactively shrinks them). For DMs this deletes for
+    // both participants; for channels it requires the delete_messages
+    // permission and the backend 403s otherwise.
+    const clearChatHistory = () => {
+        if (isDm && !conversationId) return;
+        Alert.alert(
+            "Clear Chat History?",
+            "This permanently deletes every message in this chat, for everyone involved. This cannot be undone.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete Everything",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            if (isDm) await dmApi.clear(conversationId);
+                            else await messagesApi.clear(channelId);
+                            setMessages([]);
+                            setReactions({});
+                        } catch (err) {
+                            Alert.alert("Could not clear chat", err.message);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const openChatMenu = () => {
+        Alert.alert("Chat Options", undefined, [
+            { text: "Clear Chat History", style: "destructive", onPress: clearChatHistory },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
     useEffect(() => {
         navigation.setOptions({
             title: title || (isDm ? "Direct Message" : `# ${channelId}`),
-            headerRight: isDm
-                ? () => (
-                      <Pressable onPress={() => setProfileUserId(friendId)} style={styles.headerBtn} hitSlop={8}>
-                          <Avatar
-                              name={friendProfile?.displayName || friendProfile?.username || title}
-                              uri={friendProfile?.avatarUrl}
-                              size={28}
-                          />
-                      </Pressable>
-                  )
-                : undefined,
+            headerRight: () => (
+                <View style={styles.headerActions}>
+                    {isDm ? (
+                        <Pressable onPress={() => setProfileUserId(friendId)} style={styles.headerBtn} hitSlop={8}>
+                            <Avatar
+                                name={friendProfile?.displayName || friendProfile?.username || title}
+                                uri={friendProfile?.avatarUrl}
+                                size={28}
+                            />
+                        </Pressable>
+                    ) : null}
+                    <Pressable onPress={openChatMenu} style={styles.headerBtn} hitSlop={8}>
+                        <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+                    </Pressable>
+                </View>
+            ),
         });
-    }, [navigation, title, isDm, channelId, friendId, friendProfile, styles]);
+    }, [navigation, title, isDm, channelId, conversationId, friendId, friendProfile, styles, colors]);
 
     // Groups a flat reaction list into { [messageId]: [{ emoji, count, isMine }] }
     const groupReactions = useCallback((list) => {
@@ -221,7 +343,19 @@ export default function ChatScreen({ route, navigation }) {
             } catch (err) {
                 if (active) setError(err.message || "Could not load conversation");
             } finally {
-                if (active && showSpinner) setIsLoading(false);
+                if (active && showSpinner) {
+                    setIsLoading(false);
+                    // The FlatList behind the loading spinner mounts fresh right
+                    // as this flips, so its own onContentSizeChange can fire
+                    // before `listRef` is attached or before layout has settled,
+                    // occasionally leaving the initial view somewhere in the
+                    // middle instead of at the bottom. A couple of delayed
+                    // follow-up scrolls (harmless — scrollToEnd is a no-op if
+                    // already there) guarantee it actually lands at the bottom.
+                    isNearBottomRef.current = true;
+                    setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 0);
+                    setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 150);
+                }
             }
         };
 
@@ -261,15 +395,51 @@ export default function ChatScreen({ route, navigation }) {
         typingTimeoutRef.current = setTimeout(stopTyping, 2000);
     };
 
-    // Opens the photo library and stashes the picked image as a pending
-    // attachment (shown as a preview above the input bar until sent).
-    const attachImage = async () => {
-        const { attachment, error: pickError } = await pickImageAttachment();
+    // Lets the user shoot a photo or pick one from the library, then stashes
+    // it as a pending attachment (shown as a preview above the input bar
+    // until sent).
+    const attachImage = () => {
+        Alert.alert("Add Image", undefined, [
+            { text: "Take Photo", onPress: () => pickAttachment("camera") },
+            { text: "Choose from Library", onPress: () => pickAttachment("library") },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const pickAttachment = async (source) => {
+        const { attachment, error: pickError } = await captureImageAttachment(source);
         if (pickError) {
             Alert.alert("Cannot attach image", pickError);
             return;
         }
         if (attachment) setPendingImage(attachment);
+    };
+
+    // How close to the bottom (in px) still counts as "at the bottom" for
+    // auto-follow purposes and for hiding the scroll-to-bottom button.
+    const NEAR_BOTTOM_THRESHOLD = 120;
+
+    const handleScroll = (e) => {
+        const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+        const distanceFromBottom = contentSize.height - contentOffset.y - layoutMeasurement.height;
+        const nearBottom = distanceFromBottom < NEAR_BOTTOM_THRESHOLD;
+        isNearBottomRef.current = nearBottom;
+        setShowScrollToBottom(!nearBottom);
+    };
+
+    const scrollToBottom = () => {
+        listRef.current?.scrollToEnd({ animated: true });
+        isNearBottomRef.current = true;
+        setShowScrollToBottom(false);
+    };
+
+    const downloadViewerImage = async () => {
+        const { error: saveError } = await downloadDataUrlImage(imageViewer);
+        if (saveError) {
+            Alert.alert("Could not save image", saveError);
+        } else {
+            Alert.alert("Saved", "Image saved to your photos.");
+        }
     };
 
     const send = async () => {
@@ -288,24 +458,39 @@ export default function ChatScreen({ route, navigation }) {
         if (isDm && !conversationId) return;
 
         const attachments = pendingImage ? [pendingImage] : undefined;
+        const replyToId = replyTarget?.id;
         setIsSending(true);
         setInput("");
         setPendingImage(null);
+        setReplyTarget(null);
         try {
             const msg = isDm
-                ? await dmApi.send(conversationId, text, attachments)
-                : await messagesApi.send(channelId, text, attachments);
+                ? await dmApi.send(conversationId, text, attachments, replyToId)
+                : await messagesApi.send(channelId, text, attachments, replyToId);
             setMessages((prev) => [...prev, msg]);
+            // Sending your own message should always jump to the bottom, even
+            // if you'd scrolled up to read history first.
+            isNearBottomRef.current = true;
+            setShowScrollToBottom(false);
             requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
         } catch (err) {
             setError(err.message || "Could not send message");
             // Restore what the user had so nothing is silently lost.
             setInput(text);
             setPendingImage(attachments ? attachments[0] : null);
+            setReplyTarget(replyToId ? replyTarget : null);
         } finally {
             setIsSending(false);
         }
     };
+
+    // Swipe-to-reply and the "Reply" long-press action both land here.
+    const startReply = (message) => {
+        setEditingMessageId(null);
+        setReplyTarget(message);
+    };
+
+    const cancelReply = () => setReplyTarget(null);
 
     // Sends the PUT request for the message currently being edited and
     // updates it in place in the local message list.
@@ -362,13 +547,19 @@ export default function ChatScreen({ route, navigation }) {
     };
 
     // Long-press opens the emoji picker for any message; own messages also get Edit/Delete.
+    // Swiping right is the quicker path to the same "Reply" action for either.
     const openMessageActions = (item) => {
         if (item.authorId !== user?.id) {
-            setEmojiPicker(item.id);
+            Alert.alert("Message", undefined, [
+                { text: "Reply", onPress: () => startReply(item) },
+                { text: "React", onPress: () => setEmojiPicker(item.id) },
+                { text: "Cancel", style: "cancel" },
+            ]);
             return;
         }
         Alert.alert("Message", undefined, [
-            { text: "Edit", onPress: () => { setEditingMessageId(item.id); setInput(item.content); } },
+            { text: "Reply", onPress: () => startReply(item) },
+            { text: "Edit", onPress: () => { setReplyTarget(null); setEditingMessageId(item.id); setInput(item.content); } },
             { text: "Delete", style: "destructive", onPress: () => deleteMessage(item.id) },
             { text: "React", onPress: () => setEmojiPicker(item.id) },
             { text: "Cancel", style: "cancel" },
@@ -402,7 +593,54 @@ export default function ChatScreen({ route, navigation }) {
         setInput((prev) => prev.replace(MENTION_QUERY_REGEX, `@${member.user.username} `));
     };
 
+    // Turns "Jul 2, 2026" into "Today"/"Yesterday" where applicable, otherwise
+    // a short date — used for the separators inserted between message groups.
+    const formatDateLabel = (date) => {
+        const now = new Date();
+        const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+        if (diffDays === 0) return "Today";
+        if (diffDays === 1) return "Yesterday";
+        return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
+    };
+
+    // Flattens messages into a single list with a date-separator item inserted
+    // wherever the calendar day changes, so the FlatList can render both in
+    // one pass without a nested list.
+    const itemsWithDateSeparators = useMemo(() => {
+        const out = [];
+        let lastDateKey = null;
+        for (const msg of messages) {
+            const created = new Date(msg.createdAt);
+            const dateKey = created.toDateString();
+            if (dateKey !== lastDateKey) {
+                out.push({ _type: "date", id: `date-${dateKey}`, label: formatDateLabel(created) });
+                lastDateKey = dateKey;
+            }
+            out.push({ _type: "message", ...msg });
+        }
+        return out;
+    }, [messages]);
+
+    // Only the currently-loaded page (last 50) can be resolved for the quoted
+    // reply preview — replies to older messages just won't show a snippet.
+    const messagesById = useMemo(() => {
+        const map = {};
+        for (const m of messages) map[m.id] = m;
+        return map;
+    }, [messages]);
+
     const renderItem = ({ item }) => {
+        if (item._type === "date") {
+            return (
+                <View style={styles.dateSeparatorRow}>
+                    <View style={styles.dateSeparatorLine} />
+                    <Text style={styles.dateSeparatorText}>{item.label}</Text>
+                    <View style={styles.dateSeparatorLine} />
+                </View>
+            );
+        }
+
         const authorName = item.authorName;
         const time = new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
         const isOwn = item.authorId === user?.id;
@@ -410,6 +648,7 @@ export default function ChatScreen({ route, navigation }) {
 
         const images = (item.attachments || []).filter((a) => (a.mimeType || "").startsWith("image/"));
         const hasText = !!(item.content && item.content.trim());
+        const repliedTo = item.replyToId ? messagesById[item.replyToId] : null;
 
         const bubbleContent = (
             <>
@@ -419,6 +658,16 @@ export default function ChatScreen({ route, navigation }) {
                         {time}{item.isEdited ? " · edited" : ""}
                     </Text>
                 </View>
+                {repliedTo ? (
+                    <View style={[styles.replyQuote, isOwn && styles.replyQuoteOwn]}>
+                        <Text style={[styles.replyQuoteAuthor, isOwn && styles.replyQuoteAuthorOwn]} numberOfLines={1}>
+                            {repliedTo.authorId === user?.id ? "You" : repliedTo.authorName}
+                        </Text>
+                        <Text style={[styles.replyQuoteText, isOwn && styles.replyQuoteTextOwn]} numberOfLines={1}>
+                            {repliedTo.content?.trim() || "Photo"}
+                        </Text>
+                    </View>
+                ) : null}
                 {images.map((a) => (
                     <Pressable key={a.id} onPress={() => setImageViewer(a.fileUrl)}>
                         <Image
@@ -457,9 +706,11 @@ export default function ChatScreen({ route, navigation }) {
                     </Pressable>
                 ) : null}
                 <View style={styles.bubbleCol}>
-                    <Pressable onLongPress={() => openMessageActions(item)}>
-                        {bubbleEl}
-                    </Pressable>
+                    <SwipeToReplyRow onReply={() => startReply(item)}>
+                        <Pressable onLongPress={() => openMessageActions(item)}>
+                            {bubbleEl}
+                        </Pressable>
+                    </SwipeToReplyRow>
                     {msgReactions.length > 0 && (
                         <View style={[styles.reactionsRow, isOwn && styles.reactionsRowOwn]}>
                             {msgReactions.map((r) => (
@@ -496,19 +747,47 @@ export default function ChatScreen({ route, navigation }) {
             ) : (
                 <FlatList
                     ref={listRef}
-                    data={messages}
+                    style={styles.messageList}
+                    data={itemsWithDateSeparators}
                     keyExtractor={(item, index) => String(item.id ?? index)}
                     contentContainerStyle={styles.list}
                     renderItem={renderItem}
-                    onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+                    onScroll={handleScroll}
+                    scrollEventThrottle={100}
+                    // Only auto-follow new content if the user was already at the
+                    // bottom — otherwise every 3s poll tick would yank them back
+                    // down while they're reading older messages further up.
+                    onContentSizeChange={() => {
+                        if (isNearBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
+                    }}
                 />
             )}
+
+            {showScrollToBottom ? (
+                <Pressable style={styles.scrollToBottomBtn} onPress={scrollToBottom} hitSlop={6}>
+                    <Text style={styles.scrollToBottomBtnText}>↓</Text>
+                </Pressable>
+            ) : null}
 
             {editingMessageId ? (
                 // Small banner that shows up while editing, with a way to back out.
                 <View style={styles.editBanner}>
                     <Text style={styles.editBannerText}>Editing message</Text>
                     <Pressable onPress={cancelEdit}>
+                        <Text style={styles.editBannerCancel}>Cancel</Text>
+                    </Pressable>
+                </View>
+            ) : null}
+
+            {replyTarget ? (
+                // Shows up after a swipe-to-reply (or the "Reply" long-press
+                // action) — the next message sent carries replyTarget.id as
+                // its replyToId.
+                <View style={styles.editBanner}>
+                    <Text style={[styles.editBannerText, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                        Replying to {replyTarget.authorId === user?.id ? "yourself" : replyTarget.authorName}: {replyTarget.content?.trim() || "Photo"}
+                    </Text>
+                    <Pressable onPress={cancelReply}>
                         <Text style={styles.editBannerCancel}>Cancel</Text>
                     </Pressable>
                 </View>
@@ -606,6 +885,11 @@ export default function ChatScreen({ route, navigation }) {
                     {imageViewer ? (
                         <Image source={{ uri: imageViewer }} style={styles.viewerImage} resizeMode="contain" />
                     ) : null}
+                    {imageViewer ? (
+                        <Pressable style={styles.viewerDownloadBtn} onPress={downloadViewerImage}>
+                            <Text style={styles.viewerDownloadBtnText}>Save to Photos</Text>
+                        </Pressable>
+                    ) : null}
                 </Pressable>
             </Modal>
         </KeyboardAvoidingView>
@@ -614,20 +898,68 @@ export default function ChatScreen({ route, navigation }) {
 
 const createStyles = (colors, insetBottom) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
+    headerActions: { flexDirection: "row", alignItems: "center" },
     headerBtn: { paddingHorizontal: 12 },
     subtitle: { color: colors.textMuted, fontSize: 12, padding: 12, paddingBottom: 0 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
+    // Explicit flex so the list keeps a stable, independently-scrollable
+    // height — without this, the space it gets is only whatever's left after
+    // the sibling rows below it (typing indicator, mention list, edit/pending
+    // banners), so it visibly resizes/jumps every time one of those toggles
+    // (e.g. sending a message clears the pending image AND stops the typing
+    // indicator at the same time).
+    messageList: { flex: 1 },
     list: { padding: 16, gap: 12 },
+    scrollToBottomBtn: {
+        position: "absolute",
+        right: 18,
+        // Anchored above the (variable-height) input bar rather than a plain
+        // guess — insetBottom alone matches the bar's own bottom padding, plus
+        // roughly its content height so the button clears it instead of
+        // sitting underneath it.
+        bottom: insetBottom + 74,
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.bgElevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+        shadowColor: "#000",
+        shadowOpacity: 0.15,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 6,
+        // The input bar (and its optional banners) are later siblings in the
+        // same flex container, so without an explicit zIndex they paint over
+        // this absolutely-positioned button instead of the other way around.
+        zIndex: 10,
+    },
+    scrollToBottomBtnText: { color: colors.text, fontSize: 18, fontWeight: "700" },
+    dateSeparatorRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 4 },
+    dateSeparatorLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+    dateSeparatorText: { color: colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
     message: { flexDirection: "row", gap: 10, alignItems: "flex-end" },
     messageOwn: { flexDirection: "row-reverse" },
-    bubble: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
+    bubble: {
+        borderRadius: 20,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        gap: 2,
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 1,
+    },
     bubbleOther: {
         backgroundColor: colors.bgSidebar,
         borderWidth: 1,
         borderColor: colors.border,
-        borderBottomLeftRadius: 4,
+        borderBottomLeftRadius: 6,
     },
-    bubbleOwn: { borderBottomRightRadius: 4 },
+    bubbleOwn: { borderBottomRightRadius: 6 },
     messageHeader: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 4, marginBottom: 2 },
     author: { color: colors.text, fontWeight: "700", fontSize: 13 },
     time: { color: colors.textMuted, fontSize: 11 },
@@ -638,6 +970,20 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     textOwn: { color: "#ffffff" },
     textWithImage: { marginTop: 8 },
     attachmentImage: { width: 220, height: 220, borderRadius: 12, backgroundColor: colors.bgInput },
+    replyQuote: {
+        borderLeftWidth: 3,
+        borderLeftColor: colors.accentStart,
+        backgroundColor: colors.bgInput,
+        borderRadius: 6,
+        paddingVertical: 4,
+        paddingHorizontal: 8,
+        marginBottom: 6,
+    },
+    replyQuoteOwn: { borderLeftColor: "rgba(255,255,255,0.8)", backgroundColor: "rgba(255,255,255,0.15)" },
+    replyQuoteAuthor: { color: colors.accentStart, fontSize: 11, fontWeight: "700" },
+    replyQuoteAuthorOwn: { color: "#ffffff" },
+    replyQuoteText: { color: colors.textMuted, fontSize: 12, marginTop: 1 },
+    replyQuoteTextOwn: { color: "rgba(255,255,255,0.85)" },
     editBanner: {
         flexDirection: "row",
         justifyContent: "space-between",
@@ -679,41 +1025,59 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     attachBtn: {
         width: 44,
         height: 44,
-        borderRadius: 14,
+        borderRadius: 22,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.bgInput,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     attachBtnText: { color: colors.text, fontSize: 24, lineHeight: 26 },
     viewerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center" },
     viewerImage: { width: "100%", height: "80%" },
+    viewerDownloadBtn: {
+        position: "absolute",
+        bottom: 40,
+        backgroundColor: colors.accentStart,
+        borderRadius: 20,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+    },
+    viewerDownloadBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
     inputBar: {
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
         paddingHorizontal: 14,
-        paddingTop: 12,
-        paddingBottom: insetBottom + 12,
+        paddingTop: 10,
+        paddingBottom: insetBottom + 10,
         borderTopColor: colors.border,
-        borderTopWidth: 1,
+        borderTopWidth: StyleSheet.hairlineWidth,
         backgroundColor: colors.bgTopbar,
     },
     input: {
         flex: 1,
         backgroundColor: colors.bgInput,
-        borderRadius: 14,
-        paddingHorizontal: 16,
+        borderRadius: 22,
+        paddingHorizontal: 18,
         paddingVertical: 12,
         color: colors.text,
         fontSize: 15,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     sendBtn: {
         width: 44,
         height: 44,
-        borderRadius: 14,
+        borderRadius: 22,
         backgroundColor: colors.accentStart,
         alignItems: "center",
         justifyContent: "center",
+        shadowColor: colors.accentStart,
+        shadowOpacity: 0.35,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 2,
     },
     sendBtnText: { color: "white", fontSize: 16 },
     typingIndicator: { color: colors.textMuted, fontSize: 12, fontStyle: "italic", paddingHorizontal: 16, paddingVertical: 4 },

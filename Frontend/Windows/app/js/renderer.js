@@ -51,6 +51,7 @@ let contextChannelName = null;
 let pendingChannelType = 0;
 let activeChannelId = null;
 let msgHub = null;
+let attachmentStaging = null; // files picked/dropped, staged until send is actually hit
 let serverMembers = []; // members of the active server, used for @-mention autocomplete/highlighting
 let reactionsByMessage = {};     // messageId -> [{ id, messageId, userId, username, emoji }]
 let incomingRing = null;         // { conversationId, fromUserId } — pending incoming DM call ring on the server view
@@ -206,6 +207,19 @@ function getMsgHub() {
     // top-center toast.
     msgHub.on("ReceiveNotification", (n) => {
         maybeNotify(n);
+
+        // Owner changed for a server we're a member of — keep our local state
+        // (rail list, and isOwner/permissions if it's the server we're viewing) in sync.
+        if (n && n.kind === "server_owner_transferred") {
+            if (n.serverId === activeServerId) {
+                const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+                isOwner = !!(me && me.id); // we're only ever notified when *we* became the owner
+                if (activeServer) activeServer = { ...activeServer, ownerId: me ? me.id : activeServer.ownerId };
+                loadMyPermissions(activeServerId);
+            }
+            loadServers();
+        }
+
         if (!window.ChronixInbox || !n) return;
         const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
         if (me && n.authorId === me.id) return;
@@ -218,11 +232,17 @@ function getMsgHub() {
         } else if (n.kind === "dm") {
             label = "Direktnachricht";
             onClick = () => { window.location.href = `html/directmessages/directmessages.html?friendId=${n.authorId}`; };
+        } else if (n.kind === "server_removed") {
+            label = n.action === "banned" ? `Von "${n.serverName}" gebannt` : `Von "${n.serverName}" gekickt`;
+            onClick = () => {};
+        } else if (n.kind === "server_owner_transferred") {
+            label = `Jetzt Owner von "${n.serverName}"`;
+            onClick = () => {};
         } else {
             label = "Benachrichtigung";
             onClick = () => {};
         }
-        ChronixInbox.addItem({ authorName: n.authorName || "Unbekannt", label, time: n.createdAt, onClick });
+        ChronixInbox.addItem({ authorName: n.authorName || n.serverName || "Unbekannt", label, time: n.createdAt, onClick });
     });
     msgHub.on("PresenceChanged", ({ userId, status }) => onPresenceChanged(userId, status));
 
@@ -327,10 +347,28 @@ function maybeNotify(n) {
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
     if (me && n.authorId === me.id) return;
 
+    // These carry a serverName instead of an author — show a simple toast, no avatar lookup.
+    if (n.kind === "server_removed" || n.kind === "server_owner_transferred") {
+        window.chronixNotify({
+            title: n.serverName || "Server",
+            text: n.kind === "server_owner_transferred"
+                ? "Du bist jetzt der Owner dieses Servers."
+                : (n.action === "banned" ? "Du wurdest von diesem Server gebannt." : "Du wurdest von diesem Server gekickt."),
+            avatarName: n.serverName,
+            onClick: () => {},
+        });
+        return;
+    }
+
     const mentionsMe = me && Array.isArray(n.mentionedUserIds) && n.mentionedUserIds.includes(me.id);
     // Suppress the channel we're actively viewing while focused — but always
     // surface a mention, even if that channel is open.
     if (n.kind === "channel" && n.channelId === activeChannelId && document.hasFocus() && !mentionsMe) return;
+
+    // "Only notify on mentions" (Settings → Notifications) only makes sense for
+    // channel messages — DMs and server events are already addressed to us directly.
+    const prefs = window.chronixNotificationPrefs ? window.chronixNotificationPrefs.get() : null;
+    if (prefs && prefs.mentionsOnly && n.kind === "channel" && !mentionsMe) return;
 
     getAvatarUrl(n.authorId).then((url) => {
         window.chronixNotify({
@@ -505,10 +543,10 @@ async function loadChannelMessages(channelId) {
     } catch (_) { /* no reactions / ignore */ }
 }
 
-async function sendMessage(extra) {
+async function sendMessage() {
     if (!activeChannelId) return;
     const text = chatInputEl.value.trim();
-    const attachments = (extra && extra.attachments) || [];
+    const attachments = attachmentStaging ? attachmentStaging.list() : [];
     if (!text && !attachments.length) return;
     chatInputEl.value = "";
     clearTimeout(channelTypingOutTimer);
@@ -516,6 +554,7 @@ async function sendMessage(extra) {
     try {
         const msg = await api.post("/messages", { channelId: activeChannelId, content: text, attachments });
         appendChannelMessage(msg); // realtime echo with the same id is deduped
+        if (attachmentStaging) attachmentStaging.clear();
     } catch (err) {
         if (text) chatInputEl.value = text;
         alert(`Could not send: ${err.message}`);
@@ -564,6 +603,7 @@ async function selectServer(server) {
     activeServerId = server.id;
     document.getElementById("open-dm-btn").classList.remove("active");
     renderServerRail();
+    showServerView();
 
     activeServer = server;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
@@ -835,6 +875,14 @@ async function renderRolesModalMembers() {
             banBtn.addEventListener("click", () => banMember(u.id, name));
             actions.appendChild(banBtn);
         }
+        if (!isOwnerRow && !isSelf && isOwner) {
+            const ownerBtn = document.createElement("button");
+            ownerBtn.className = "btn-secondary";
+            ownerBtn.style.cssText = "font-size:12px; padding:5px 10px;";
+            ownerBtn.textContent = "👑 Owner machen";
+            ownerBtn.addEventListener("click", () => makeOwner(u.id, name));
+            actions.appendChild(ownerBtn);
+        }
         top.appendChild(actions);
         row.appendChild(top);
         listEl.appendChild(row);
@@ -918,6 +966,20 @@ async function banMember(userId, name) {
         await renderBansList();
     } catch (err) {
         alert(`Konnte Mitglied nicht bannen: ${err.message}`);
+    }
+}
+
+async function makeOwner(userId, name) {
+    if (!confirm(`"${name}" wirklich zum neuen Owner machen? Du verlierst danach deine Owner-Rechte und wirst zu einem normalen Mitglied.`)) return;
+    try {
+        const updated = await api.put(`/servers/${activeServerId}/owner`, { newOwnerId: userId });
+        activeServer = { ...activeServer, ownerId: updated.ownerId };
+        isOwner = false;
+        await loadMyPermissions(activeServerId);
+        await renderRolesModalMembers();
+        await loadServerMembers(activeServerId);
+    } catch (err) {
+        alert(`Konnte Owner nicht übertragen: ${err.message}`);
     }
 }
 
@@ -1295,10 +1357,15 @@ if (window.ChronixMentions) {
     ChronixMentions.attachAutocomplete({ input: chatInputEl, getMembers: () => serverMembers });
 }
 
-// Emoji insertion + file attachment from the composer buttons.
+// Emoji insertion + file attachment from the composer buttons, and dropping
+// files from Explorer straight onto the chat. Picked/dropped files are staged
+// above the input — they only actually send once the user hits send.
 if (window.ChronixCompose) {
+    attachmentStaging = ChronixCompose.createAttachmentStaging(document.getElementById("attachment-preview"));
     ChronixCompose.attachEmojiButton(document.getElementById("emoji-btn"), chatInputEl);
-    ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => sendMessage({ attachments: [att] }));
+    ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => attachmentStaging.add(att));
+    ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => attachmentStaging.add(att));
+    if (window.ChronixGif) ChronixGif.attachGifButton(document.getElementById("gif-btn"), (att) => attachmentStaging.add(att));
 }
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
@@ -1440,6 +1507,72 @@ async function deleteCurrentChannel() {
     }
 }
 
+// Fully clears every piece of server-view UI back to the "no server selected"
+// state — and swaps in a dedicated empty-state screen instead of just an empty
+// version of the in-server layout, so it doesn't look like you're still half
+// inside a server.
+function resetServerView() {
+    activeServerId = null;
+    activeServer = null;
+    activeChannelId = null;
+    isOwner = false;
+    myPermissions = new Set();
+
+    document.getElementById("server-name-label").innerHTML = `Kein Server ausgewählt <span class="caret">▾</span>`;
+    document.getElementById("channel-sections").style.display = "none";
+    document.getElementById("channel-list").innerHTML = "";
+    if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
+    messagesEl.innerHTML = "";
+    memberListEl.innerHTML = "";
+
+    chatTitleEl.textContent = "";
+    chatSubtitleEl.textContent = "";
+    document.getElementById("server-card-name").textContent = "Kein Server ausgewählt";
+    document.getElementById("server-desc").textContent = "";
+    document.getElementById("stat-members").textContent = "0";
+    onlineCountEl.textContent = "0";
+    applyServerBanner(null);
+    document.getElementById("add-friends-btn").style.display = "none";
+
+    document.getElementById("chat-header").style.display = "none";
+    document.getElementById("chat-messages").style.display = "none";
+    document.getElementById("chat-input-bar").style.display = "none";
+    // Server invites (pending "you've been invited" cards) stay visible either
+    // way — only the "About this server" card underneath is server-specific.
+    document.getElementById("server-info-panel").style.display = "none";
+    document.getElementById("empty-state").style.display = "flex";
+}
+
+// Inverse of resetServerView: swaps the empty-state screen back out for the
+// real chat header/messages/input/sidebar once a server is actually open.
+function showServerView() {
+    document.getElementById("empty-state").style.display = "none";
+    document.getElementById("chat-header").style.display = "flex";
+    document.getElementById("chat-messages").style.display = "flex";
+    document.getElementById("chat-input-bar").style.display = "flex";
+    document.getElementById("server-info-panel").style.display = "block";
+    document.getElementById("channel-sections").style.display = "block";
+}
+
+async function leaveServer() {
+    closeServerMenu();
+    if (!activeServerId) return;
+    const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
+    if (!me) return;
+    const label = activeServer ? activeServer.name : "diesen Server";
+    const warning = isOwner
+        ? `"${label}" verlassen? Da du der Owner bist, wird die Owner-Rolle automatisch an das dienstälteste Mitglied übergeben.`
+        : `"${label}" wirklich verlassen?`;
+    if (!confirm(warning)) return;
+    try {
+        await api.delete(`/servers/${activeServerId}/members/${me.id}`);
+        resetServerView();
+        await loadServers();
+    } catch (err) {
+        alert(`Konnte Server nicht verlassen: ${err.message}`);
+    }
+}
+
 async function deleteServer() {
     closeServerMenu();
     if (!activeServerId) return;
@@ -1447,17 +1580,7 @@ async function deleteServer() {
     if (!confirm(`Delete "${label}"? This removes all its channels and cannot be undone.`)) return;
     try {
         await api.delete(`/servers/${activeServerId}`);
-        activeServerId = null;
-        activeServer = null;
-        activeChannelId = null;
-        document.getElementById("server-name-label").innerHTML = `Select a server <span class="caret">▾</span>`;
-        document.getElementById("channel-list").innerHTML = "";
-        if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
-        messagesEl.innerHTML = "";
-        memberListEl.innerHTML = "";
-        document.getElementById("server-card-name").textContent = "Select a server";
-        document.getElementById("server-desc").textContent = "";
-        document.getElementById("add-friends-btn").style.display = "none";
+        resetServerView();
         await loadServers();
     } catch (err) {
         alert(`Could not delete server: ${err.message}`);
@@ -1552,6 +1675,7 @@ document.getElementById("server-options-btn").addEventListener("click", toggleSe
 document.getElementById("server-edit-btn").addEventListener("click", openEditServerModal);
 document.getElementById("channel-delete-btn").addEventListener("click", deleteCurrentChannel);
 document.getElementById("server-delete-btn").addEventListener("click", deleteServer);
+document.getElementById("server-leave-btn").addEventListener("click", leaveServer);
 document.getElementById("server-roles-btn").addEventListener("click", () => openRolesModal("roles"));
 document.getElementById("edit-server-submit").addEventListener("click", submitEditServer);
 document.getElementById("edit-server-cancel").addEventListener("click", closeEditServerModal);
@@ -1576,6 +1700,7 @@ document.addEventListener("click", (e) => {
 });
 
 document.getElementById("add-server-btn").addEventListener("click", openCreateServerModal);
+document.getElementById("empty-state-create-btn").addEventListener("click", openCreateServerModal);
 document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
 document.getElementById("header-members-btn").addEventListener("click", toggleInviteFriends);
 document.getElementById("create-server-submit").addEventListener("click", submitCreateServer);

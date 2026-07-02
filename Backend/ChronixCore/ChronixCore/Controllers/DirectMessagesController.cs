@@ -258,7 +258,7 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             foreach (var a in req.Attachments)
                 db.DirectMessageAttachments.Add(new DirectMessageAttachment
                 {
-                    MessageId = message.Id, FileName = a.FileName, FileUrl = a.DataUrl,
+                    MessageId = message.Id, FileName = a.FileName, FileUrl = AttachmentStorage.Save(Request, a.DataUrl, a.FileName),
                     FileSize = a.FileSize, MimeType = a.MimeType
                 });
             await db.SaveChangesAsync();
@@ -338,6 +338,29 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         await db.SaveChangesAsync();
 
         await hub.Clients.Group(Group(conversationId)).SendAsync("DirectMessageDeleted", new { id, conversationId });
+
+        return NoContent();
+    }
+
+    // ── DELETE /api/dm/conversations/{conversationId}/messages ───────────────
+    // Wipes the entire message history for this 1:1 conversation, for both
+    // participants — either member can do it since there's no separate
+    // "delete for me only" concept here. Also the practical fix for a DM
+    // whose history has grown heavy with old base64-inlined image attachments
+    // (see AttachmentStorage) — clearing it is the only way to shrink an
+    // already-bloated history since that migration isn't retroactive.
+    [HttpDelete("conversations/{conversationId:int}/messages")]
+    public async Task<IActionResult> ClearConversationMessages(int conversationId)
+    {
+        if (!await IsMemberAsync(conversationId, User.GetUserId())) return Forbid();
+
+        // ExecuteDeleteAsync issues a direct SQL DELETE instead of loading
+        // every row (and its potentially-huge attachment payloads) into
+        // memory first — attachments/reactions cascade at the DB level the
+        // same way they already do for the single-message delete above.
+        await db.DirectMessages.Where(m => m.ConversationId == conversationId).ExecuteDeleteAsync();
+
+        await hub.Clients.Group(Group(conversationId)).SendAsync("ConversationCleared", new { conversationId });
 
         return NoContent();
     }

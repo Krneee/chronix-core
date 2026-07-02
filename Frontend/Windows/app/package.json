@@ -17,6 +17,7 @@
     "vitest": "^2.1.8"
   },
   "dependencies": {
-    "@microsoft/signalr": "^10.0.0"
+    "@microsoft/signalr": "^10.0.0",
+    "heic2any": "^0.0.4"
   }
 }

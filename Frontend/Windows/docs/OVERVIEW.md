@@ -1,58 +1,119 @@
-# ChronixCore – Frontend Overview
+# ChronixCore – Windows App Overview
 
 ## Tech Stack
 - **Electron** (v42, Windows desktop app), CommonJS, no UI framework — plain HTML/CSS/JS with direct DOM manipulation.
-- **Entry point:** [main.js](../app/main.js) opens a `BrowserWindow` (1200×800) and loads `index.html`. `preload.js` is currently empty.
-- **Backend communication:** via [api.js](../app/js/api.js), a thin fetch wrapper against `http://localhost:5278/api` (GET/POST/PATCH/DELETE).
+- **Entry point:** [main.js](../app/main.js) opens a `BrowserWindow` (1200×800) loading **`shell.html`**, not `index.html` directly — see [Shell architecture](#shell-architecture) below. `preload.js` bridges the OAuth IPC call into the renderer (`contextIsolation: true`).
+- **Backend communication:** REST via [api.js](../app/js/api.js) (fetch wrapper, Bearer token from `localStorage`) plus a persistent SignalR connection (`@microsoft/signalr`) for everything real-time — messages, typing, presence, reactions, voice/call signaling, notifications.
+- **No build step.** Every `<script src>` is a plain file; `node_modules` scripts are referenced directly (e.g. `signalr.min.js`, `heic2any.min.js`).
+
+## Shell architecture
+
+`shell.html` hosts two stacked `<iframe>`s — `#main-frame` (login → the
+server view) and `#overlay-frame` (DMs, settings — anything opened "on top"
+of the server view without losing it). This exists so a voice/DM call
+started on one page keeps running while the user navigates elsewhere; call
+state is tracked in `shell.js` itself and every page talks to it via
+`window.postMessage` rather than a normal link/route change. See
+[AUTHENTICATION.md](AUTHENTICATION.md#the-shell-why-postmessage-shows-up-everywhere)
+for the full picture — this single design decision is why `postMessage`
+shows up in nearly every page's navigation and call code.
 
 ## Main Screen (`index.html` + `renderer.js`)
-Discord-style layout, currently running on **mock data** (no real chat backend call):
-- **Topbar:** logo, search, notifications icon, friends button, profile (avatar + online status)
-- **Icon rail (left):** list of servers as icons (Direct Messages, Phoenix Hub, Gaming Server, Dev Server, Book Club, Nature Hub) + "Add server"
-- **Channel sidebar:** text channels (general, announcements, projects, design, feedback, support) and voice channels (Lounge, Gaming, Meeting), plus a user bar with mic/headset/settings buttons
-- **Chat area:** message history with date dividers, code blocks, reactions (emojis), input field at the bottom
-- **Right sidebar:** server info (name, description, member count, online count, channel count) + member list with status
-- **Footer:** direct messages bar with a list of recent DMs
 
-All content (messages, members, DMs) comes from static JS objects in `renderer.js` — no connection to a messaging API yet.
+Discord-style layout, backed entirely by real API/SignalR data (no mock data
+left):
+- **Topbar:** logo, search (UI only, not wired), notifications, friends button, profile (avatar, status, settings/logout dropdown)
+- **Icon rail (left):** the user's servers + "Add server"; a dedicated Direct Messages icon navigates to `directmessages.html`
+- **Channel sidebar:** text/voice channels for the selected server, a voice-connection status bar, and a user bar (mic/headset/settings)
+- **Chat area:** messages, reactions, attachments/GIFs, typing indicator, staged-attachment preview, composer
+- **Right sidebar:** pending server invites (always visible) + "About this server" card (name, description, banner, member list) — hidden along with the rest of the in-server layout when no server is selected, replaced by a dedicated empty-state screen (see below)
+- **Footer:** direct messages bar with recent DMs
+
+`renderer.js` is the largest script in the app — server/channel management,
+messaging, roles, and server voice channels all live in it. See
+[SERVERS.md](SERVERS.md), [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
+
+### Empty states
+
+The "no server selected" screen used to just be the normal chat layout with
+placeholder text in it — which looked broken/half-loaded rather than
+intentional. It's now a genuinely different screen: `resetServerView()`
+hides the chat header, message list, composer, channel sections, and the
+"About this server" card, and shows a dedicated centered `#empty-state`
+panel (icon, heading, "+ Server erstellen" button) instead.
+`showServerView()` swaps them back once a server is actually selected —
+both are called from `selectServer()`/`deleteServer()`/`leaveServer()`.
 
 ## Friends Panel (`friends.js`)
-A dedicated panel overlaying the chat area, with three tabs:
-- **All Friends** – list of accepted friends (avatar, name, online/offline)
-- **Pending** – incoming requests with accept/decline buttons
-- **Add** – form to send a request by user ID
 
-This is the only area that already makes **real API calls** (`/friendships`), though still with a few mismatches against the backend (see `docs/FRIENDS.md`) and no auth header.
+Overlay panel with three tabs (All / Pending / Add), fully wired to
+`/friendships`. Each friend row also has remove/block actions. See
+[FRIENDS.md](FRIENDS.md) — note that file documents an earlier
+implementation pass and its "known mismatches" section no longer reflects
+the current, corrected endpoints; the flow diagrams are still accurate.
+
+## Direct Messages Page (`html/directmessages/`, `directmessages.js`)
+
+1:1 conversations and group chats (create, add members, leave), messaging,
+reactions, typing, calls (1:1 and group, with mid-call invite escalation),
+and the same friend remove/block actions as the Friends panel. See
+[DIRECT_MESSAGES.md](DIRECT_MESSAGES.md).
+
+## Voice & Calls
+
+Server voice channels and DM calls both use direct WebRTC mesh connections
+(no media server), signaled over the same SignalR hub. DM calls add a
+ring/accept step in front of the mesh join since you can't silently connect
+someone's microphone. See [VOICE_AND_CALLS.md](VOICE_AND_CALLS.md).
+
+## Roles & Permissions
+
+Per-server custom roles (name, color, permission checkboxes), assignable to
+members; the owner always has every permission implicitly and can transfer
+ownership to another member. See
+[ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
+
+## Attachments, Images & GIFs
+
+Files, pasted/dropped images, HEIC photos (auto-converted to JPEG,
+client-side), and Giphy GIFs all funnel through one staging → send pipeline
+shared between the server and DM views. See [ATTACHMENTS.md](ATTACHMENTS.md).
 
 ## Settings Page (`html/settings/settings.html` + `settings.js`)
-A dedicated page (not a modal), opened via the gear button in the user bar (navigates via `window.location.href`). Structure:
-- **Left navigation** with two groups: *User Settings* (My Account, Profile, Privacy & Safety) and *App Settings* (Appearance, Notifications, Language), with a logout button at the bottom
-- **My Account:** account card (avatar, name, tag), fields for username/email/password, danger zone (disable/delete account)
-- **Profile:** display name, pronouns, "about me" text
-- **Privacy & Safety:** toggles for friend requests, DMs from server members, 2FA button
-- **Appearance:** theme selection (dark/light), message density (standard/compact)
-- **Notifications:** toggles for desktop notifications, sounds, mentions-only
-- **Language:** dropdown (English/Deutsch)
-- Closes via ESC button or Escape key → `window.history.back()`
 
-All fields are currently static/non-functional (no persistence, no API connection) — UI only.
+A dedicated page (opened in the shell's overlay iframe, not a modal), left
+nav with *User Settings* (My Account, Profile, Privacy & Safety) and *App
+Settings* (Appearance, Notifications, Language). Account/profile fields,
+avatar upload, and account disable/delete are wired to the backend; Privacy,
+Appearance, Notifications, and Language are still UI-only. Closing returns
+to whichever page opened it (server view or DM view), tracked via a
+`sessionStorage` flag rather than being hardcoded.
 
-## Direct Messages Page (`html/directmessages/directmessages.html`)
-Still completely empty (just boilerplate HTML) — placeholder for a future dedicated DM view.
+## Authentication (`html/login/`, `html/register/`, `auth.js`, `oauth.js`)
 
-## Login / Register (`html/login/`, `html/register/`)
-Both pages are just boilerplate (empty `<body>`) — there is **no login or registration flow** in the frontend yet, even though the backend (`/api/auth/register`, `/api/auth/login`) is already ready for it.
+Email/password and Google/GitHub OAuth (PKCE + a main-process browser/loopback
+dance), both ending in a JWT + user object in `localStorage`. No refresh
+flow — a session just stops working once the token expires. See
+[AUTHENTICATION.md](AUTHENTICATION.md).
 
 ## Language
-The entire frontend was switched from German to English (UI text, mock data, status messages, channel names).
+
+UI copy is a mix of English (older screens) and German (everything added
+more recently, matching the primary user's language) — not yet
+consistent across the app; the in-app "Language" settings toggle is
+decorative and doesn't actually translate anything.
 
 ## Summary – Completion Status
 
 | Area | Status |
 |---|---|
-| Main chat UI | Layout done, data is mock only |
-| Friends panel | UI done, API partially connected (with bugs) |
-| Settings | UI done, no functionality |
-| Direct messages page | Empty |
-| Login/Register | Empty |
-| Auth/token handling | Missing entirely in the frontend |
+| Auth (password + Google/GitHub OAuth) | Working, no refresh/2FA/reset flow |
+| Main chat UI (servers, channels, messages) | Working |
+| Direct messages (1:1 + groups) | Working |
+| Voice channels & DM calls (1:1 + group) | Working (mesh WebRTC, no SFU) |
+| Roles & permissions | Working |
+| Friends panel | Working |
+| Attachments (files, images, HEIC, GIFs) | Working |
+| Settings — account/profile | Working |
+| Settings — appearance/notifications/language | UI only, not persisted |
+| Search (topbar) | UI only, not wired |

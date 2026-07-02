@@ -14,13 +14,14 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import Avatar from "../components/Avatar";
 import ScreenHeader from "../components/ScreenHeader";
 import { useAuth } from "../auth/AuthContext";
 import { serversApi, invitesApi } from "../api/servers";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
-import { pickImageAsDataUrl } from "../utils/pickImage";
+import { captureImageAsDataUrl } from "../utils/pickImage";
 
 export default function ServersScreen({ navigation }) {
     const { colors } = useTheme();
@@ -73,8 +74,16 @@ export default function ServersScreen({ navigation }) {
         setServers((prev) => prev.filter((s) => s.id !== notification.serverId));
     }, [notification]);
 
-    const pickNewServerIcon = async () => {
-        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+    const pickNewServerIcon = () => {
+        Alert.alert("Server Icon", undefined, [
+            { text: "Take Photo", onPress: () => applyNewServerIcon("camera") },
+            { text: "Choose from Library", onPress: () => applyNewServerIcon("library") },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const applyNewServerIcon = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
         if (pickError) {
             Alert.alert("Could not pick image", pickError);
             return;
@@ -164,8 +173,16 @@ export default function ServersScreen({ navigation }) {
         );
     };
 
-    const pickEditIcon = async () => {
-        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+    const pickEditIcon = () => {
+        Alert.alert("Server Icon", undefined, [
+            { text: "Take Photo", onPress: () => applyEditIcon("camera") },
+            { text: "Choose from Library", onPress: () => applyEditIcon("library") },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const applyEditIcon = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
         if (pickError) {
             Alert.alert("Could not pick image", pickError);
             return;
@@ -283,16 +300,33 @@ export default function ServersScreen({ navigation }) {
                     ListEmptyComponent={<Text style={styles.empty}>No servers yet. Create one to get started.</Text>}
                     renderItem={({ item, index }) => (
                         <Pressable
-                            style={styles.card}
+                            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
                             onPress={() => navigation.navigate("ServerDetail", { serverId: item.id, serverName: item.name, ownerId: item.ownerId })}
                             onLongPress={() => openManage(item)}
                         >
-                            <Avatar name={item.name} uri={item.iconUrl} colorIndex={index + 1} size={50} fontSize={20} />
-                            <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
-                            <Text style={styles.cardSub} numberOfLines={2}>
-                                {item.description || "Tap to open"}
-                            </Text>
-                            <Text style={styles.cardHint}>{item.ownerId === user?.id ? "Hold to edit" : "Hold to leave"}</Text>
+                            <LinearGradient
+                                colors={[colors.accentStart, colors.accentEnd]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={styles.cardBanner}
+                            />
+                            <View style={styles.cardAvatarWrap}>
+                                <Avatar name={item.name} uri={item.iconUrl} colorIndex={index + 1} size={56} fontSize={22} />
+                            </View>
+                            <View style={styles.cardBody}>
+                                <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                                <Text style={styles.cardSub} numberOfLines={2}>
+                                    {item.description || "Tap to open"}
+                                </Text>
+                                <View style={styles.cardFooter}>
+                                    {item.ownerId === user?.id ? (
+                                        <View style={styles.ownerChip}>
+                                            <Text style={styles.ownerChipText}>Owner</Text>
+                                        </View>
+                                    ) : <View />}
+                                    <Text style={styles.cardHint}>{item.ownerId === user?.id ? "Hold to edit" : "Hold to leave"}</Text>
+                                </View>
+                            </View>
                         </Pressable>
                     )}
                 />
@@ -373,20 +407,46 @@ const createStyles = (colors) => StyleSheet.create({
     submitBtn: { backgroundColor: colors.accentStart, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 12, alignItems: "center", justifyContent: "center" },
     submitBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
     list: { padding: 14 },
-    gridRow: { gap: 12, marginBottom: 12 },
+    gridRow: { gap: 14, marginBottom: 14 },
     card: {
         flex: 1,
         backgroundColor: colors.bgSidebar,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 20,
-        padding: 16,
-        gap: 4,
-        minHeight: 138,
+        overflow: "hidden",
+        minHeight: 168,
+        shadowColor: "#000",
+        shadowOpacity: 0.08,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 2,
     },
-    cardName: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 10 },
-    cardSub: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
-    cardHint: { color: colors.textMuted, fontSize: 10, marginTop: 4, fontStyle: "italic" },
+    cardPressed: { opacity: 0.9 },
+    cardBanner: { height: 46, width: "100%" },
+    cardAvatarWrap: {
+        marginTop: -28,
+        marginLeft: 14,
+        borderRadius: 31,
+        borderWidth: 3,
+        borderColor: colors.bgSidebar,
+        alignSelf: "flex-start",
+        backgroundColor: colors.bgSidebar,
+    },
+    cardBody: { padding: 14, paddingTop: 8, gap: 4, flex: 1 },
+    cardName: { color: colors.text, fontSize: 15, fontWeight: "700" },
+    cardSub: { color: colors.textMuted, fontSize: 12, lineHeight: 16, flex: 1 },
+    cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
+    ownerChip: {
+        backgroundColor: colors.accentStart + "22",
+        borderWidth: 1,
+        borderColor: colors.accentStart + "55",
+        borderRadius: 8,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+    },
+    ownerChipText: { color: colors.accentStart, fontSize: 9, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
+    cardHint: { color: colors.textMuted, fontSize: 10, fontStyle: "italic" },
     empty: { color: colors.textMuted, fontSize: 13, padding: 12 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
     inviteBanner: {

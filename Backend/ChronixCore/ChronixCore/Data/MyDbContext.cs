@@ -132,6 +132,36 @@ public class MyDbContext : DbContext
         modelBuilder.Entity<ServerMember>()
             .HasIndex(m => new { m.ServerId, m.UserId })
             .IsUnique();
+
+        // Every DateTime in this app is written with DateTime.UtcNow, but MySQL
+        // has no concept of a timezone-aware timestamp — Pomelo reads every
+        // value back with DateTimeKind.Unspecified regardless of what was
+        // stored. System.Text.Json only appends the "Z" suffix for
+        // DateTimeKind.Utc, so without this, every timestamp serialized to
+        // clients is missing "Z" (e.g. "2026-07-02T14:23:00" instead of
+        // "...Z"). JS then parses that as LOCAL time instead of UTC, silently
+        // shifting every displayed message time by the device's UTC offset —
+        // this is why message timestamps in the app were wrong. Forcing
+        // Kind=Utc on every read (and leaving writes untouched, since the
+        // value is already correct UTC) fixes it at the source for every
+        // entity instead of one column at a time.
+        var utcConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(
+            v => v,
+            v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        var nullableUtcConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime?, DateTime?>(
+            v => v,
+            v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            foreach (var property in entityType.GetProperties())
+            {
+                if (property.ClrType == typeof(DateTime))
+                    property.SetValueConverter(utcConverter);
+                else if (property.ClrType == typeof(DateTime?))
+                    property.SetValueConverter(nullableUtcConverter);
+            }
+        }
     }
 
 
