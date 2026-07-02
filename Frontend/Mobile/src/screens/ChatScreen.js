@@ -113,7 +113,7 @@ export default function ChatScreen({ route, navigation }) {
     const { t, language } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, insets.bottom), [colors, insets.bottom]);
-    const { mode, friendId, channelId, serverId: routeServerId, title, subtitle } = route.params;
+    const { mode, friendId, channelId, serverId: routeServerId, title, subtitle, conversationId: routeConversationId, isGroup } = route.params;
     const isDm = mode === "dm";
     const { user } = useAuth();
     const { typingUsers, connectionRef, notification } = usePresence();
@@ -163,7 +163,7 @@ export default function ChatScreen({ route, navigation }) {
     const [showScrollToBottom, setShowScrollToBottom] = useState(false);
 
     useEffect(() => {
-        if (!isDm) return;
+        if (!isDm || isGroup || !friendId) return;
         let active = true;
         (async () => {
             try {
@@ -176,7 +176,44 @@ export default function ChatScreen({ route, navigation }) {
         return () => {
             active = false;
         };
-    }, [isDm, friendId]);
+    }, [isDm, isGroup, friendId]);
+
+    // Group members, loaded once the conversation resolves, so the header
+    // can show a member count and the "view/leave" menu can list names.
+    const [groupInfo, setGroupInfo] = useState(null);
+
+    const showGroupMenu = () => {
+        if (!groupInfo) return;
+        const names = groupInfo.members.map((m) => m.displayName || m.username).join(", ");
+        Alert.alert(title || t("dmNewGroup"), names, [
+            {
+                text: t("dmLeaveGroup"),
+                style: "destructive",
+                onPress: () => {
+                    Alert.alert(
+                        t("dmLeaveGroup"),
+                        t("dmLeaveGroupConfirm", { name: title || t("dmNewGroup") }),
+                        [
+                            { text: t("commonCancel"), style: "cancel" },
+                            {
+                                text: t("dmLeaveGroup"),
+                                style: "destructive",
+                                onPress: async () => {
+                                    try {
+                                        await dmApi.leaveGroup(routeConversationId, user.id);
+                                        navigation.goBack();
+                                    } catch (err) {
+                                        Alert.alert("Could not leave group", err.message);
+                                    }
+                                },
+                            },
+                        ]
+                    );
+                },
+            },
+            { text: t("commonCancel"), style: "cancel" },
+        ]);
+    };
 
     // Join the SignalR group for this channel so typing indicators are received.
     useEffect(() => {
@@ -276,7 +313,11 @@ export default function ChatScreen({ route, navigation }) {
             title: title || (isDm ? t("chatDirectMessage") : `# ${channelId}`),
             headerRight: () => (
                 <View style={styles.headerActions}>
-                    {isDm ? (
+                    {isDm && isGroup ? (
+                        <Pressable onPress={showGroupMenu} style={styles.headerBtn} hitSlop={8}>
+                            <Ionicons name="people" size={22} color={colors.text} />
+                        </Pressable>
+                    ) : isDm ? (
                         <Pressable onPress={() => setProfileUserId(friendId)} style={styles.headerBtn} hitSlop={8}>
                             <Avatar
                                 name={friendProfile?.displayName || friendProfile?.username || title}
@@ -291,7 +332,7 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ),
         });
-    }, [navigation, title, isDm, channelId, conversationId, friendId, friendProfile, styles, colors, t]);
+    }, [navigation, title, isDm, isGroup, channelId, conversationId, friendId, friendProfile, groupInfo, styles, colors, t]);
 
     // Groups a flat reaction list into { [messageId]: [{ emoji, count, isMine }] }
     const groupReactions = useCallback((list) => {
@@ -325,7 +366,7 @@ export default function ChatScreen({ route, navigation }) {
                     // even though conversationId is excluded from the effect deps.
                     let convo = conversationIdRef.current;
                     if (!convo) {
-                        convo = (await dmApi.openConversation(friendId)).id;
+                        convo = isGroup ? routeConversationId : (await dmApi.openConversation(friendId)).id;
                         if (!active) return;
                         conversationIdRef.current = convo;
                         setConversationId(convo);
@@ -378,7 +419,27 @@ export default function ChatScreen({ route, navigation }) {
         // conversationId intentionally excluded — it's set by this effect itself
         // and re-running on every update would restart the polling interval.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDm, friendId, channelId]);
+    }, [isDm, isGroup, friendId, routeConversationId, channelId]);
+
+    // Loads group member info (for the header title/menu) once we know the
+    // conversation is a group — reuses the /dm/conversations list rather than
+    // needing a dedicated single-conversation endpoint.
+    useEffect(() => {
+        if (!isDm || !isGroup || !routeConversationId) return;
+        let active = true;
+        (async () => {
+            try {
+                const conversations = await dmApi.list();
+                const found = conversations.find((c) => c.id === routeConversationId);
+                if (active && found) setGroupInfo(found);
+            } catch {
+                // best-effort — the "..." menu just won't have a member list
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, [isDm, isGroup, routeConversationId]);
 
     const stopTyping = useCallback(() => {
         clearTimeout(typingTimeoutRef.current);

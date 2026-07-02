@@ -155,6 +155,7 @@ public class Program
             var db = scope.ServiceProvider.GetRequiredService<MyDbContext>();
             db.Database.Migrate();
             SeedDefaultRoles(db).GetAwaiter().GetResult();
+            FixStalePermissionIds(db).GetAwaiter().GetResult();
         }
 
         // ── Middleware pipeline ───────────────────────────────────────────────
@@ -226,5 +227,50 @@ public class Program
 
         if (serverIdsWithoutDefaultRole.Count > 0)
             await db.SaveChangesAsync();
+    }
+
+    // RolesController's PermissionCatalog used to expose permission ids that
+    // didn't match what HasPermissionAsync actually checks ("manage_messages"
+    // instead of "delete_messages", "manage_invites" instead of
+    // "create_invite", plus a "mention_everyone" that was never checked
+    // anywhere). Any role an owner had already ticked one of those boxes for
+    // was silently broken — the checkbox looked set but granted nothing.
+    // Remap/drop those rows once so already-configured roles start actually
+    // working instead of only fixing it for roles created from now on.
+    private static async Task FixStalePermissionIds(MyDbContext db)
+    {
+        var remap = new Dictionary<string, string>
+        {
+            ["manage_messages"] = ChronixCore.Model.Permissions.DeleteMessages,
+            ["manage_invites"] = ChronixCore.Model.Permissions.CreateInvite,
+        };
+
+        foreach (var (staleId, correctId) in remap)
+        {
+            // Roles that somehow already have the correct id too would collide
+            // on the composite (RoleId, PermissionId) key if we just renamed the
+            // stale row — drop those as plain duplicates first.
+            var duplicates = await db.RolePermissions
+                .Where(rp => rp.PermissionId == staleId)
+                .Where(rp => db.RolePermissions.Any(other => other.RoleId == rp.RoleId && other.PermissionId == correctId))
+                .ToListAsync();
+            db.RolePermissions.RemoveRange(duplicates);
+            await db.SaveChangesAsync();
+
+            var stalePermissions = await db.RolePermissions
+                .Where(rp => rp.PermissionId == staleId)
+                .ToListAsync();
+            foreach (var rp in stalePermissions)
+                rp.PermissionId = correctId;
+        }
+
+        // "mention_everyone" was never wired to any authorization check, so
+        // there's nothing to remap it to — just clear the dead rows.
+        var deadPermissions = await db.RolePermissions
+            .Where(rp => rp.PermissionId == "mention_everyone")
+            .ToListAsync();
+        db.RolePermissions.RemoveRange(deadPermissions);
+
+        await db.SaveChangesAsync();
     }
 }

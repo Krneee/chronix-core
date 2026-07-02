@@ -139,6 +139,16 @@ export const translations = {
         dmSectionAll: "All Friends — {{count}}",
         dmEmpty: "Add a friend to start a conversation.",
         dmChat: "Chat",
+        dmSectionGroups: "Groups — {{count}}",
+        dmNewGroup: "New Group",
+        dmNewGroupTitle: "New Group Chat",
+        dmGroupNamePlaceholder: "Group name (optional)",
+        dmSelectMembers: "Select members",
+        dmSelectAtLeastTwo: "Select at least 2 friends to start a group.",
+        dmGroupMembers: "{{count}} members",
+        dmLeaveGroup: "Leave Group",
+        dmLeaveGroupConfirm: "Are you sure you want to leave \"{{name}}\"?",
+        dmViewMembers: "View Members",
 
         // ── Servers list ─────────────────────────────────────────────────
         serversCreate: "+ Create",
@@ -374,6 +384,16 @@ export const translations = {
         dmSectionAll: "Alle Freunde — {{count}}",
         dmEmpty: "Füge einen Freund hinzu, um eine Unterhaltung zu starten.",
         dmChat: "Chat",
+        dmSectionGroups: "Gruppen — {{count}}",
+        dmNewGroup: "Neue Gruppe",
+        dmNewGroupTitle: "Neuer Gruppenchat",
+        dmGroupNamePlaceholder: "Gruppenname (optional)",
+        dmSelectMembers: "Mitglieder auswählen",
+        dmSelectAtLeastTwo: "Wähle mindestens 2 Freunde aus, um eine Gruppe zu starten.",
+        dmGroupMembers: "{{count}} Mitglieder",
+        dmLeaveGroup: "Gruppe verlassen",
+        dmLeaveGroupConfirm: "Möchtest du \"{{name}}\" wirklich verlassen?",
+        dmViewMembers: "Mitglieder anzeigen",
 
         // ── Servers list ───────────────────────────────────────────────────
         serversCreate: "+ Erstellen",
