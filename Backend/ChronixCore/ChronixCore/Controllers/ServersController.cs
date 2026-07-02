@@ -39,6 +39,18 @@ public class ServersController : ControllerBase
             createdAt = DateTime.UtcNow
         });
 
+    // Pushes a live "you are now the owner" alert — sent both when the owner
+    // leaves (auto-transfer to the longest-tenured other member) and when the
+    // owner explicitly hands ownership to someone.
+    private Task NotifyNewOwnerAsync(int userId, int serverId, string serverName) =>
+        _hub.Clients.User(userId.ToString()).SendAsync("ReceiveNotification", new
+        {
+            kind = "server_owner_transferred",
+            serverId,
+            serverName,
+            createdAt = DateTime.UtcNow
+        });
+
     // GET /api/servers — returns only public servers
     [HttpGet]
     public async Task<IActionResult> GetServers()
@@ -215,6 +227,8 @@ public class ServersController : ControllerBase
 
     // DELETE /api/servers/{id}/members/{userId}
     // A user can leave a server themselves; the owner may remove anyone else.
+    // If the owner leaves, ownership auto-transfers to whoever has been a
+    // member the longest (nobody else can force the owner out this way).
     [HttpDelete("{id:int}/members/{userId:int}")]
     public async Task<IActionResult> RemoveMember(int id, int userId)
     {
@@ -229,8 +243,30 @@ public class ServersController : ControllerBase
             && !await _dbContext.HasPermissionAsync(id, currentUserId, Permissions.KickMembers))
             return Forbid();
 
-        // The owner can't leave their own server — they have to delete it instead
-        if (userId == server.OwnerId) return BadRequest("The server owner cannot be removed.");
+        if (userId == server.OwnerId)
+        {
+            // Only the owner themself may trigger this — nobody else can force the owner out
+            if (currentUserId != userId) return Forbid();
+
+            var nextOwner = await _dbContext.ServerMembers
+                .Where(m => m.ServerId == id && m.UserId != server.OwnerId)
+                .OrderBy(m => m.JoinedAt)
+                .FirstOrDefaultAsync();
+
+            if (nextOwner is null)
+                return BadRequest("You're the only member of this server — delete it instead of leaving.");
+
+            server.OwnerId = nextOwner.UserId;
+
+            var leavingMember = await _dbContext.ServerMembers
+                .FirstOrDefaultAsync(m => m.ServerId == id && m.UserId == userId);
+            if (leavingMember is not null) _dbContext.ServerMembers.Remove(leavingMember);
+
+            await _dbContext.SaveChangesAsync();
+            await NotifyNewOwnerAsync(nextOwner.UserId, id, server.Name);
+
+            return NoContent();
+        }
 
         var member = await _dbContext.ServerMembers
             .FirstOrDefaultAsync(m => m.ServerId == id && m.UserId == userId);
@@ -245,6 +281,32 @@ public class ServersController : ControllerBase
             await NotifyRemovedAsync(userId, id, server.Name, "kicked");
 
         return NoContent();
+    }
+
+    // PUT /api/servers/{id}/owner
+    // Hands ownership to another existing member — owner only. The previous
+    // owner keeps their membership, just as a regular member from then on.
+    [HttpPut("{id:int}/owner")]
+    public async Task<IActionResult> TransferOwnership(int id, [FromBody] TransferOwnershipRequest request)
+    {
+        var server = await _dbContext.Servers.FindAsync(id);
+        if (server is null) return NotFound();
+
+        var currentUserId = User.GetUserId();
+        if (server.OwnerId != currentUserId) return Forbid();
+
+        if (request.NewOwnerId == currentUserId)
+            return BadRequest("You are already the owner.");
+        if (!await _dbContext.IsServerMemberAsync(id, request.NewOwnerId))
+            return BadRequest("The new owner must already be a member of this server.");
+
+        server.OwnerId = request.NewOwnerId;
+        await _dbContext.SaveChangesAsync();
+
+        await NotifyNewOwnerAsync(request.NewOwnerId, id, server.Name);
+
+        var dto = new ServerDto(server.Id, server.Name, server.Description, server.IconUrl, server.IsPublic, server.OwnerId);
+        return Ok(dto);
     }
 
     // GET /api/servers/{id}/members/me/permissions
@@ -394,3 +456,5 @@ public record UpdateServer(
 public record SetMemberRolesRequest(List<int>? RoleIds);
 
 public record BanMemberRequest([MaxLength(500)] string? Reason);
+
+public record TransferOwnershipRequest([Required] int NewOwnerId);
