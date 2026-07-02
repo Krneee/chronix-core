@@ -20,6 +20,11 @@ async function openConversation(recipientUserId) {
 
 export const dmApi = {
     openConversation,
+    // All conversations (1:1 and group) the current user is a member of.
+    list:             ()                  => api.get("/dm/conversations"),
+    createGroup:      (groupName, memberIds) => api.post("/dm/conversations", { isGroup: true, groupName, memberIds }),
+    addMember:        (conversationId, userId) => api.post(`/dm/conversations/${conversationId}/members`, { userId }),
+    leaveGroup:       (conversationId, userId) => api.delete(`/dm/conversations/${conversationId}/members/${userId}`),
     messages:         (conversationId)   => api.get(`/dm/conversations/${conversationId}/messages`),
     send:             (conversationId, content, attachments, replyToId) => api.post(`/dm/conversations/${conversationId}/messages`, { content, attachments, replyToId }),
     edit:             (messageId, content) => api.put(`/dm/messages/${messageId}`, { content }),
