@@ -420,7 +420,46 @@ export default function ChatScreen({ route, navigation }) {
         setInput((prev) => prev.replace(MENTION_QUERY_REGEX, `@${member.user.username} `));
     };
 
+    // Turns "Jul 2, 2026" into "Today"/"Yesterday" where applicable, otherwise
+    // a short date — used for the separators inserted between message groups.
+    const formatDateLabel = (date) => {
+        const now = new Date();
+        const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+        if (diffDays === 0) return "Today";
+        if (diffDays === 1) return "Yesterday";
+        return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
+    };
+
+    // Flattens messages into a single list with a date-separator item inserted
+    // wherever the calendar day changes, so the FlatList can render both in
+    // one pass without a nested list.
+    const itemsWithDateSeparators = useMemo(() => {
+        const out = [];
+        let lastDateKey = null;
+        for (const msg of messages) {
+            const created = new Date(msg.createdAt);
+            const dateKey = created.toDateString();
+            if (dateKey !== lastDateKey) {
+                out.push({ _type: "date", id: `date-${dateKey}`, label: formatDateLabel(created) });
+                lastDateKey = dateKey;
+            }
+            out.push({ _type: "message", ...msg });
+        }
+        return out;
+    }, [messages]);
+
     const renderItem = ({ item }) => {
+        if (item._type === "date") {
+            return (
+                <View style={styles.dateSeparatorRow}>
+                    <View style={styles.dateSeparatorLine} />
+                    <Text style={styles.dateSeparatorText}>{item.label}</Text>
+                    <View style={styles.dateSeparatorLine} />
+                </View>
+            );
+        }
+
         const authorName = item.authorName;
         const time = new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
         const isOwn = item.authorId === user?.id;
@@ -514,7 +553,7 @@ export default function ChatScreen({ route, navigation }) {
             ) : (
                 <FlatList
                     ref={listRef}
-                    data={messages}
+                    data={itemsWithDateSeparators}
                     keyExtractor={(item, index) => String(item.id ?? index)}
                     contentContainerStyle={styles.list}
                     renderItem={renderItem}
@@ -641,16 +680,29 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     subtitle: { color: colors.textMuted, fontSize: 12, padding: 12, paddingBottom: 0 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
     list: { padding: 16, gap: 12 },
+    dateSeparatorRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 4 },
+    dateSeparatorLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+    dateSeparatorText: { color: colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
     message: { flexDirection: "row", gap: 10, alignItems: "flex-end" },
     messageOwn: { flexDirection: "row-reverse" },
-    bubble: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
+    bubble: {
+        borderRadius: 20,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        gap: 2,
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 1,
+    },
     bubbleOther: {
         backgroundColor: colors.bgSidebar,
         borderWidth: 1,
         borderColor: colors.border,
-        borderBottomLeftRadius: 4,
+        borderBottomLeftRadius: 6,
     },
-    bubbleOwn: { borderBottomRightRadius: 4 },
+    bubbleOwn: { borderBottomRightRadius: 6 },
     messageHeader: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 4, marginBottom: 2 },
     author: { color: colors.text, fontWeight: "700", fontSize: 13 },
     time: { color: colors.textMuted, fontSize: 11 },
@@ -702,10 +754,12 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     attachBtn: {
         width: 44,
         height: 44,
-        borderRadius: 14,
+        borderRadius: 22,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.bgInput,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     attachBtnText: { color: colors.text, fontSize: 24, lineHeight: 26 },
     viewerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center" },
@@ -724,28 +778,35 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
         alignItems: "center",
         gap: 10,
         paddingHorizontal: 14,
-        paddingTop: 12,
-        paddingBottom: insetBottom + 12,
+        paddingTop: 10,
+        paddingBottom: insetBottom + 10,
         borderTopColor: colors.border,
-        borderTopWidth: 1,
+        borderTopWidth: StyleSheet.hairlineWidth,
         backgroundColor: colors.bgTopbar,
     },
     input: {
         flex: 1,
         backgroundColor: colors.bgInput,
-        borderRadius: 14,
-        paddingHorizontal: 16,
+        borderRadius: 22,
+        paddingHorizontal: 18,
         paddingVertical: 12,
         color: colors.text,
         fontSize: 15,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     sendBtn: {
         width: 44,
         height: 44,
-        borderRadius: 14,
+        borderRadius: 22,
         backgroundColor: colors.accentStart,
         alignItems: "center",
         justifyContent: "center",
+        shadowColor: colors.accentStart,
+        shadowOpacity: 0.35,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 2,
     },
     sendBtnText: { color: "white", fontSize: 16 },
     typingIndicator: { color: colors.textMuted, fontSize: 12, fontStyle: "italic", paddingHorizontal: 16, paddingVertical: 4 },

@@ -54,17 +54,21 @@ export default function DirectMessagesScreen({ navigation }) {
                     renderItem={({ item, index }) => {
                         const name = item.friend.displayName || item.friend.username;
                         const liveStatus = presence[item.friend.id] ?? item.friend.status;
+                        const isOnline = liveStatus === 1;
                         return (
                             <Pressable
-                                style={styles.row}
+                                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
                                 onPress={() =>
                                     navigation.navigate("Chat", { mode: "dm", friendId: item.friend.id, title: name })
                                 }
                             >
-                                <Avatar name={name} uri={item.friend.avatarUrl} colorIndex={index + 1} status={liveStatus} size={46} />
+                                <Avatar name={name} uri={item.friend.avatarUrl} colorIndex={index + 1} status={liveStatus} size={50} />
                                 <View style={styles.rowInfo}>
-                                    <Text style={styles.rowName}>{name}</Text>
-                                    <Text style={styles.rowSub}>{statusLabel(liveStatus)}</Text>
+                                    <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
+                                    <View style={styles.rowSubWrap}>
+                                        <View style={[styles.statusDot, { backgroundColor: isOnline ? colors.online ?? "#3fc66e" : colors.textMuted }]} />
+                                        <Text style={styles.rowSub}>{statusLabel(liveStatus)}</Text>
+                                    </View>
                                 </View>
                                 <Text style={styles.chevron}>›</Text>
                             </Pressable>
@@ -85,16 +89,24 @@ const createStyles = (colors) => StyleSheet.create({
     row: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 12,
+        gap: 14,
         padding: 14,
-        borderRadius: 16,
+        borderRadius: 18,
         backgroundColor: colors.bgSidebar,
         borderWidth: 1,
         borderColor: colors.border,
+        shadowColor: "#000",
+        shadowOpacity: 0.05,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 1,
     },
+    rowPressed: { backgroundColor: colors.bgInput },
     rowInfo: { flex: 1 },
-    rowName: { color: colors.text, fontSize: 14, fontWeight: "700" },
-    rowSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    rowName: { color: colors.text, fontSize: 15, fontWeight: "700" },
+    rowSubWrap: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
+    statusDot: { width: 7, height: 7, borderRadius: 4 },
+    rowSub: { color: colors.textMuted, fontSize: 12 },
     chevron: { color: colors.textMuted, fontSize: 22, fontWeight: "300" },
     empty: { color: colors.textMuted, fontSize: 13, padding: 12 },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
