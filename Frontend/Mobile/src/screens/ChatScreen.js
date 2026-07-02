@@ -20,9 +20,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
+import GifPickerModal from "../components/GifPickerModal";
 import ProfileModal from "../components/ProfileModal";
 import { channelsApi } from "../api/channels";
 import { dmApi } from "../api/dm";
+import { gifToAttachment } from "../api/giphy";
 import { messagesApi } from "../api/messages";
 import { serversApi } from "../api/servers";
 import { usersApi } from "../api/users";
@@ -142,6 +144,11 @@ export default function ChatScreen({ route, navigation }) {
     // Image attachment picked but not yet sent, or null. Shape: AttachmentInput.
     const [pendingImage, setPendingImage] = useState(null);
     const [isSending, setIsSending] = useState(false);
+    const [showGifPicker, setShowGifPicker] = useState(false);
+    // True while the chosen GIF is being downloaded and base64-encoded into
+    // an AttachmentInput (see gifToAttachment) — the picker is already closed
+    // by then, so this drives the GIF button's own spinner instead.
+    const [isAttachingGif, setIsAttachingGif] = useState(false);
     // dataUrl of an attachment opened full-screen, or null.
     const [imageViewer, setImageViewer] = useState(null);
     // All members of the channel's server, used to build @mention suggestions.
@@ -415,6 +422,22 @@ export default function ChatScreen({ route, navigation }) {
             return;
         }
         if (attachment) setPendingImage(attachment);
+    };
+
+    // Picking a GIF from the modal downloads it and stashes it as a pending
+    // attachment the same way a camera/library image would be — it rides the
+    // exact same send/preview path from there on.
+    const handleSelectGif = async (gif) => {
+        setShowGifPicker(false);
+        setIsAttachingGif(true);
+        try {
+            const attachment = await gifToAttachment(gif);
+            setPendingImage(attachment);
+        } catch (err) {
+            Alert.alert("Could not add GIF", err.message);
+        } finally {
+            setIsAttachingGif(false);
+        }
     };
 
     // How close to the bottom (in px) still counts as "at the bottom" for
@@ -834,9 +857,23 @@ export default function ChatScreen({ route, navigation }) {
 
             <View style={styles.inputBar}>
                 {!editingMessageId ? (
-                    <Pressable style={styles.attachBtn} onPress={attachImage} hitSlop={6}>
-                        <Text style={styles.attachBtnText}>＋</Text>
-                    </Pressable>
+                    <>
+                        <Pressable style={styles.attachBtn} onPress={attachImage} hitSlop={6}>
+                            <Text style={styles.attachBtnText}>＋</Text>
+                        </Pressable>
+                        <Pressable
+                            style={styles.attachBtn}
+                            onPress={() => setShowGifPicker(true)}
+                            disabled={isAttachingGif}
+                            hitSlop={6}
+                        >
+                            {isAttachingGif ? (
+                                <ActivityIndicator size="small" color={colors.text} />
+                            ) : (
+                                <Text style={styles.gifBtnText}>GIF</Text>
+                            )}
+                        </Pressable>
+                    </>
                 ) : null}
                 <TextInput
                     style={styles.input}
@@ -894,6 +931,12 @@ export default function ChatScreen({ route, navigation }) {
                     ) : null}
                 </Pressable>
             </Modal>
+
+            <GifPickerModal
+                visible={showGifPicker}
+                onClose={() => setShowGifPicker(false)}
+                onSelect={handleSelectGif}
+            />
         </KeyboardAvoidingView>
     );
 }
@@ -1035,6 +1078,7 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
         borderColor: colors.border,
     },
     attachBtnText: { color: colors.text, fontSize: 24, lineHeight: 26 },
+    gifBtnText: { color: colors.text, fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
     viewerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center" },
     viewerImage: { width: "100%", height: "80%" },
     viewerDownloadBtn: {
