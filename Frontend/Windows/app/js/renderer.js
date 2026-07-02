@@ -1305,6 +1305,7 @@ if (window.ChronixCompose) {
     ChronixCompose.attachEmojiButton(document.getElementById("emoji-btn"), chatInputEl);
     ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => attachmentStaging.add(att));
     ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => attachmentStaging.add(att));
+    if (window.ChronixGif) ChronixGif.attachGifButton(document.getElementById("gif-btn"), (att) => attachmentStaging.add(att));
 }
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {
