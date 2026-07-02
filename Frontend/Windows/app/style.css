@@ -467,6 +467,36 @@ body {
     pointer-events: none;
 }
 
+/* Shown instead of the chat header/messages/input when no server is selected —
+   deliberately distinct from the in-server layout, not just an empty version of it. */
+.empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    padding: 40px;
+    color: #8a93a6;
+}
+.empty-state-icon {
+    font-size: 52px;
+    margin-bottom: 6px;
+    opacity: 0.6;
+}
+.empty-state h2 {
+    color: #fff;
+    font-size: 20px;
+    margin: 0;
+}
+.empty-state p {
+    font-size: 14px;
+    max-width: 320px;
+    margin: 0 0 10px;
+    line-height: 1.5;
+}
+
 .chat-header {
     padding: 14px 20px;
     border-bottom: 1px solid #232330;

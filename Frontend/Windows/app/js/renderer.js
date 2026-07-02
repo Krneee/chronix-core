@@ -598,6 +598,7 @@ async function selectServer(server) {
     activeServerId = server.id;
     document.getElementById("open-dm-btn").classList.remove("active");
     renderServerRail();
+    showServerView();
 
     activeServer = server;
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");
@@ -1502,9 +1503,9 @@ async function deleteCurrentChannel() {
 }
 
 // Fully clears every piece of server-view UI back to the "no server selected"
-// state. deleteServer/leaveServer used to only reset some of these — the rest
-// (chat title, member stats, banner) kept showing the server you just left,
-// which looked like you were still half inside it.
+// state — and swaps in a dedicated empty-state screen instead of just an empty
+// version of the in-server layout, so it doesn't look like you're still half
+// inside a server.
 function resetServerView() {
     activeServerId = null;
     activeServer = null;
@@ -1513,19 +1514,39 @@ function resetServerView() {
     myPermissions = new Set();
 
     document.getElementById("server-name-label").innerHTML = `Kein Server ausgewählt <span class="caret">▾</span>`;
+    document.getElementById("channel-sections").style.display = "none";
     document.getElementById("channel-list").innerHTML = "";
     if (document.getElementById("voice-channel-list")) document.getElementById("voice-channel-list").innerHTML = "";
     messagesEl.innerHTML = "";
     memberListEl.innerHTML = "";
 
-    chatTitleEl.textContent = "Kein Server ausgewählt";
-    chatSubtitleEl.textContent = "Wähle links einen Server aus oder erstelle einen neuen.";
+    chatTitleEl.textContent = "";
+    chatSubtitleEl.textContent = "";
     document.getElementById("server-card-name").textContent = "Kein Server ausgewählt";
-    document.getElementById("server-desc").textContent = "Wähle links einen Server aus, oder erstelle einen neuen mit dem +-Button.";
+    document.getElementById("server-desc").textContent = "";
     document.getElementById("stat-members").textContent = "0";
     onlineCountEl.textContent = "0";
     applyServerBanner(null);
     document.getElementById("add-friends-btn").style.display = "none";
+
+    document.getElementById("chat-header").style.display = "none";
+    document.getElementById("chat-messages").style.display = "none";
+    document.getElementById("chat-input-bar").style.display = "none";
+    // Server invites (pending "you've been invited" cards) stay visible either
+    // way — only the "About this server" card underneath is server-specific.
+    document.getElementById("server-info-panel").style.display = "none";
+    document.getElementById("empty-state").style.display = "flex";
+}
+
+// Inverse of resetServerView: swaps the empty-state screen back out for the
+// real chat header/messages/input/sidebar once a server is actually open.
+function showServerView() {
+    document.getElementById("empty-state").style.display = "none";
+    document.getElementById("chat-header").style.display = "flex";
+    document.getElementById("chat-messages").style.display = "flex";
+    document.getElementById("chat-input-bar").style.display = "flex";
+    document.getElementById("server-info-panel").style.display = "block";
+    document.getElementById("channel-sections").style.display = "block";
 }
 
 async function leaveServer() {
@@ -1674,6 +1695,7 @@ document.addEventListener("click", (e) => {
 });
 
 document.getElementById("add-server-btn").addEventListener("click", openCreateServerModal);
+document.getElementById("empty-state-create-btn").addEventListener("click", openCreateServerModal);
 document.getElementById("add-friends-btn").addEventListener("click", toggleInviteFriends);
 document.getElementById("header-members-btn").addEventListener("click", toggleInviteFriends);
 document.getElementById("create-server-submit").addEventListener("click", submitCreateServer);
