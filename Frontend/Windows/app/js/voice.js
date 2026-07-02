@@ -219,7 +219,7 @@ async function joinVoiceChannel(channelId, channelName, locked) {
 
     document.getElementById("voice-status-channel").textContent = channelName;
     document.getElementById("voice-status-bar").classList.add("active");
-    document.getElementById("voice-call-title").textContent = `🔊 ${channelName}`;
+    document.getElementById("voice-call-title-text").textContent = channelName;
     document.querySelector(".chat-area").style.display = "none";
     document.getElementById("voice-call-area").classList.add("active");
     renderVoiceCallUI();

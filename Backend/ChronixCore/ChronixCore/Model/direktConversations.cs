@@ -8,6 +8,8 @@ public class DirectConversation
     public bool IsGroup { get; set; }
     // Only set when IsGroup is true
     public string? GroupName { get; set; }
+    // Only set when IsGroup is true — a data: URL, same storage pattern as Server.IconUrl
+    public string? IconUrl { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public ICollection<DirectConversationMember> Members { get; set; } = [];

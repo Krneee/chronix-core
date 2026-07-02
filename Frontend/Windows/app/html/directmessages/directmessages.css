@@ -4,11 +4,11 @@
 }
 
 #dm-rail .avatar:hover {
-    border-color: #3a3b4a;
+    border-color: var(--border);
 }
 
 #dm-rail .avatar.active {
-    border-color: #7c5cff;
+    border-color: var(--accent-start);
 }
 
 #home-link {

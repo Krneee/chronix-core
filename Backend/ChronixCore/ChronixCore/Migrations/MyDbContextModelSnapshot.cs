@@ -103,6 +103,9 @@ namespace ChronixCore.Migrations
                     b.Property<string>("GroupName")
                         .HasColumnType("longtext");
 
+                    b.Property<string>("IconUrl")
+                        .HasColumnType("longtext");
+
                     b.Property<bool>("IsGroup")
                         .HasColumnType("tinyint(1)");
 

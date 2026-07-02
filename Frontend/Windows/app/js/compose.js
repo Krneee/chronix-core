@@ -14,6 +14,10 @@
     // Keep in sync with the backend limit (MessagesController.MaxAttachmentBytes).
     const MAX_BYTES = 10 * 1024 * 1024;
 
+    function t(key, vars) {
+        return window.ChronixI18n ? ChronixI18n.t(key, vars) : key;
+    }
+
     const EMOJIS = [
         "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "🙂", "🙃",
         "😉", "😊", "😍", "😘", "😎", "🤩", "🥳", "🤔", "😐", "😴",
@@ -93,7 +97,7 @@
     async function processAttachedFile(file, onFile) {
         if (!file) return;
         if (file.size > MAX_BYTES) {
-            alert(`"${file.name}" ist zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+            alert(t("error.fileTooLarge", { name: file.name, max: Math.round(MAX_BYTES / 1024 / 1024) }));
             return;
         }
 
@@ -104,11 +108,11 @@
                 const newName = file.name.replace(/\.(heic|heif)$/i, "") + ".jpg";
                 file = new File([jpegBlob], newName, { type: "image/jpeg" });
             } catch (err) {
-                alert(`"${file.name}" konnte nicht konvertiert werden: ${(err && err.message) || err}`);
+                alert(t("error.conversionFailed", { name: file.name, message: (err && err.message) || err }));
                 return;
             }
             if (file.size > MAX_BYTES) {
-                alert(`"${file.name}" ist nach der Konvertierung zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+                alert(t("error.fileTooLargeAfterConversion", { name: file.name, max: Math.round(MAX_BYTES / 1024 / 1024) }));
                 return;
             }
         }
@@ -124,7 +128,7 @@
                 });
                 resolve();
             };
-            reader.onerror = () => { alert("Datei konnte nicht gelesen werden."); resolve(); };
+            reader.onerror = () => { alert(t("error.fileReadFailed")); resolve(); };
             reader.readAsDataURL(file);
         });
     }
@@ -144,7 +148,7 @@
             if (!file) return;
             const prevTitle = button.title;
             button.disabled = true;
-            button.title = "Wird verarbeitet…";
+            button.title = t("attach.processing");
             try {
                 await processAttachedFile(file, onFile);
             } finally {
@@ -219,7 +223,8 @@
             #chronix-image-lightbox .chronix-lightbox-close {
                 position: absolute; top: 18px; right: 22px;
                 background: none; border: none; color: #fff;
-                font-size: 28px; line-height: 1; cursor: pointer;
+                display: flex; align-items: center; justify-content: center;
+                width: 28px; height: 28px; cursor: pointer;
                 opacity: 0.85;
             }
             #chronix-image-lightbox .chronix-lightbox-close:hover { opacity: 1; }
@@ -237,14 +242,14 @@
         const img = document.createElement("img");
         const closeBtn = document.createElement("button");
         closeBtn.className = "chronix-lightbox-close";
-        closeBtn.title = "Schließen (ESC)";
-        closeBtn.textContent = "✕";
+        closeBtn.title = t("action.close");
+        closeBtn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>`;
 
         lightbox.append(img, closeBtn);
         document.body.appendChild(lightbox);
         lightbox._img = img;
 
-        // Click the backdrop (not the image itself) or the ✕ to close.
+        // Click the backdrop (not the image itself) or the close button to close.
         lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
         closeBtn.addEventListener("click", closeLightbox);
         document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
@@ -293,11 +298,13 @@
                 link.download = a.fileName || "download";
                 const name = document.createElement("span");
                 name.className = "att-name";
-                name.textContent = a.fileName || "Datei";
+                name.textContent = a.fileName || t("attach.fileFallback");
                 const size = document.createElement("span");
                 size.className = "att-size";
                 size.textContent = formatSize(a.fileSize || 0);
-                link.append("📎 ", name, " ", size);
+                const icon = document.createElement("span");
+                icon.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:2px;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>`;
+                link.append(icon, name, " ", size);
                 container.appendChild(link);
             }
         });
@@ -327,20 +334,20 @@
                     chip.appendChild(img);
                 } else {
                     const icon = document.createElement("span");
-                    icon.textContent = "📎";
+                    icon.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>`;
                     chip.appendChild(icon);
                 }
 
                 const name = document.createElement("span");
                 name.className = "staged-attachment-name";
-                name.textContent = att.fileName || "Datei";
+                name.textContent = att.fileName || t("attach.fileFallback");
                 chip.appendChild(name);
 
                 const remove = document.createElement("button");
                 remove.type = "button";
                 remove.className = "staged-attachment-remove";
-                remove.title = "Entfernen";
-                remove.textContent = "✕";
+                remove.title = t("action.remove");
+                remove.innerHTML = `<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>`;
                 remove.addEventListener("click", () => { items.splice(index, 1); render(); });
                 chip.appendChild(remove);
 

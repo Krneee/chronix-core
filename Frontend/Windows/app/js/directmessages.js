@@ -19,8 +19,8 @@ function updateDmTypingIndicator() {
     const names = [...dmTypingUsers.values()].map((u) => u.username);
     if (!names.length) { dmTypingIndicatorEl.style.display = "none"; return; }
     const label = names.length === 1
-        ? `<span>${escapeHtml(names[0])} schreibt</span>`
-        : `<span>${names.map(escapeHtml).join(", ")} schreiben</span>`;
+        ? `<span>${t("chat.typingOne", { name: escapeHtml(names[0]) })}</span>`
+        : `<span>${t("chat.typingMany", { names: names.map(escapeHtml).join(", ") })}</span>`;
     dmTypingIndicatorEl.innerHTML = `${label}<div class="typing-dots"><span></span><span></span><span></span></div>`;
     dmTypingIndicatorEl.style.display = "flex";
 }
@@ -57,6 +57,10 @@ const sendBtn = document.getElementById("dm-send-btn");
 
 function initials(name) {
     return (name || "?").slice(0, 1).toUpperCase();
+}
+
+function t(key, vars) {
+    return window.ChronixI18n ? ChronixI18n.t(key, vars) : key;
 }
 
 // Render user-supplied text as plain text, never HTML, to avoid breaking the
@@ -193,7 +197,7 @@ function conversationDisplayName(c) {
     if (c.isGroup) {
         if (c.groupName) return c.groupName;
         const me = myUserId();
-        return c.members.filter((m) => m.id !== me).map((m) => m.displayName || m.username).join(", ") || "Gruppe";
+        return c.members.filter((m) => m.id !== me).map((m) => m.displayName || m.username).join(", ") || t("dm.groupFallback");
     }
     const me = myUserId();
     const other = c.members.find((m) => m.id !== me) || c.members[0];
@@ -211,7 +215,13 @@ function renderDmRail() {
         el.className = "avatar" + (f.friend.id === activeFriendId ? " active" : "");
         el.dataset.color = "1";
         el.title = name;
-        el.textContent = initials(name);
+        if (f.friend.avatarUrl) {
+            el.style.backgroundImage = `url("${f.friend.avatarUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+        } else {
+            el.textContent = initials(name);
+        }
         el.addEventListener("click", () => selectFriend(f.friend.id));
         dmRailItemsEl.appendChild(el);
     });
@@ -222,11 +232,63 @@ function renderDmRail() {
         el.className = "avatar" + (!activeFriendId && c.id === activeConversationId ? " active" : "");
         el.dataset.color = "3";
         el.title = name;
-        el.textContent = "👥";
+        if (c.iconUrl) {
+            el.style.backgroundImage = `url("${c.iconUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+        } else {
+            el.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>`;
+        }
         el.addEventListener("click", () => selectConversation(c.id));
+        el.addEventListener("contextmenu", (e) => showDmRailContextMenu(e, c.id));
         dmRailItemsEl.appendChild(el);
     });
 }
+
+// ── Right-click menu on a group avatar in the rail ───────────────────────────
+let dmRailContextConversationId = null;
+
+function showDmRailContextMenu(e, conversationId) {
+    e.preventDefault();
+    dmRailContextConversationId = conversationId;
+    const menu = document.getElementById("dm-rail-context-menu");
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    menu.style.display = "block";
+}
+
+function closeDmRailContextMenu() {
+    document.getElementById("dm-rail-context-menu").style.display = "none";
+}
+
+document.addEventListener("click", closeDmRailContextMenu);
+
+document.getElementById("dm-rail-ctx-leave-group").addEventListener("click", () => {
+    closeDmRailContextMenu();
+    if (dmRailContextConversationId) leaveGroup(dmRailContextConversationId);
+});
+
+document.getElementById("dm-rail-ctx-change-picture").addEventListener("click", () => {
+    closeDmRailContextMenu();
+    if (dmRailContextConversationId) document.getElementById("dm-rail-icon-file").click();
+});
+
+document.getElementById("dm-rail-icon-file").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    const conversationId = dmRailContextConversationId;
+    e.target.value = "";
+    if (!file || !conversationId) return;
+    try {
+        const iconUrl = await fileToIconDataUrl(file);
+        const updated = await api.put(`/dm/conversations/${conversationId}`, { iconUrl });
+        const idx = conversations.findIndex((c) => c.id === updated.id);
+        if (idx >= 0) conversations[idx] = updated;
+        if (activeConversationId === updated.id) activeConversation = updated;
+        renderDmRail();
+    } catch (err) {
+        alert(t("error.couldNotUpdateGroup", { message: err.message }));
+    }
+});
 
 // ── Message rendering ──────────────────────────────────────────────────────
 
@@ -299,7 +361,7 @@ function renderMessageReactions(messageId) {
     const add = document.createElement("span");
     add.className = "reaction add-reaction";
     add.textContent = "＋";
-    add.title = "Reaktion hinzufügen";
+    add.title = t("chat.addReaction");
     add.addEventListener("click", (e) => openEmojiPicker(e, messageId));
     row.appendChild(add);
 }
@@ -317,7 +379,7 @@ async function toggleReaction(messageId, emoji, mine) {
             await api.post(`/dm/messages/${messageId}/reactions`, { emoji });
         }
     } catch (err) {
-        alert(`Reaktion fehlgeschlagen: ${err.message}`);
+        alert(t("error.reactionFailed", { message: err.message }));
     }
 }
 
@@ -385,16 +447,16 @@ function getHubConnection() {
         if (!window.ChronixInbox || !n) return;
         let label, onClick;
         if (n.kind === "dm") {
-            label = "Direktnachricht";
+            label = t("notif.directMessage");
             onClick = () => selectFriend(n.authorId);
         } else if (n.kind === "channel") {
-            label = "Server Nachricht";
+            label = t("notif.serverMessage");
             onClick = () => { window.location.href = "../../index.html"; };
         } else {
-            label = "Benachrichtigung";
+            label = t("notif.generic");
             onClick = () => {};
         }
-        ChronixInbox.addItem({ authorName: n.authorName || "Unbekannt", label, time: n.createdAt, onClick });
+        ChronixInbox.addItem({ authorName: n.authorName || t("common.unknown"), label, time: n.createdAt, onClick });
     });
     hubConnection.on("DirectMessageEdited", (msg) => {
         if (msg.conversationId === activeConversationId) updateMessage(msg);
@@ -425,6 +487,17 @@ function getHubConnection() {
         if (idx >= 0) conversations[idx] = updated; else conversations.push(updated);
         renderDmRail();
         if (activeConversationId === updated.id) selectConversation(updated.id);
+    });
+    // A group's name/picture changed (ours or another member's edit) — just
+    // refresh the rail + header text, no need to reload message history.
+    hubConnection.on("ConversationUpdated", (updated) => {
+        const idx = conversations.findIndex((c) => c.id === updated.id);
+        if (idx >= 0) conversations[idx] = updated;
+        renderDmRail();
+        if (activeConversationId === updated.id) {
+            activeConversation = updated;
+            chatTitleEl.textContent = conversationDisplayName(updated);
+        }
     });
     // We were just added to a brand-new (or existing) group conversation.
     hubConnection.on("AddedToConversation", (convo) => {
@@ -461,13 +534,13 @@ function getHubConnection() {
         if (window.chronixNotify) {
             chronixNotify({
                 title: n.senderName,
-                text: "hat dir eine Freundschaftsanfrage gesendet",
+                text: t("notif.friendRequestText"),
                 avatarName: n.senderName,
                 onClick: navigate,
             });
         }
         if (window.ChronixInbox) {
-            ChronixInbox.addItem({ authorName: n.senderName, label: "Freundschaftsanfrage", time: n.createdAt, onClick: navigate });
+            ChronixInbox.addItem({ authorName: n.senderName, label: t("notif.friendRequestLabel"), time: n.createdAt, onClick: navigate });
         }
     });
 
@@ -599,7 +672,7 @@ async function selectConversation(conversationId) {
 
     chatTitleEl.textContent = conversationDisplayName(convo);
     chatSubtitleEl.textContent = convo.isGroup
-        ? `${convo.members.length} Mitglieder`
+        ? t("dm.memberCount", { count: convo.members.length })
         : statusInfo((convo.members.find((m) => m.id === activeFriendId) || {}).status).label;
     document.getElementById("dm-add-member-btn").style.display = convo.isGroup ? "inline-flex" : "none";
     document.getElementById("dm-remove-friend-btn").style.display = convo.isGroup ? "none" : "block";
@@ -673,12 +746,12 @@ async function removeCurrentDmFriend() {
     const friend = friends.find((f) => f.friend.id === activeFriendId);
     if (!friend) return;
     const name = friend.friend.displayName || friend.friend.username;
-    if (!confirm(`"${name}" wirklich aus der Freundesliste entfernen?`)) return;
+    if (!confirm(t("confirm.removeFriend", { name }))) return;
     try {
         await api.delete(`/friendships/${friend.id}`);
         await afterFriendRemovedOrBlocked();
     } catch (err) {
-        alert(`Konnte Freund nicht entfernen: ${err.message}`);
+        alert(t("error.couldNotRemoveFriend", { message: err.message }));
     }
 }
 
@@ -687,46 +760,55 @@ async function blockCurrentDmFriend() {
     const friend = friends.find((f) => f.friend.id === activeFriendId);
     if (!friend) return;
     const name = friend.friend.displayName || friend.friend.username;
-    if (!confirm(`"${name}" wirklich blockieren? Ihr seid danach keine Freunde mehr und die Person kann dir keine Anfragen mehr senden.`)) return;
+    if (!confirm(t("confirm.blockFriend", { name }))) return;
     try {
         await api.patch(`/friendships/${friend.id}/block`);
         await afterFriendRemovedOrBlocked();
     } catch (err) {
-        alert(`Konnte Nutzer nicht blockieren: ${err.message}`);
+        alert(t("error.couldNotBlockUser", { message: err.message }));
     }
 }
 
-// Leaves the currently open group — it just disappears from your own DM rail;
-// everyone else keeps the conversation as it was.
-async function leaveCurrentGroup() {
-    closeDmOptionsMenu();
-    if (!activeConversation || !activeConversation.isGroup) return;
-    const conversationId = activeConversation.id;
-    const name = conversationDisplayName(activeConversation);
-    if (!confirm(`"${name}" wirklich verlassen? Der Chat verschwindet dann aus deiner Liste.`)) return;
+// Leaves a group — it just disappears from your own DM rail; everyone else
+// keeps the conversation as it was. `conversationId` doesn't have to be the
+// currently open conversation (e.g. right-clicking a group in the rail).
+async function leaveGroup(conversationId) {
+    const convo = conversations.find((c) => c.id === conversationId);
+    if (!convo || !convo.isGroup) return;
+    const name = conversationDisplayName(convo);
+    if (!confirm(t("confirm.leaveGroup", { name }))) return;
 
     if (callConversationId === conversationId) endCall();
 
     try {
         await api.delete(`/dm/conversations/${conversationId}/members/${myUserId()}`);
     } catch (err) {
-        alert(`Konnte Gruppe nicht verlassen: ${err.message}`);
+        alert(t("error.couldNotLeaveGroup", { message: err.message }));
         return;
     }
 
     conversations = conversations.filter((c) => c.id !== conversationId);
     try { await getHubConnection().invoke("LeaveConversation", String(conversationId)); } catch (_) {}
 
-    activeConversation = null;
-    activeConversationId = null;
-    activeFriendId = null;
-    chatTitleEl.textContent = "Direct Messages";
-    chatSubtitleEl.textContent = "Select a friend to start chatting.";
-    messagesEl.innerHTML = "";
-    renderedIds.clear();
-    document.getElementById("dm-add-member-btn").style.display = "none";
-    document.getElementById("dm-leave-group-btn").style.display = "none";
+    if (activeConversationId === conversationId) {
+        activeConversation = null;
+        activeConversationId = null;
+        activeFriendId = null;
+        chatTitleEl.textContent = t("dm.title");
+        chatSubtitleEl.textContent = t("dm.selectFriendHint");
+        messagesEl.innerHTML = "";
+        renderedIds.clear();
+        document.getElementById("dm-add-member-btn").style.display = "none";
+        document.getElementById("dm-leave-group-btn").style.display = "none";
+    }
     renderDmRail();
+}
+
+// Leaves the currently open group (from the dm-options-menu ⋯ button).
+async function leaveCurrentGroup() {
+    closeDmOptionsMenu();
+    if (!activeConversation || !activeConversation.isGroup) return;
+    await leaveGroup(activeConversation.id);
 }
 
 document.getElementById("dm-options-btn").addEventListener("click", toggleDmOptionsMenu);
@@ -865,7 +947,7 @@ async function startCall() {
     } catch (err) {
         callConversationId = null;
         callPendingRings.clear();
-        alert(`Anruf konnte nicht gestartet werden: ${err.message}`);
+        alert(t("error.couldNotStartCall", { message: err.message }));
         return;
     }
 
@@ -956,7 +1038,7 @@ async function inviteFriendToCall(newFriendId) {
             if (idx >= 0) conversations[idx] = updated; else conversations.push(updated);
             if (activeConversationId === updated.id) activeConversation = updated;
         } catch (err) {
-            alert(`Konnte Freund nicht hinzufügen: ${err.message}`);
+            alert(t("error.couldNotAddFriend", { message: err.message }));
             return;
         }
         callPendingRings.add(newFriendId);
@@ -972,7 +1054,7 @@ async function inviteFriendToCall(newFriendId) {
     try {
         group = await api.post("/dm/conversations", { isGroup: true, memberIds, groupName: null });
     } catch (err) {
-        alert(`Konnte Gruppe nicht erstellen: ${err.message}`);
+        alert(t("error.couldNotCreateGroup", { message: err.message }));
         return;
     }
     conversations.push(group);
@@ -1138,7 +1220,7 @@ async function dmSafeNavigate(url) {
     }
     // Standalone / dev fallback
     if (callConversationId) {
-        if (!confirm("Du bist in einem Anruf. Beim Verlassen wird der Anruf beendet.\nTrotzdem fortfahren?")) return;
+        if (!confirm(t("confirm.leaveCall"))) return;
         endCall();
     }
     window.location.href = url;
@@ -1160,20 +1242,46 @@ document.getElementById("dm-call-invite-btn").addEventListener("click", () => {
     const inCall = new Set([me, ...Object.keys(callPeers).map(Number), ...callPendingRings]);
     const candidates = friends.map((f) => f.friend).filter((u) => !inCall.has(u.id));
     openFriendPicker({
-        title: "Freund zum Anruf einladen",
-        hint: "Erstellt bei Bedarf eine Gruppe mit allen, die gerade im Anruf sind.",
+        title: t("dm.inviteFriendToCallTitle"),
+        hint: t("dm.inviteFriendToCallHint"),
         candidates,
         multi: false,
-        submitLabel: "Einladen",
+        submitLabel: t("action.invite"),
         onSubmit: async ([userId]) => { await inviteFriendToCall(userId); },
     });
 });
+
+// Resizes a picked image to a small data URL — same pipeline as server icons
+// (renderer.js's fileToIconDataUrl), duplicated here since this page doesn't
+// share a module with the server view for it.
+function fileToIconDataUrl(file, maxSize = 128) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
 
 // ── Reusable friend picker (group creation, adding a member, inviting to a call) ──
 let friendPickerState = null;
 
 function openFriendPicker({ title, hint = "", candidates, multi = true, showGroupName = false, submitLabel = "OK", onSubmit }) {
-    friendPickerState = { onSubmit, selected: new Set() };
+    friendPickerState = { onSubmit, selected: new Set(), iconDataUrl: null };
 
     document.getElementById("friend-picker-title").textContent = title;
     document.getElementById("friend-picker-hint").textContent = hint;
@@ -1184,10 +1292,17 @@ function openFriendPicker({ title, hint = "", candidates, multi = true, showGrou
     groupNameInput.style.display = showGroupName ? "block" : "none";
     groupNameInput.value = "";
 
+    const iconRow = document.getElementById("friend-picker-icon-row");
+    const iconPreview = document.getElementById("friend-picker-icon-preview");
+    const iconFile = document.getElementById("friend-picker-icon-file");
+    iconRow.style.display = showGroupName ? "flex" : "none";
+    iconPreview.style.backgroundImage = "";
+    iconFile.value = "";
+
     const listEl = document.getElementById("friend-picker-list");
     listEl.innerHTML = "";
     if (candidates.length === 0) {
-        listEl.innerHTML = `<div style="color:#8a93a6; font-size:13px;">Keine passenden Freunde gefunden.</div>`;
+        listEl.innerHTML = `<div style="color:#8a93a6; font-size:13px;">${t("dm.noMatchingFriends")}</div>`;
     }
     candidates.forEach((u) => {
         const name = u.displayName || u.username;
@@ -1220,14 +1335,26 @@ function closeFriendPicker() {
 }
 
 document.getElementById("friend-picker-cancel").addEventListener("click", closeFriendPicker);
+document.getElementById("friend-picker-icon-file").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file || !friendPickerState) return;
+    try {
+        const dataUrl = await fileToIconDataUrl(file);
+        friendPickerState.iconDataUrl = dataUrl;
+        const preview = document.getElementById("friend-picker-icon-preview");
+        preview.style.backgroundImage = `url("${dataUrl}")`;
+        preview.style.backgroundSize = "cover";
+        preview.style.backgroundPosition = "center";
+    } catch (_) { /* leave the previous preview/selection untouched */ }
+});
 document.getElementById("friend-picker-submit").addEventListener("click", async () => {
     if (!friendPickerState) return;
     const errEl = document.getElementById("friend-picker-error");
     const selectedIds = [...friendPickerState.selected];
-    if (selectedIds.length === 0) { errEl.textContent = "Bitte mindestens eine Person auswählen."; return; }
+    if (selectedIds.length === 0) { errEl.textContent = t("error.selectAtLeastOne"); return; }
     const groupName = document.getElementById("friend-picker-group-name").value.trim() || null;
     try {
-        await friendPickerState.onSubmit(selectedIds, groupName);
+        await friendPickerState.onSubmit(selectedIds, groupName, friendPickerState.iconDataUrl);
         closeFriendPicker();
     } catch (err) {
         errEl.textContent = err.message;
@@ -1238,14 +1365,14 @@ document.getElementById("friend-picker-submit").addEventListener("click", async 
 
 document.getElementById("add-group-btn").addEventListener("click", () => {
     openFriendPicker({
-        title: "Gruppenchat erstellen",
-        hint: "Wähle mindestens einen Freund aus.",
+        title: t("dm.createGroup"),
+        hint: t("dm.createGroupHint"),
         candidates: friends.map((f) => f.friend),
         multi: true,
         showGroupName: true,
-        submitLabel: "Erstellen",
-        onSubmit: async (memberIds, groupName) => {
-            const convo = await api.post("/dm/conversations", { isGroup: true, memberIds, groupName });
+        submitLabel: t("common.create"),
+        onSubmit: async (memberIds, groupName, iconUrl) => {
+            const convo = await api.post("/dm/conversations", { isGroup: true, memberIds, groupName, iconUrl });
             if (!conversations.some((c) => c.id === convo.id)) conversations.push(convo);
             renderDmRail();
             await selectConversation(convo.id);
@@ -1258,11 +1385,11 @@ document.getElementById("dm-add-member-btn").addEventListener("click", () => {
     const memberIds = new Set(activeConversation.members.map((m) => m.id));
     const candidates = friends.map((f) => f.friend).filter((u) => !memberIds.has(u.id));
     openFriendPicker({
-        title: "Mitglied hinzufügen",
-        hint: `Zu "${conversationDisplayName(activeConversation)}" hinzufügen.`,
+        title: t("dm.addMember"),
+        hint: t("dm.addMemberHint", { name: conversationDisplayName(activeConversation) }),
         candidates,
         multi: false,
-        submitLabel: "Hinzufügen",
+        submitLabel: t("action.addSubmit"),
         onSubmit: async ([userId]) => {
             const updated = await api.post(`/dm/conversations/${activeConversation.id}/members`, { userId });
             const idx = conversations.findIndex((c) => c.id === updated.id);
@@ -1336,3 +1463,41 @@ window.addEventListener('message', ({ data }) => {
 
 if (window.ChronixInbox) ChronixInbox.init(document.getElementById("inbox-btn"));
 init();
+
+// ── Topbar quick search (Ctrl/Cmd+K) ─────────────────────────────────────────
+// Client-side only, scoped to what's already loaded on this page: friends and
+// existing DM/group conversations (servers/channels aren't loaded here — jump
+// there via the home icon instead).
+if (window.ChronixSearch) {
+    const searchInput = document.querySelector(".search");
+    if (searchInput) {
+        ChronixSearch.attach(searchInput, (query) => {
+            const q = query.toLowerCase();
+            const results = [];
+
+            friends
+                .filter((f) => (f.friend.displayName || f.friend.username).toLowerCase().includes(q))
+                .forEach((f) => {
+                    const name = f.friend.displayName || f.friend.username;
+                    results.push({
+                        icon: initials(name),
+                        label: name,
+                        sub: "Direct Message",
+                        onSelect: () => selectFriend(f.friend.id),
+                    });
+                });
+
+            conversations
+                .filter((c) => c.isGroup)
+                .filter((c) => conversationDisplayName(c).toLowerCase().includes(q))
+                .forEach((c) => results.push({
+                    icon: initials(conversationDisplayName(c)),
+                    label: conversationDisplayName(c),
+                    sub: "Group",
+                    onSelect: () => selectConversation(c.id),
+                }));
+
+            return results;
+        });
+    }
+}

@@ -43,11 +43,40 @@ document.querySelectorAll(".settings-nav-item[data-panel]").forEach((item) => {
     });
 });
 
-document.querySelectorAll(".theme-card").forEach((card) => {
-    card.addEventListener("click", () => {
-        document.querySelectorAll(".theme-card").forEach((el) => el.classList.toggle("active", el === card));
+// ── Theme switcher (same 6 palettes as the mobile app, see js/theme.js) ─────
+(function wireThemeCards() {
+    const container = document.getElementById("theme-options");
+    if (!container || !window.ChronixTheme) return;
+
+    const active = ChronixTheme.get();
+
+    container.innerHTML = ChronixTheme.THEMES.map(({ key, label }) => `
+        <div class="theme-card${key === active ? " active" : ""}" data-theme-key="${key}">
+            <div class="theme-swatch" data-theme="${key}">
+                <span class="theme-swatch-dot start"></span>
+                <span class="theme-swatch-dot end"></span>
+            </div>
+            ${label}
+        </div>
+    `).join("");
+
+    container.querySelectorAll(".theme-card").forEach((card) => {
+        card.addEventListener("click", () => {
+            const key = card.dataset.themeKey;
+            ChronixTheme.set(key);
+            container.querySelectorAll(".theme-card").forEach((el) => el.classList.toggle("active", el === card));
+        });
     });
-});
+})();
+
+// ── Language switcher (English / German, see js/i18n.js) ────────────────────
+(function wireLanguageSelect() {
+    const select = document.getElementById("language-select");
+    if (!select || !window.ChronixI18n) return;
+
+    select.value = ChronixI18n.get();
+    select.addEventListener("change", () => ChronixI18n.set(select.value));
+})();
 
 // ── Notification preferences ─────────────────────────────────────────────────
 // Read by notifications.js (desktop/sound) and renderer.js's maybeNotify()
