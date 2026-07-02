@@ -2,9 +2,12 @@ import { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import ScreenHeader from "../components/ScreenHeader";
 import { invitesApi } from "../api/servers";
 import { usePresence } from "../realtime/PresenceContext";
+import { fonts } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
 export default function NotificationsScreen({ navigation }) {
@@ -88,22 +91,43 @@ export default function NotificationsScreen({ navigation }) {
                         data={items}
                         keyExtractor={(item, index) => `${item._type}-${item.id}-${index}`}
                         contentContainerStyle={styles.list}
-                        ListEmptyComponent={<Text style={styles.empty}>Nothing new right now.</Text>}
+                        ListEmptyComponent={
+                            <View style={styles.emptyState}>
+                                <View style={styles.emptyIconWrap}>
+                                    <Ionicons name="notifications-outline" size={26} color={colors.textMuted} />
+                                </View>
+                                <Text style={styles.emptyTitle}>You're all caught up</Text>
+                                <Text style={styles.empty}>Invites, mentions, and alerts will show up here.</Text>
+                            </View>
+                        }
                         renderItem={({ item }) => {
                             if (item._type === "invite") {
+                                const isBusy = processingId === item.id;
                                 return (
                                     <View style={styles.card}>
-                                        <Text style={styles.cardText}>
-                                            <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
-                                            <Text style={styles.bold}>{item.serverName}</Text>
-                                        </Text>
-                                        <View style={styles.actions}>
-                                            <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
-                                                <Text style={styles.acceptBtnText}>{processingId === item.id ? "…" : "Accept"}</Text>
-                                            </Pressable>
-                                            <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
-                                                <Text style={styles.declineBtnText}>{processingId === item.id ? "…" : "Decline"}</Text>
-                                            </Pressable>
+                                        <LinearGradient
+                                            colors={[colors.accentStart, colors.accentEnd]}
+                                            start={{ x: 0, y: 0 }}
+                                            end={{ x: 1, y: 1 }}
+                                            style={styles.iconBadge}
+                                        >
+                                            <Ionicons name="mail" size={18} color="#fff" />
+                                        </LinearGradient>
+                                        <View style={styles.cardBody}>
+                                            <Text style={styles.cardText}>
+                                                <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
+                                                <Text style={styles.bold}>{item.serverName}</Text>
+                                            </Text>
+                                            <View style={styles.actions}>
+                                                <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
+                                                    {isBusy ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="checkmark" size={16} color="#fff" />}
+                                                    <Text style={styles.acceptBtnText}>Accept</Text>
+                                                </Pressable>
+                                                <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
+                                                    <Ionicons name="close" size={16} color={colors.textSecondary} />
+                                                    <Text style={styles.declineBtnText}>Decline</Text>
+                                                </Pressable>
+                                            </View>
                                         </View>
                                     </View>
                                 );
@@ -112,21 +136,26 @@ export default function NotificationsScreen({ navigation }) {
                                 const wasBanned = item.action === "banned";
                                 return (
                                     <View style={[styles.card, styles.dangerCard]}>
-                                        <Text style={styles.cardText}>
-                                            You were {wasBanned ? "banned from" : "kicked from"}{" "}
-                                            <Text style={styles.bold}>{item.serverName}</Text>
-                                        </Text>
-                                        <Text style={styles.mentionBody}>
-                                            {wasBanned
-                                                ? "You can't rejoin until you're unbanned."
-                                                : "You can rejoin with a new invite."}
-                                        </Text>
+                                        <View style={[styles.iconBadge, styles.iconBadgeDanger]}>
+                                            <Ionicons name={wasBanned ? "lock-closed" : "exit-outline"} size={18} color={colors.danger} />
+                                        </View>
+                                        <View style={styles.cardBody}>
+                                            <Text style={styles.cardText}>
+                                                You were {wasBanned ? "banned from" : "kicked from"}{" "}
+                                                <Text style={styles.bold}>{item.serverName}</Text>
+                                            </Text>
+                                            <Text style={styles.mentionBody}>
+                                                {wasBanned
+                                                    ? "You can't rejoin until you're unbanned."
+                                                    : "You can rejoin with a new invite."}
+                                            </Text>
+                                        </View>
                                     </View>
                                 );
                             }
                             return (
                                 <Pressable
-                                    style={styles.card}
+                                    style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
                                     onPress={() =>
                                         navigation.navigate("Servers", {
                                             screen: "Chat",
@@ -134,10 +163,15 @@ export default function NotificationsScreen({ navigation }) {
                                         })
                                     }
                                 >
-                                    <Text style={styles.cardText}>
-                                        <Text style={styles.bold}>{item.authorName}</Text> mentioned you
-                                    </Text>
-                                    <Text style={styles.mentionBody} numberOfLines={2}>{item.content}</Text>
+                                    <View style={[styles.iconBadge, styles.iconBadgeMention]}>
+                                        <Ionicons name="at" size={18} color={colors.accentStart} />
+                                    </View>
+                                    <View style={styles.cardBody}>
+                                        <Text style={styles.cardText}>
+                                            <Text style={styles.bold}>{item.authorName}</Text> mentioned you
+                                        </Text>
+                                        <Text style={styles.mentionBody} numberOfLines={2}>{item.content}</Text>
+                                    </View>
                                 </Pressable>
                             );
                         }}
@@ -150,27 +184,72 @@ export default function NotificationsScreen({ navigation }) {
 
 const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
-    header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
-    eyebrow: { color: colors.accentEnd, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 },
-    title: { color: colors.text, fontSize: 24, fontWeight: "800", marginTop: 2 },
-    list: { padding: 14, gap: 10 },
+    list: { padding: 16, gap: 12 },
     card: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 12,
         backgroundColor: colors.bgSidebar,
         borderWidth: 1,
-        borderColor: colors.accentStart + "55",
-        borderRadius: 16,
+        borderColor: colors.border,
+        borderRadius: 18,
         padding: 14,
-        gap: 10,
+        shadowColor: "#000",
+        shadowOpacity: 0.06,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 1,
     },
-    dangerCard: { borderColor: colors.danger + "77" },
-    cardText: { color: colors.textBody, fontSize: 13, lineHeight: 18 },
-    mentionBody: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
-    bold: { fontWeight: "700", color: colors.text },
-    actions: { flexDirection: "row", gap: 8 },
-    acceptBtn: { backgroundColor: colors.accentStart, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
-    acceptBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-    declineBtn: { backgroundColor: colors.bgInput, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
-    declineBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
-    empty: { color: colors.textMuted, fontSize: 13, padding: 12 },
+    cardPressed: { backgroundColor: colors.bgInput },
+    dangerCard: { borderColor: colors.danger + "44" },
+    cardBody: { flex: 1, gap: 4 },
+    iconBadge: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    iconBadgeDanger: { backgroundColor: colors.danger + "1c" },
+    iconBadgeMention: { backgroundColor: colors.accentStart + "1c" },
+    cardText: { color: colors.textBody, fontSize: 13.5, lineHeight: 19 },
+    mentionBody: { color: colors.textMuted, fontSize: 12.5, lineHeight: 17, marginTop: 1 },
+    bold: { fontFamily: fonts.semibold, color: colors.text },
+    actions: { flexDirection: "row", gap: 8, marginTop: 8 },
+    acceptBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        backgroundColor: colors.accentStart,
+        borderRadius: 10,
+        paddingHorizontal: 13,
+        paddingVertical: 8,
+        shadowColor: colors.accentStart,
+        shadowOpacity: 0.3,
+        shadowRadius: 5,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 2,
+    },
+    acceptBtnText: { color: "#fff", fontSize: 12.5, fontFamily: fonts.semibold },
+    declineBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        backgroundColor: colors.bgInput,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 10,
+        paddingHorizontal: 13,
+        paddingVertical: 8,
+    },
+    declineBtnText: { color: colors.textSecondary, fontSize: 12.5, fontFamily: fonts.semibold },
+    emptyState: { alignItems: "center", paddingTop: 64, paddingHorizontal: 30, gap: 6 },
+    emptyIconWrap: {
+        width: 56, height: 56, borderRadius: 28,
+        backgroundColor: colors.bgSidebar, borderWidth: 1, borderColor: colors.border,
+        alignItems: "center", justifyContent: "center", marginBottom: 6,
+    },
+    emptyTitle: { color: colors.text, fontSize: 15, fontFamily: fonts.semibold },
+    empty: { color: colors.textMuted, fontSize: 13, textAlign: "center" },
     error: { color: colors.danger, padding: 12, fontSize: 13 },
 });
