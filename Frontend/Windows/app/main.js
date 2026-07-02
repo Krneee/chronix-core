@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, session, ipcMain, shell, Menu } = require("electron");
 const path = require("path");
 const http = require("http");
 
@@ -28,6 +28,16 @@ function createWindow() {
             // bridge) load in that subframe too, not just the outer shell window.
             nodeIntegrationInSubFrames: true,
         },
+    });
+
+    // Electron shows no context menu by default. Right-clicking an attachment
+    // image (rendered by compose.js as <img src="data:...">) offers a native
+    // "Save image as..." — everything else (text, buttons, ...) stays silent.
+    win.webContents.on("context-menu", (_event, params) => {
+        if (params.mediaType !== "image" || !params.srcURL) return;
+        Menu.buildFromTemplate([
+            { label: "Bild speichern unter…", click: () => win.webContents.downloadURL(params.srcURL) },
+        ]).popup({ window: win });
     });
 
     win.loadFile("shell.html");
@@ -160,6 +170,15 @@ app.whenReady().then(() => {
     // the whole check, so we grant all permissions for this local desktop app.
     session.defaultSession.setPermissionCheckHandler(() => true);
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(true));
+
+    // Attachment images are data: URLs, which carry no filename, so Chromium's
+    // download manager defaults to something like "download.png" — give it a
+    // slightly friendlier name instead.
+    session.defaultSession.on("will-download", (_event, item) => {
+        if (!/^download(\.\w+)?$/i.test(item.getFilename())) return;
+        const ext = (item.getMimeType() || "").split("/").pop() || "png";
+        item.setSaveDialogOptions({ defaultPath: `chronix-bild-${Date.now()}.${ext}` });
+    });
 
     ipcMain.handle("oauth-authorize", (_event, { provider, clientId, codeChallenge, state }) => {
         if (provider === "google") return runGoogleAuth(clientId, codeChallenge, state);

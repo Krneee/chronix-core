@@ -56,6 +56,30 @@
         });
     }
 
+    // Windows' native file dialog leaves File.type empty for some images (odd
+    // extensions, network paths, ...), which used to make them fall back to the
+    // generic file chip instead of previewing inline. Guess from the extension
+    // as a fallback, both when picking a file and when rendering one back.
+    const IMAGE_EXTENSION_MIME_TYPES = {
+        jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif",
+        webp: "image/webp", bmp: "image/bmp", svg: "image/svg+xml",
+    };
+    function guessImageMimeType(fileName) {
+        const ext = (fileName || "").split(".").pop().toLowerCase();
+        return IMAGE_EXTENSION_MIME_TYPES[ext] || null;
+    }
+
+    // iPhones send photos as HEIC/HEIF, which Chromium can't decode at all (not
+    // a MIME-detection gap like the ones above — there's just no built-in
+    // decoder). heic2any (bundled, WASM-based, no network calls) converts it to
+    // a JPEG before we ever build the data URL, so recipients can actually see it.
+    const HEIC_EXTENSIONS = ["heic", "heif"];
+    const HEIC_MIME_TYPES = ["image/heic", "image/heif", "image/heic-sequence", "image/heif-sequence"];
+    function isHeicFile(file) {
+        const ext = (file.name || "").split(".").pop().toLowerCase();
+        return HEIC_EXTENSIONS.includes(ext) || HEIC_MIME_TYPES.includes((file.type || "").toLowerCase());
+    }
+
     // Wire a "+" button to a hidden file input. On pick, validate the size and
     // hand the file back as { fileName, mimeType, fileSize, dataUrl }.
     function attachFileButton(button, onFile) {
@@ -66,23 +90,117 @@
         document.body.appendChild(fileInput);
 
         button.addEventListener("click", () => { fileInput.value = ""; fileInput.click(); });
-        fileInput.addEventListener("change", () => {
-            const file = fileInput.files && fileInput.files[0];
+        fileInput.addEventListener("change", async () => {
+            let file = fileInput.files && fileInput.files[0];
             if (!file) return;
             if (file.size > MAX_BYTES) {
                 alert(`"${file.name}" ist zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
                 return;
             }
+
+            if (isHeicFile(file) && window.heic2any) {
+                const prevTitle = button.title;
+                button.disabled = true;
+                button.title = "Bild wird konvertiert…";
+                try {
+                    const converted = await window.heic2any({ blob: file, toType: "image/jpeg", quality: 0.85 });
+                    const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
+                    const newName = file.name.replace(/\.(heic|heif)$/i, "") + ".jpg";
+                    file = new File([jpegBlob], newName, { type: "image/jpeg" });
+                } catch (err) {
+                    alert(`"${file.name}" konnte nicht konvertiert werden: ${(err && err.message) || err}`);
+                    return;
+                } finally {
+                    button.disabled = false;
+                    button.title = prevTitle;
+                }
+                if (file.size > MAX_BYTES) {
+                    alert(`"${file.name}" ist nach der Konvertierung zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+                    return;
+                }
+            }
+
             const reader = new FileReader();
             reader.onload = () => onFile({
                 fileName: file.name,
-                mimeType: file.type || "application/octet-stream",
+                mimeType: file.type || guessImageMimeType(file.name) || "application/octet-stream",
                 fileSize: file.size,
                 dataUrl: reader.result,
             });
             reader.onerror = () => alert("Datei konnte nicht gelesen werden.");
             reader.readAsDataURL(file);
         });
+    }
+
+    // ── Image lightbox ───────────────────────────────────────────────────────
+    // A single overlay reused for every image click, styled via its own
+    // injected stylesheet (same self-contained pattern as callui.js).
+    let lightbox = null;
+
+    function injectLightboxStyles() {
+        if (document.getElementById("chronix-lightbox-styles")) return;
+        const style = document.createElement("style");
+        style.id = "chronix-lightbox-styles";
+        style.textContent = `
+            #chronix-image-lightbox {
+                position: fixed; inset: 0; z-index: 6000; display: none;
+                align-items: center; justify-content: center;
+                background: rgba(8, 9, 14, 0.88);
+                cursor: zoom-out;
+                animation: chronix-lightbox-in 0.15s ease;
+            }
+            @keyframes chronix-lightbox-in { from { opacity: 0; } to { opacity: 1; } }
+            #chronix-image-lightbox img {
+                max-width: 90vw; max-height: 88vh;
+                border-radius: 8px;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+                cursor: default;
+            }
+            #chronix-image-lightbox .chronix-lightbox-close {
+                position: absolute; top: 18px; right: 22px;
+                background: none; border: none; color: #fff;
+                font-size: 28px; line-height: 1; cursor: pointer;
+                opacity: 0.85;
+            }
+            #chronix-image-lightbox .chronix-lightbox-close:hover { opacity: 1; }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function ensureLightbox() {
+        if (lightbox) return lightbox;
+        injectLightboxStyles();
+
+        lightbox = document.createElement("div");
+        lightbox.id = "chronix-image-lightbox";
+
+        const img = document.createElement("img");
+        const closeBtn = document.createElement("button");
+        closeBtn.className = "chronix-lightbox-close";
+        closeBtn.title = "Schließen (ESC)";
+        closeBtn.textContent = "✕";
+
+        lightbox.append(img, closeBtn);
+        document.body.appendChild(lightbox);
+        lightbox._img = img;
+
+        // Click the backdrop (not the image itself) or the ✕ to close.
+        lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+        closeBtn.addEventListener("click", closeLightbox);
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
+
+        return lightbox;
+    }
+
+    function openLightbox(url, fileName) {
+        const overlay = ensureLightbox();
+        overlay._img.src = url;
+        overlay._img.alt = fileName || "";
+        overlay.style.display = "flex";
+    }
+
+    function closeLightbox() {
+        if (lightbox) lightbox.style.display = "none";
     }
 
     function formatSize(bytes) {
@@ -99,13 +217,14 @@
         attachments.forEach((a) => {
             const url = a.fileUrl || a.dataUrl;
             if (!url) return;
-            if ((a.mimeType || "").startsWith("image/")) {
+            const isImage = (a.mimeType || "").startsWith("image/") || !!guessImageMimeType(a.fileName);
+            if (isImage) {
                 const img = document.createElement("img");
                 img.className = "attachment-image";
                 img.src = url;
                 img.alt = a.fileName || "";
                 img.title = a.fileName || "";
-                img.addEventListener("click", () => window.open(url, "_blank"));
+                img.addEventListener("click", () => openLightbox(url, a.fileName));
                 container.appendChild(img);
             } else {
                 const link = document.createElement("a");
