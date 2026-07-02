@@ -120,6 +120,8 @@
             "notif.generic": "Notification",
             "notif.friendRequestText": "sent you a friend request",
             "notif.friendRequestLabel": "Friend Request",
+            "notif.serverInviteText": "invited you to \"{server}\"",
+            "notif.serverInviteLabel": "Server Invite: {server}",
 
             "toast.nowOwnerBody": "You are now the owner of this server.",
             "toast.bannedBody": "You have been banned from this server.",
@@ -363,6 +365,8 @@
             "notif.generic": "Benachrichtigung",
             "notif.friendRequestText": "hat dir eine Freundschaftsanfrage gesendet",
             "notif.friendRequestLabel": "Freundschaftsanfrage",
+            "notif.serverInviteText": "hat dich zu \"{server}\" eingeladen",
+            "notif.serverInviteLabel": "Server-Einladung: {server}",
 
             "toast.nowOwnerBody": "Du bist jetzt der Owner dieses Servers.",
             "toast.bannedBody": "Du wurdest von diesem Server gebannt.",

@@ -296,6 +296,25 @@ function getMsgHub() {
         }
     });
 
+    // A server invite was sent to us — refresh the sidebar list live instead of
+    // only picking it up on the next reload, and surface it the same way a
+    // friend request is (toast + inbox item).
+    msgHub.on("ServerInviteReceived", (n) => {
+        if (!n) return;
+        loadReceivedInvites();
+        if (window.chronixNotify) {
+            chronixNotify({
+                title: n.creatorName,
+                text: t("notif.serverInviteText", { server: n.serverName }),
+                avatarName: n.creatorName,
+                onClick: () => {},
+            });
+        }
+        if (window.ChronixInbox) {
+            ChronixInbox.addItem({ authorName: n.creatorName, label: t("notif.serverInviteLabel", { server: n.serverName }), time: n.createdAt, onClick: () => {} });
+        }
+    });
+
     // Incoming 1:1/group calls can arrive while we're on the server view (not in
     // any DM). Show the ringing card here too; on accept we hand off to the DM
     // page, which has the full WebRTC machinery to actually join the call.
@@ -1187,22 +1206,26 @@ async function loadReceivedInvites() {
         invites.forEach((inv) => {
             const box = document.createElement("div");
             box.className = "invite-banner";
-            box.style.cssText = "background:#23314a;color:#fff;padding:8px 12px;border-radius:8px;margin-bottom:8px;font-size:13px;";
+            box.style.cssText = "background:var(--bg-elevated);border:1px solid var(--surface-soft);color:var(--text);padding:8px 12px;border-radius:8px;margin-bottom:8px;font-size:13px;";
             box.innerHTML = `<div style="margin-bottom:6px;"><strong>${escapeHtml(inv.creatorName)}</strong> invited you to <strong>${escapeHtml(inv.serverName)}</strong></div>`;
+
+            const actions = document.createElement("div");
+            actions.style.cssText = "display:flex; gap:6px;";
 
             const accept = document.createElement("button");
             accept.className = "add-friend-submit";
-            accept.style.marginRight = "6px";
             accept.textContent = "Accept";
             accept.addEventListener("click", () => acceptServerInvite(inv.id));
 
             const decline = document.createElement("button");
-            decline.className = "friend-action-btn decline";
+            decline.className = "btn-danger-outline";
             decline.textContent = "Decline";
             decline.addEventListener("click", () => declineServerInvite(inv.id));
 
-            box.appendChild(accept);
-            box.appendChild(decline);
+            actions.appendChild(accept);
+            actions.appendChild(decline);
+
+            box.appendChild(actions);
             el.appendChild(box);
         });
     } catch (err) {
