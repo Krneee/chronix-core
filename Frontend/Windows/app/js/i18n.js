@@ -92,6 +92,9 @@
             "dm.selectFriends": "Select friends",
             "dm.selectFriendHint": "Select a friend to start chatting.",
             "dm.groupNameOptional": "Group name (optional)",
+            "dm.groupPicture": "Group picture",
+            "dm.changePicture": "Change picture",
+            "error.couldNotUpdateGroup": "Could not update group: {message}",
 
             "roles.tabRoles": "Roles",
             "roles.tabMembers": "Members",
@@ -332,6 +335,9 @@
             "dm.selectFriends": "Freunde auswählen",
             "dm.selectFriendHint": "Wähle einen Freund aus, um zu chatten.",
             "dm.groupNameOptional": "Gruppenname (optional)",
+            "dm.groupPicture": "Gruppenbild",
+            "dm.changePicture": "Bild ändern",
+            "error.couldNotUpdateGroup": "Konnte Gruppe nicht aktualisieren: {message}",
 
             "roles.tabRoles": "Rollen",
             "roles.tabMembers": "Mitglieder",

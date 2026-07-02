@@ -201,11 +201,33 @@
 
 </div>
 
+<!-- Right-click menu on a group chat in the rail -->
+<div id="dm-rail-context-menu" style="display:none; position:fixed; min-width:190px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:1100; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+    <div id="dm-rail-ctx-change-picture" class="ctx-menu-item">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
+        <span data-i18n="dm.changePicture">Change picture</span>
+    </div>
+    <div id="dm-rail-ctx-leave-group" class="ctx-menu-item" style="color:#ff6b6b;">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
+        <span data-i18n="dm.leaveGroup">Leave group</span>
+    </div>
+</div>
+<input id="dm-rail-icon-file" type="file" accept="image/*" style="display:none;" />
+
 <!-- Reusable friend picker: create a group, add a member, or invite someone to a call -->
 <div id="friend-picker-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1300; align-items:center; justify-content:center;">
     <div style="background:#1f2233; padding:24px; border-radius:12px; width:340px; max-height:75vh; display:flex; flex-direction:column; color:#fff;">
         <h3 id="friend-picker-title" style="margin:0 0 6px;" data-i18n="dm.selectFriends">Select friends</h3>
         <div id="friend-picker-hint" style="font-size:12px; color:#8a93a6; margin-bottom:10px;"></div>
+        <div id="friend-picker-icon-row" style="display:none; align-items:center; gap:10px; margin-bottom:10px;">
+            <div class="avatar" id="friend-picker-icon-preview" data-color="3" style="width:48px; height:48px; font-size:16px; flex-shrink:0;">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+            </div>
+            <label class="btn-secondary" style="cursor:pointer; font-size:12px; padding:6px 10px;">
+                <span data-i18n="dm.groupPicture">Group picture</span>
+                <input id="friend-picker-icon-file" type="file" accept="image/*" style="display:none;" />
+            </label>
+        </div>
         <input id="friend-picker-group-name" type="text" placeholder="Group name (optional)" data-i18n-placeholder="dm.groupNameOptional" maxlength="100"
                style="display:none; width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box; margin-bottom:10px;" />
         <div id="friend-picker-list" style="overflow:auto; flex:1; margin-bottom:10px; min-height:40px;"></div>

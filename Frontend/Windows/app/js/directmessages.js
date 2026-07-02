@@ -215,7 +215,13 @@ function renderDmRail() {
         el.className = "avatar" + (f.friend.id === activeFriendId ? " active" : "");
         el.dataset.color = "1";
         el.title = name;
-        el.textContent = initials(name);
+        if (f.friend.avatarUrl) {
+            el.style.backgroundImage = `url("${f.friend.avatarUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+        } else {
+            el.textContent = initials(name);
+        }
         el.addEventListener("click", () => selectFriend(f.friend.id));
         dmRailItemsEl.appendChild(el);
     });
@@ -226,11 +232,63 @@ function renderDmRail() {
         el.className = "avatar" + (!activeFriendId && c.id === activeConversationId ? " active" : "");
         el.dataset.color = "3";
         el.title = name;
-        el.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>`;
+        if (c.iconUrl) {
+            el.style.backgroundImage = `url("${c.iconUrl}")`;
+            el.style.backgroundSize = "cover";
+            el.style.backgroundPosition = "center";
+        } else {
+            el.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>`;
+        }
         el.addEventListener("click", () => selectConversation(c.id));
+        el.addEventListener("contextmenu", (e) => showDmRailContextMenu(e, c.id));
         dmRailItemsEl.appendChild(el);
     });
 }
+
+// ── Right-click menu on a group avatar in the rail ───────────────────────────
+let dmRailContextConversationId = null;
+
+function showDmRailContextMenu(e, conversationId) {
+    e.preventDefault();
+    dmRailContextConversationId = conversationId;
+    const menu = document.getElementById("dm-rail-context-menu");
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    menu.style.display = "block";
+}
+
+function closeDmRailContextMenu() {
+    document.getElementById("dm-rail-context-menu").style.display = "none";
+}
+
+document.addEventListener("click", closeDmRailContextMenu);
+
+document.getElementById("dm-rail-ctx-leave-group").addEventListener("click", () => {
+    closeDmRailContextMenu();
+    if (dmRailContextConversationId) leaveGroup(dmRailContextConversationId);
+});
+
+document.getElementById("dm-rail-ctx-change-picture").addEventListener("click", () => {
+    closeDmRailContextMenu();
+    if (dmRailContextConversationId) document.getElementById("dm-rail-icon-file").click();
+});
+
+document.getElementById("dm-rail-icon-file").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    const conversationId = dmRailContextConversationId;
+    e.target.value = "";
+    if (!file || !conversationId) return;
+    try {
+        const iconUrl = await fileToIconDataUrl(file);
+        const updated = await api.put(`/dm/conversations/${conversationId}`, { iconUrl });
+        const idx = conversations.findIndex((c) => c.id === updated.id);
+        if (idx >= 0) conversations[idx] = updated;
+        if (activeConversationId === updated.id) activeConversation = updated;
+        renderDmRail();
+    } catch (err) {
+        alert(t("error.couldNotUpdateGroup", { message: err.message }));
+    }
+});
 
 // ── Message rendering ──────────────────────────────────────────────────────
 
@@ -429,6 +487,17 @@ function getHubConnection() {
         if (idx >= 0) conversations[idx] = updated; else conversations.push(updated);
         renderDmRail();
         if (activeConversationId === updated.id) selectConversation(updated.id);
+    });
+    // A group's name/picture changed (ours or another member's edit) — just
+    // refresh the rail + header text, no need to reload message history.
+    hubConnection.on("ConversationUpdated", (updated) => {
+        const idx = conversations.findIndex((c) => c.id === updated.id);
+        if (idx >= 0) conversations[idx] = updated;
+        renderDmRail();
+        if (activeConversationId === updated.id) {
+            activeConversation = updated;
+            chatTitleEl.textContent = conversationDisplayName(updated);
+        }
     });
     // We were just added to a brand-new (or existing) group conversation.
     hubConnection.on("AddedToConversation", (convo) => {
@@ -700,13 +769,13 @@ async function blockCurrentDmFriend() {
     }
 }
 
-// Leaves the currently open group — it just disappears from your own DM rail;
-// everyone else keeps the conversation as it was.
-async function leaveCurrentGroup() {
-    closeDmOptionsMenu();
-    if (!activeConversation || !activeConversation.isGroup) return;
-    const conversationId = activeConversation.id;
-    const name = conversationDisplayName(activeConversation);
+// Leaves a group — it just disappears from your own DM rail; everyone else
+// keeps the conversation as it was. `conversationId` doesn't have to be the
+// currently open conversation (e.g. right-clicking a group in the rail).
+async function leaveGroup(conversationId) {
+    const convo = conversations.find((c) => c.id === conversationId);
+    if (!convo || !convo.isGroup) return;
+    const name = conversationDisplayName(convo);
     if (!confirm(t("confirm.leaveGroup", { name }))) return;
 
     if (callConversationId === conversationId) endCall();
@@ -721,16 +790,25 @@ async function leaveCurrentGroup() {
     conversations = conversations.filter((c) => c.id !== conversationId);
     try { await getHubConnection().invoke("LeaveConversation", String(conversationId)); } catch (_) {}
 
-    activeConversation = null;
-    activeConversationId = null;
-    activeFriendId = null;
-    chatTitleEl.textContent = "Direct Messages";
-    chatSubtitleEl.textContent = "Select a friend to start chatting.";
-    messagesEl.innerHTML = "";
-    renderedIds.clear();
-    document.getElementById("dm-add-member-btn").style.display = "none";
-    document.getElementById("dm-leave-group-btn").style.display = "none";
+    if (activeConversationId === conversationId) {
+        activeConversation = null;
+        activeConversationId = null;
+        activeFriendId = null;
+        chatTitleEl.textContent = t("dm.title");
+        chatSubtitleEl.textContent = t("dm.selectFriendHint");
+        messagesEl.innerHTML = "";
+        renderedIds.clear();
+        document.getElementById("dm-add-member-btn").style.display = "none";
+        document.getElementById("dm-leave-group-btn").style.display = "none";
+    }
     renderDmRail();
+}
+
+// Leaves the currently open group (from the dm-options-menu ⋯ button).
+async function leaveCurrentGroup() {
+    closeDmOptionsMenu();
+    if (!activeConversation || !activeConversation.isGroup) return;
+    await leaveGroup(activeConversation.id);
 }
 
 document.getElementById("dm-options-btn").addEventListener("click", toggleDmOptionsMenu);
@@ -1173,11 +1251,37 @@ document.getElementById("dm-call-invite-btn").addEventListener("click", () => {
     });
 });
 
+// Resizes a picked image to a small data URL — same pipeline as server icons
+// (renderer.js's fileToIconDataUrl), duplicated here since this page doesn't
+// share a module with the server view for it.
+function fileToIconDataUrl(file, maxSize = 128) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
 // ── Reusable friend picker (group creation, adding a member, inviting to a call) ──
 let friendPickerState = null;
 
 function openFriendPicker({ title, hint = "", candidates, multi = true, showGroupName = false, submitLabel = "OK", onSubmit }) {
-    friendPickerState = { onSubmit, selected: new Set() };
+    friendPickerState = { onSubmit, selected: new Set(), iconDataUrl: null };
 
     document.getElementById("friend-picker-title").textContent = title;
     document.getElementById("friend-picker-hint").textContent = hint;
@@ -1187,6 +1291,13 @@ function openFriendPicker({ title, hint = "", candidates, multi = true, showGrou
     const groupNameInput = document.getElementById("friend-picker-group-name");
     groupNameInput.style.display = showGroupName ? "block" : "none";
     groupNameInput.value = "";
+
+    const iconRow = document.getElementById("friend-picker-icon-row");
+    const iconPreview = document.getElementById("friend-picker-icon-preview");
+    const iconFile = document.getElementById("friend-picker-icon-file");
+    iconRow.style.display = showGroupName ? "flex" : "none";
+    iconPreview.style.backgroundImage = "";
+    iconFile.value = "";
 
     const listEl = document.getElementById("friend-picker-list");
     listEl.innerHTML = "";
@@ -1224,6 +1335,18 @@ function closeFriendPicker() {
 }
 
 document.getElementById("friend-picker-cancel").addEventListener("click", closeFriendPicker);
+document.getElementById("friend-picker-icon-file").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file || !friendPickerState) return;
+    try {
+        const dataUrl = await fileToIconDataUrl(file);
+        friendPickerState.iconDataUrl = dataUrl;
+        const preview = document.getElementById("friend-picker-icon-preview");
+        preview.style.backgroundImage = `url("${dataUrl}")`;
+        preview.style.backgroundSize = "cover";
+        preview.style.backgroundPosition = "center";
+    } catch (_) { /* leave the previous preview/selection untouched */ }
+});
 document.getElementById("friend-picker-submit").addEventListener("click", async () => {
     if (!friendPickerState) return;
     const errEl = document.getElementById("friend-picker-error");
@@ -1231,7 +1354,7 @@ document.getElementById("friend-picker-submit").addEventListener("click", async 
     if (selectedIds.length === 0) { errEl.textContent = t("error.selectAtLeastOne"); return; }
     const groupName = document.getElementById("friend-picker-group-name").value.trim() || null;
     try {
-        await friendPickerState.onSubmit(selectedIds, groupName);
+        await friendPickerState.onSubmit(selectedIds, groupName, friendPickerState.iconDataUrl);
         closeFriendPicker();
     } catch (err) {
         errEl.textContent = err.message;
@@ -1248,8 +1371,8 @@ document.getElementById("add-group-btn").addEventListener("click", () => {
         multi: true,
         showGroupName: true,
         submitLabel: t("common.create"),
-        onSubmit: async (memberIds, groupName) => {
-            const convo = await api.post("/dm/conversations", { isGroup: true, memberIds, groupName });
+        onSubmit: async (memberIds, groupName, iconUrl) => {
+            const convo = await api.post("/dm/conversations", { isGroup: true, memberIds, groupName, iconUrl });
             if (!conversations.some((c) => c.id === convo.id)) conversations.push(convo);
             renderDmRail();
             await selectConversation(convo.id);
