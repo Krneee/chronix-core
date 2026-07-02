@@ -175,6 +175,11 @@ public class Program
 
 
         app.UseCors("FrontendDev");
+        // wwwroot/uploads is otherwise only created lazily on the first image
+        // attachment upload (see AttachmentStorage) — ensuring it exists here
+        // means app.WebRootFileProvider is never resolving against a missing
+        // directory, regardless of hosting environment quirks.
+        Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads"));
         // Serves wwwroot/uploads/* — where message/DM image attachments now
         // live on disk instead of being inlined as base64 in the DB (see
         // AttachmentStorage). No auth on this: attachment URLs act as
