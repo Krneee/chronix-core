@@ -105,7 +105,7 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
             foreach (var a in req.Attachments)
                 db.MessageAttachments.Add(new MessageAttachment
                 {
-                    MessageId = message.Id, FileName = a.FileName, FileUrl = a.DataUrl,
+                    MessageId = message.Id, FileName = a.FileName, FileUrl = AttachmentStorage.Save(Request, a.DataUrl, a.FileName),
                     FileSize = a.FileSize, MimeType = a.MimeType
                 });
             await db.SaveChangesAsync();
@@ -230,6 +230,37 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
 
         await hub.Clients.Group(channelId.ToString())
                  .SendAsync("MessageDeleted", new { id, channelId });
+
+        return NoContent();
+    }
+
+    // ── DELETE /api/messages/channel/{channelId} ──────────────────────────────
+    // Wipes the entire message history for a channel — every message and its
+    // attachments/reactions, for every member. Unlike single-message delete,
+    // authorship doesn't matter here: this always requires DeleteMessages
+    // since it's destructive for the whole channel, not just the caller's own
+    // messages. Also the practical fix for a channel whose history has grown
+    // heavy with old base64-inlined image attachments (see AttachmentStorage) —
+    // clearing it is the only way to shrink an already-bloated history since
+    // that migration isn't retroactive.
+    [HttpDelete("channel/{channelId:int}")]
+    public async Task<IActionResult> ClearChannelMessages(int channelId)
+    {
+        var channel = await db.Channels.FindAsync(channelId);
+        if (channel is null) return NotFound();
+
+        var userId = User.GetUserId();
+        if (!await db.HasPermissionAsync(channel.ServerId, userId, Permissions.DeleteMessages))
+            return Forbid();
+
+        // ExecuteDeleteAsync issues a direct SQL DELETE instead of loading
+        // every row (and its potentially-huge attachment payloads) into
+        // memory first — attachments/reactions cascade at the DB level the
+        // same way they already do for the single-message delete above.
+        await db.Messages.Where(m => m.ChannelId == channelId).ExecuteDeleteAsync();
+
+        await hub.Clients.Group(channelId.ToString())
+                 .SendAsync("ChannelCleared", new { channelId });
 
         return NoContent();
     }

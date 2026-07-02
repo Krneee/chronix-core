@@ -175,6 +175,12 @@ public class Program
 
 
         app.UseCors("FrontendDev");
+        // Serves wwwroot/uploads/* — where message/DM image attachments now
+        // live on disk instead of being inlined as base64 in the DB (see
+        // AttachmentStorage). No auth on this: attachment URLs act as
+        // unguessable bearer links, same trust model as most chat apps' CDN
+        // links.
+        app.UseStaticFiles();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapHub<ChatHub>("/hubs/chat");
