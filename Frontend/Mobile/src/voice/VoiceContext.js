@@ -16,6 +16,25 @@ import { VOICE_ENGINE_BASE_URL, VOICE_ENGINE_HTML } from "./voiceEngineHtml";
 // more specific error.
 const ENGINE_EVENT_TIMEOUT_MS = 20000;
 
+// Android can NOT load the engine as inline html: react-native-webview's
+// `source={{ html, baseUrl }}` goes through loadDataWithBaseURL, which
+// Chromium commits browser-side as a data: URL. Only the renderer-side
+// document adopts the fake https baseUrl (which is why isSecureContext
+// reports true), but the browser-side media-permission pipeline sees the
+// data: scheme and silently DROPS the microphone request before it ever
+// reaches the Java onPermissionRequest handler — getUserMedia then hangs
+// forever, never resolving or rejecting (react-native-webview#2004; same
+// class of restriction Google documents for file:// URLs). iOS/WKWebView
+// has no such renderer/browser origin split, so inline html works there.
+//
+// Fix: on Android the engine page must be loaded from a real https URL.
+// For local testing: `node scripts/serve-voice-engine.mjs` + `npx ngrok
+// http 8788`, then paste the https URL here. For production this should
+// point at a permanently hosted copy (e.g. the backend, once it has TLS).
+// Empty string = fall back to inline html (Android voice will then hang;
+// iOS is unaffected either way).
+const ANDROID_VOICE_ENGINE_URL = "";
+
 const VoiceContext = createContext({
     currentChannelId: null,
     currentChannelName: null,
@@ -361,7 +380,18 @@ export function VoiceProvider({ children }) {
                 <WebView
                     ref={webviewRef}
                     originWhitelist={["*"]}
-                    source={{ html: VOICE_ENGINE_HTML, baseUrl: VOICE_ENGINE_BASE_URL }}
+                    source={
+                        Platform.OS === "android" && ANDROID_VOICE_ENGINE_URL
+                            ? {
+                                  uri: ANDROID_VOICE_ENGINE_URL,
+                                  // ngrok's free tier serves an HTML interstitial to
+                                  // browser user agents unless this header is present —
+                                  // without it the WebView would load the warning page
+                                  // instead of the engine. Harmless for other hosts.
+                                  headers: { "ngrok-skip-browser-warning": "1" },
+                              }
+                            : { html: VOICE_ENGINE_HTML, baseUrl: VOICE_ENGINE_BASE_URL }
+                    }
                     onMessage={handleWebViewMessage}
                     javaScriptEnabled
                     domStorageEnabled

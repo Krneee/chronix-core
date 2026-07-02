@@ -3,3 +3,6 @@ package-lock.json
 bin/
 obj/
 dist/
+.vs/
+.expo/
+.vite/
