@@ -21,7 +21,7 @@ import { channelsApi } from "../api/channels";
 import { friendshipsApi } from "../api/friendships";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
-import { pickImageAsDataUrl } from "../utils/pickImage";
+import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
 
 export default function ServerDetailScreen({ route, navigation }) {
     const { colors } = useTheme();
@@ -172,13 +172,34 @@ export default function ServerDetailScreen({ route, navigation }) {
         }
     };
 
-    const pickServerIcon = async () => {
-        const { dataUrl, error: pickError } = await pickImageAsDataUrl();
+    const applyServerIcon = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
         if (pickError) {
             Alert.alert("Could not pick image", pickError);
             return;
         }
         if (dataUrl) setEditIcon(dataUrl);
+    };
+
+    const pickServerIcon = () => {
+        const currentIcon = editIcon || server?.iconUrl;
+        Alert.alert("Server Icon", undefined, [
+            { text: "Take Photo", onPress: () => applyServerIcon("camera") },
+            { text: "Choose from Library", onPress: () => applyServerIcon("library") },
+            ...(currentIcon
+                ? [{ text: "Save Current Icon", onPress: () => saveServerIconToDevice(currentIcon) }]
+                : []),
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const saveServerIconToDevice = async (iconUrl) => {
+        const { error: saveError } = await downloadDataUrlImage(iconUrl);
+        if (saveError) {
+            Alert.alert("Could not save image", saveError);
+        } else {
+            Alert.alert("Saved", "Server icon saved to your photos.");
+        }
     };
 
     const saveServerSettings = async () => {

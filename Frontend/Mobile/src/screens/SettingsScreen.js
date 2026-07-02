@@ -1,4 +1,3 @@
-import * as ImagePicker from "expo-image-picker";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import Avatar from "../components/Avatar";
@@ -7,6 +6,7 @@ import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { fonts } from "../theme/theme";
 import { usersApi } from "../api/users";
+import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
 
 // Matches the UserStatus enum in the backend (Model/users.cs).
 // Offline is included here as a manual "appear offline" choice — picking it
@@ -144,34 +144,41 @@ export default function SettingsScreen() {
 
     const name = user?.displayName || user?.username || "";
 
-    const pickAvatar = async () => {
-        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) {
-            Alert.alert("Permission needed", "Allow photo library access to change your profile picture.");
+    const applyAvatar = async (source) => {
+        const { dataUrl, error: pickError } = await captureImageAsDataUrl(source);
+        if (pickError) {
+            Alert.alert("Could not update profile picture", pickError);
             return;
         }
-
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.7,
-            base64: true,
-        });
-        if (result.canceled) return;
-
-        const asset = result.assets[0];
-        if (!asset.base64) return;
+        if (!dataUrl) return;
 
         setIsUploadingAvatar(true);
         try {
-            const mime = asset.mimeType || "image/jpeg";
-            const avatarUrl = `data:${mime};base64,${asset.base64}`;
-            await updateUser({ avatarUrl });
+            await updateUser({ avatarUrl: dataUrl });
         } catch (err) {
             Alert.alert("Could not update profile picture", err.message);
         } finally {
             setIsUploadingAvatar(false);
+        }
+    };
+
+    const pickAvatar = () => {
+        Alert.alert("Profile Picture", undefined, [
+            { text: "Take Photo", onPress: () => applyAvatar("camera") },
+            { text: "Choose from Library", onPress: () => applyAvatar("library") },
+            ...(user?.avatarUrl
+                ? [{ text: "Save Current Picture", onPress: () => saveAvatarToDevice() }]
+                : []),
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const saveAvatarToDevice = async () => {
+        const { error: saveError } = await downloadDataUrlImage(user.avatarUrl);
+        if (saveError) {
+            Alert.alert("Could not save image", saveError);
+        } else {
+            Alert.alert("Saved", "Profile picture saved to your photos.");
         }
     };
 

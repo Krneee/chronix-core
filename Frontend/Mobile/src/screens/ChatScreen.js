@@ -26,7 +26,7 @@ import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
-import { pickImageAttachment } from "../utils/pickImage";
+import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage";
 
 // Matches an "@" plus whatever's been typed after it, only if it's the very
 // end of the text — that's the part we offer autocomplete suggestions for.
@@ -261,15 +261,33 @@ export default function ChatScreen({ route, navigation }) {
         typingTimeoutRef.current = setTimeout(stopTyping, 2000);
     };
 
-    // Opens the photo library and stashes the picked image as a pending
-    // attachment (shown as a preview above the input bar until sent).
-    const attachImage = async () => {
-        const { attachment, error: pickError } = await pickImageAttachment();
+    // Lets the user shoot a photo or pick one from the library, then stashes
+    // it as a pending attachment (shown as a preview above the input bar
+    // until sent).
+    const attachImage = () => {
+        Alert.alert("Add Image", undefined, [
+            { text: "Take Photo", onPress: () => pickAttachment("camera") },
+            { text: "Choose from Library", onPress: () => pickAttachment("library") },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const pickAttachment = async (source) => {
+        const { attachment, error: pickError } = await captureImageAttachment(source);
         if (pickError) {
             Alert.alert("Cannot attach image", pickError);
             return;
         }
         if (attachment) setPendingImage(attachment);
+    };
+
+    const downloadViewerImage = async () => {
+        const { error: saveError } = await downloadDataUrlImage(imageViewer);
+        if (saveError) {
+            Alert.alert("Could not save image", saveError);
+        } else {
+            Alert.alert("Saved", "Image saved to your photos.");
+        }
     };
 
     const send = async () => {
@@ -606,6 +624,11 @@ export default function ChatScreen({ route, navigation }) {
                     {imageViewer ? (
                         <Image source={{ uri: imageViewer }} style={styles.viewerImage} resizeMode="contain" />
                     ) : null}
+                    {imageViewer ? (
+                        <Pressable style={styles.viewerDownloadBtn} onPress={downloadViewerImage}>
+                            <Text style={styles.viewerDownloadBtnText}>Save to Photos</Text>
+                        </Pressable>
+                    ) : null}
                 </Pressable>
             </Modal>
         </KeyboardAvoidingView>
@@ -687,6 +710,15 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
     attachBtnText: { color: colors.text, fontSize: 24, lineHeight: 26 },
     viewerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center" },
     viewerImage: { width: "100%", height: "80%" },
+    viewerDownloadBtn: {
+        position: "absolute",
+        bottom: 40,
+        backgroundColor: colors.accentStart,
+        borderRadius: 20,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+    },
+    viewerDownloadBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
     inputBar: {
         flexDirection: "row",
         alignItems: "center",
