@@ -17,12 +17,14 @@ import Avatar from "../components/Avatar";
 import ScreenHeader from "../components/ScreenHeader";
 import { useAuth } from "../auth/AuthContext";
 import { serversApi, invitesApi } from "../api/servers";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { captureImageAsDataUrl } from "../utils/pickImage";
 
 export default function ServersScreen({ navigation }) {
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const { user } = useAuth();
     const { notification } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
@@ -73,10 +75,10 @@ export default function ServersScreen({ navigation }) {
     }, [notification]);
 
     const pickNewServerIcon = () => {
-        Alert.alert("Server Icon", undefined, [
-            { text: "Take Photo", onPress: () => applyNewServerIcon("camera") },
-            { text: "Choose from Library", onPress: () => applyNewServerIcon("library") },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("serversServerIconTitle"), undefined, [
+            { text: t("commonTakePhoto"), onPress: () => applyNewServerIcon("camera") },
+            { text: t("commonChooseFromLibrary"), onPress: () => applyNewServerIcon("library") },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -148,12 +150,12 @@ export default function ServersScreen({ navigation }) {
 
     const confirmLeaveServer = (server) => {
         Alert.alert(
-            "Leave server?",
-            `You'll need a new invite to rejoin "${server.name}".`,
+            t("serversLeaveTitle"),
+            t("serversLeaveBody", { name: server.name }),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Leave",
+                    text: t("serversLeave"),
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -172,10 +174,10 @@ export default function ServersScreen({ navigation }) {
     };
 
     const pickEditIcon = () => {
-        Alert.alert("Server Icon", undefined, [
-            { text: "Take Photo", onPress: () => applyEditIcon("camera") },
-            { text: "Choose from Library", onPress: () => applyEditIcon("library") },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("serversServerIconTitle"), undefined, [
+            { text: t("commonTakePhoto"), onPress: () => applyEditIcon("camera") },
+            { text: t("commonChooseFromLibrary"), onPress: () => applyEditIcon("library") },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -207,12 +209,12 @@ export default function ServersScreen({ navigation }) {
 
     const deleteServer = () => {
         Alert.alert(
-            "Delete server?",
-            `"${manageServer.name}" and all of its channels will be permanently deleted.`,
+            t("serversDeleteTitle"),
+            t("serversDeleteBody", { name: manageServer.name }),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Delete",
+                    text: t("commonDelete"),
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -231,11 +233,11 @@ export default function ServersScreen({ navigation }) {
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScreenHeader
-                eyebrow="Your space"
-                title="Servers"
+                eyebrow={t("serversEyebrow")}
+                title={t("serversTitle")}
                 right={
                     <Pressable style={styles.addBtn} onPress={() => setShowCreate((v) => !v)}>
-                        <Text style={styles.addBtnText}>{showCreate ? "Cancel" : "+ Create"}</Text>
+                        <Text style={styles.addBtnText}>{showCreate ? t("commonCancel") : t("serversCreate")}</Text>
                     </Pressable>
                 }
             />
@@ -245,18 +247,18 @@ export default function ServersScreen({ navigation }) {
                     <View style={styles.createRow}>
                         <Pressable style={styles.iconPicker} onPress={pickNewServerIcon}>
                             <Avatar name={newServerName || "?"} uri={newServerIcon} colorIndex={2} size={44} fontSize={16} />
-                            <Text style={styles.iconPickerLabel}>Icon</Text>
+                            <Text style={styles.iconPickerLabel}>{t("serversIcon")}</Text>
                         </Pressable>
                         <TextInput
                             style={styles.input}
-                            placeholder="Server name"
+                            placeholder={t("serversServerNamePlaceholder")}
                             placeholderTextColor={colors.textMuted}
                             value={newServerName}
                             onChangeText={setNewServerName}
                         />
                     </View>
                     <Pressable style={styles.submitBtn} onPress={createServer} disabled={isCreating}>
-                        {isCreating ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>Create</Text>}
+                        {isCreating ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>{t("commonCreate")}</Text>}
                     </Pressable>
                 </View>
             )}
@@ -278,15 +280,15 @@ export default function ServersScreen({ navigation }) {
                                 {invites.map((inv) => (
                                     <View key={inv.id} style={styles.inviteBanner}>
                                         <Text style={styles.inviteText}>
-                                            <Text style={{ fontWeight: "700", color: colors.text }}>{inv.creatorName}</Text> invited you to{" "}
+                                            <Text style={{ fontWeight: "700", color: colors.text }}>{inv.creatorName}</Text> {t("serversInvitedYouTo")}{" "}
                                             <Text style={{ fontWeight: "700", color: colors.text }}>{inv.serverName}</Text>
                                         </Text>
                                         <View style={styles.inviteActions}>
                                             <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(inv.id)} disabled={!!processingInviteId}>
-                                                <Text style={styles.acceptBtnText}>{processingInviteId === inv.id ? "…" : "Accept"}</Text>
+                                                <Text style={styles.acceptBtnText}>{processingInviteId === inv.id ? "…" : t("alertsAccept")}</Text>
                                             </Pressable>
                                             <Pressable style={styles.declineBtn} onPress={() => declineInvite(inv.id)} disabled={!!processingInviteId}>
-                                                <Text style={styles.declineBtnText}>{processingInviteId === inv.id ? "…" : "Decline"}</Text>
+                                                <Text style={styles.declineBtnText}>{processingInviteId === inv.id ? "…" : t("alertsDecline")}</Text>
                                             </Pressable>
                                         </View>
                                     </View>
@@ -294,7 +296,7 @@ export default function ServersScreen({ navigation }) {
                             </View>
                         ) : null
                     }
-                    ListEmptyComponent={<Text style={styles.empty}>No servers yet. Create one to get started.</Text>}
+                    ListEmptyComponent={<Text style={styles.empty}>{t("serversEmpty")}</Text>}
                     renderItem={({ item, index }) => (
                         <Pressable
                             style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
@@ -313,15 +315,15 @@ export default function ServersScreen({ navigation }) {
                             <View style={styles.cardBody}>
                                 <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
                                 <Text style={styles.cardSub} numberOfLines={2}>
-                                    {item.description || "Tap to open"}
+                                    {item.description || t("serversTapToOpen")}
                                 </Text>
                                 <View style={styles.cardFooter}>
                                     {item.ownerId === user?.id ? (
                                         <View style={styles.ownerChip}>
-                                            <Text style={styles.ownerChipText}>Owner</Text>
+                                            <Text style={styles.ownerChipText}>{t("serversOwner")}</Text>
                                         </View>
                                     ) : <View />}
-                                    <Text style={styles.cardHint}>{item.ownerId === user?.id ? "Hold to edit" : "Hold to leave"}</Text>
+                                    <Text style={styles.cardHint}>{item.ownerId === user?.id ? t("serversHoldToEdit") : t("serversHoldToLeave")}</Text>
                                 </View>
                             </View>
                         </Pressable>
@@ -332,13 +334,13 @@ export default function ServersScreen({ navigation }) {
             <Modal visible={!!manageServer} transparent animationType="fade" onRequestClose={() => setManageServer(null)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setManageServer(null)}>
                     <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
-                        <Text style={styles.modalTitle}>Edit Server</Text>
+                        <Text style={styles.modalTitle}>{t("serversEditServer")}</Text>
                         <View style={styles.editIconRow}>
                             <Pressable onPress={pickEditIcon}>
                                 <Avatar name={editName || "?"} uri={editIcon || manageServer?.iconUrl} colorIndex={3} size={56} fontSize={20} />
                             </Pressable>
                             <Pressable style={styles.changeIconBtn} onPress={pickEditIcon}>
-                                <Text style={styles.changeIconBtnText}>Change Icon</Text>
+                                <Text style={styles.changeIconBtnText}>{t("serversChangeIcon")}</Text>
                             </Pressable>
                         </View>
                         <TextInput
@@ -348,13 +350,13 @@ export default function ServersScreen({ navigation }) {
                             placeholderTextColor={colors.textMuted}
                         />
                         <Pressable style={styles.submitBtn} onPress={saveServerEdit} disabled={isSavingEdit}>
-                            {isSavingEdit ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>Save</Text>}
+                            {isSavingEdit ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>{t("commonSave")}</Text>}
                         </Pressable>
                         <Pressable style={styles.deleteBtn} onPress={deleteServer}>
-                            <Text style={styles.deleteBtnText}>Delete Server</Text>
+                            <Text style={styles.deleteBtnText}>{t("serversDeleteServer")}</Text>
                         </Pressable>
                         <Pressable style={styles.modalCloseBtn} onPress={() => setManageServer(null)}>
-                            <Text style={styles.modalCloseBtnText}>Cancel</Text>
+                            <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
                         </Pressable>
                     </Pressable>
                 </Pressable>

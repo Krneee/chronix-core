@@ -19,12 +19,14 @@ import { useAuth } from "../auth/AuthContext";
 import { serversApi } from "../api/servers";
 import { channelsApi } from "../api/channels";
 import { friendshipsApi } from "../api/friendships";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
 
 export default function ServerDetailScreen({ route, navigation }) {
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const { user } = useAuth();
     const { presence } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
@@ -77,7 +79,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                             onPress={() => navigation.navigate("Roles", { serverId })}
                             style={styles.headerBtn}
                         >
-                            <Text style={styles.headerBtnText}>Roles</Text>
+                            <Text style={styles.headerBtnText}>{t("serverDetailRoles")}</Text>
                         </Pressable>
                     ) : null}
                     {isOwner ? (
@@ -94,16 +96,16 @@ export default function ServerDetailScreen({ route, navigation }) {
                     ) : null}
                     {canBan ? (
                         <Pressable onPress={openBans} style={styles.headerBtn}>
-                            <Text style={styles.headerBtnText}>Banned</Text>
+                            <Text style={styles.headerBtnText}>{t("serverDetailBanned")}</Text>
                         </Pressable>
                     ) : null}
                     <Pressable onPress={() => setShowInvite(true)} style={styles.headerBtn}>
-                        <Text style={styles.headerBtnText}>Invite</Text>
+                        <Text style={styles.headerBtnText}>{t("commonInvite")}</Text>
                     </Pressable>
                 </View>
             ),
         });
-    }, [navigation, serverName, isOwner, canBan, server]);
+    }, [navigation, serverName, isOwner, canBan, server, t]);
 
     const load = useCallback(async () => {
         setIsLoading(true);
@@ -154,7 +156,7 @@ export default function ServerDetailScreen({ route, navigation }) {
             const data = await friendshipsApi.list();
             setFriends(data);
         } catch (err) {
-            setInviteStatus(`Error: ${err.message}`);
+            setInviteStatus(`${t("commonErrorPrefix")}${err.message}`);
         }
     };
 
@@ -166,9 +168,9 @@ export default function ServerDetailScreen({ route, navigation }) {
         setInviteStatus("");
         try {
             await serversApi.invite(serverId, friendUserId);
-            setInviteStatus("Invite sent!");
+            setInviteStatus(t("serverDetailInviteSent"));
         } catch (err) {
-            setInviteStatus(`Error: ${err.message}`);
+            setInviteStatus(`${t("commonErrorPrefix")}${err.message}`);
         }
     };
 
@@ -183,13 +185,13 @@ export default function ServerDetailScreen({ route, navigation }) {
 
     const pickServerIcon = () => {
         const currentIcon = editIcon || server?.iconUrl;
-        Alert.alert("Server Icon", undefined, [
-            { text: "Take Photo", onPress: () => applyServerIcon("camera") },
-            { text: "Choose from Library", onPress: () => applyServerIcon("library") },
+        Alert.alert(t("serversServerIconTitle"), undefined, [
+            { text: t("commonTakePhoto"), onPress: () => applyServerIcon("camera") },
+            { text: t("commonChooseFromLibrary"), onPress: () => applyServerIcon("library") },
             ...(currentIcon
-                ? [{ text: "Save Current Icon", onPress: () => saveServerIconToDevice(currentIcon) }]
+                ? [{ text: t("serversSaveCurrentIcon"), onPress: () => saveServerIconToDevice(currentIcon) }]
                 : []),
-            { text: "Cancel", style: "cancel" },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -198,7 +200,7 @@ export default function ServerDetailScreen({ route, navigation }) {
         if (saveError) {
             Alert.alert("Could not save image", saveError);
         } else {
-            Alert.alert("Saved", "Server icon saved to your photos.");
+            Alert.alert(t("settingsSavedTitle"), t("serversIconSaved"));
         }
     };
 
@@ -222,12 +224,12 @@ export default function ServerDetailScreen({ route, navigation }) {
 
     const deleteServer = () => {
         Alert.alert(
-            "Delete server?",
-            `"${server?.name}" and all of its channels will be permanently deleted.`,
+            t("serversDeleteTitle"),
+            t("serversDeleteBody", { name: server?.name }),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Delete",
+                    text: t("commonDelete"),
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -265,12 +267,12 @@ export default function ServerDetailScreen({ route, navigation }) {
 
     const deleteChannel = () => {
         Alert.alert(
-            "Delete channel?",
-            `"#${editChannel.name}" and its messages will be permanently deleted.`,
+            t("serverDetailDeleteChannelTitle"),
+            t("serverDetailDeleteChannelBody", { name: editChannel.name }),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Delete",
+                    text: t("commonDelete"),
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -296,31 +298,31 @@ export default function ServerDetailScreen({ route, navigation }) {
         const actions = [];
         if (canKick) {
             actions.push({
-                text: "Kick",
+                text: t("serverDetailKick"),
                 style: "destructive",
                 onPress: () => confirmKick(member.user.id, name),
             });
         }
         if (canBan) {
             actions.push({
-                text: "Ban",
+                text: t("serverDetailBan"),
                 style: "destructive",
                 onPress: () => confirmBan(member.user.id, name),
             });
         }
-        actions.push({ text: "Cancel", style: "cancel" });
+        actions.push({ text: t("commonCancel"), style: "cancel" });
 
         Alert.alert(name, undefined, actions);
     };
 
     const confirmKick = (userId, name) => {
         Alert.alert(
-            "Kick member?",
-            `"${name}" will be removed from this server. They can rejoin with a new invite.`,
+            t("serverDetailKickTitle"),
+            t("serverDetailKickBody", { name }),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Kick",
+                    text: t("serverDetailKick"),
                     style: "destructive",
                     onPress: async () => {
                         setManagingMemberId(userId);
@@ -340,12 +342,12 @@ export default function ServerDetailScreen({ route, navigation }) {
 
     const confirmBan = (userId, name) => {
         Alert.alert(
-            "Ban member?",
-            `"${name}" will be removed and won't be able to rejoin this server until unbanned.`,
+            t("serverDetailBanTitle"),
+            t("serverDetailBanBody", { name }),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Ban",
+                    text: t("serverDetailBan"),
                     style: "destructive",
                     onPress: async () => {
                         setManagingMemberId(userId);
@@ -404,15 +406,15 @@ export default function ServerDetailScreen({ route, navigation }) {
                     <Avatar name={server?.name || serverName || "?"} uri={server?.iconUrl} colorIndex={1} size={64} fontSize={24} />
                     <Text style={styles.heroName} numberOfLines={1}>{server?.name || serverName}</Text>
                     <Text style={styles.heroMeta}>
-                        {members.length} {members.length === 1 ? "member" : "members"} · {channels.length} {channels.length === 1 ? "channel" : "channels"}
+                        {members.length} {members.length === 1 ? t("serverDetailMember") : t("serverDetailMembers")} · {channels.length} {channels.length === 1 ? t("serverDetailChannel") : t("serverDetailChannels")}
                     </Text>
                 </LinearGradient>
 
                 <View style={styles.card}>
                     <View style={styles.sectionHeader}>
-                        <Text style={styles.sectionLabel}>Channels</Text>
+                        <Text style={styles.sectionLabel}>{t("serverDetailChannelsLabel")}</Text>
                         <Pressable onPress={() => setShowCreateChannel((v) => !v)}>
-                            <Text style={styles.addLink}>{showCreateChannel ? "Cancel" : "+ Add"}</Text>
+                            <Text style={styles.addLink}>{showCreateChannel ? t("commonCancel") : t("serverDetailAdd")}</Text>
                         </Pressable>
                     </View>
 
@@ -420,7 +422,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                         <View style={styles.createRow}>
                             <TextInput
                                 style={styles.input}
-                                placeholder="channel-name"
+                                placeholder={t("serverDetailChannelNamePlaceholder")}
                                 placeholderTextColor={colors.textMuted}
                                 autoCapitalize="none"
                                 value={newChannelName}
@@ -430,7 +432,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                                 {isCreatingChannel ? (
                                     <ActivityIndicator size="small" color="#fff" />
                                 ) : (
-                                    <Text style={styles.submitBtnText}>Create</Text>
+                                    <Text style={styles.submitBtnText}>{t("commonCreate")}</Text>
                                 )}
                             </Pressable>
                         </View>
@@ -438,7 +440,7 @@ export default function ServerDetailScreen({ route, navigation }) {
 
                     <View style={styles.channelList}>
                         {channels.length === 0 && !isLoading ? (
-                            <Text style={styles.empty}>No channels yet. Add one to get started.</Text>
+                            <Text style={styles.empty}>{t("serverDetailNoChannels")}</Text>
                         ) : (
                             channels.map((c) => (
                                 <Pressable
@@ -478,7 +480,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                 </View>
 
                 <View style={styles.card}>
-                    <Text style={styles.sectionLabel}>Members — {members.length}</Text>
+                    <Text style={styles.sectionLabel}>{t("serverDetailMembersLabel", { count: members.length })}</Text>
                     {isLoading ? (
                         <ActivityIndicator color={colors.accentStart} style={{ marginVertical: 16 }} />
                     ) : error ? (
@@ -500,7 +502,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                                         <Text style={styles.memberTileName} numberOfLines={1}>{name}</Text>
                                         {isServerOwner ? (
                                             <View style={styles.ownerBadge}>
-                                                <Text style={styles.ownerBadgeText}>Owner</Text>
+                                                <Text style={styles.ownerBadgeText}>{t("serversOwner")}</Text>
                                             </View>
                                         ) : null}
                                     </Pressable>
@@ -514,25 +516,25 @@ export default function ServerDetailScreen({ route, navigation }) {
             <Modal visible={showInvite} transparent animationType="fade" onRequestClose={() => setShowInvite(false)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowInvite(false)}>
                     <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
-                        <Text style={styles.modalTitle}>Invite a friend</Text>
+                        <Text style={styles.modalTitle}>{t("serverDetailInviteAFriend")}</Text>
                         {inviteStatus ? <Text style={styles.modalStatus}>{inviteStatus}</Text> : null}
                         <FlatList
                             data={friends}
                             keyExtractor={(item) => String(item.id)}
-                            ListEmptyComponent={<Text style={styles.empty}>Add friends first to invite them.</Text>}
+                            ListEmptyComponent={<Text style={styles.empty}>{t("serverDetailAddFriendsFirst")}</Text>}
                             renderItem={({ item }) => {
                                 const friendName = item.friend.displayName || item.friend.username;
                                 return (
                                     <Pressable style={styles.inviteRow} onPress={() => inviteFriend(item.friend.id)}>
                                         <Avatar name={friendName} uri={item.friend.avatarUrl} colorIndex={item.friend.id} size={34} />
                                         <Text style={styles.inviteName}>{friendName}</Text>
-                                        <Text style={styles.inviteAction}>Invite</Text>
+                                        <Text style={styles.inviteAction}>{t("commonInvite")}</Text>
                                     </Pressable>
                                 );
                             }}
                         />
                         <Pressable style={styles.modalCloseBtn} onPress={() => setShowInvite(false)}>
-                            <Text style={styles.modalCloseBtnText}>Close</Text>
+                            <Text style={styles.modalCloseBtnText}>{t("commonClose")}</Text>
                         </Pressable>
                     </Pressable>
                 </Pressable>
@@ -541,13 +543,13 @@ export default function ServerDetailScreen({ route, navigation }) {
             <Modal visible={showServerSettings} transparent animationType="fade" onRequestClose={() => setShowServerSettings(false)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowServerSettings(false)}>
                     <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
-                        <Text style={styles.modalTitle}>Server Settings</Text>
+                        <Text style={styles.modalTitle}>{t("serverDetailServerSettings")}</Text>
                         <View style={styles.editIconRow}>
                             <Pressable onPress={pickServerIcon}>
                                 <Avatar name={editName || "?"} uri={editIcon || server?.iconUrl} colorIndex={3} size={56} fontSize={20} />
                             </Pressable>
                             <Pressable style={styles.changeIconBtn} onPress={pickServerIcon}>
-                                <Text style={styles.changeIconBtnText}>Change Icon</Text>
+                                <Text style={styles.changeIconBtnText}>{t("serversChangeIcon")}</Text>
                             </Pressable>
                         </View>
                         <TextInput
@@ -560,14 +562,14 @@ export default function ServerDetailScreen({ route, navigation }) {
                             {isSavingServer ? (
                                 <ActivityIndicator size="small" color="#fff" />
                             ) : (
-                                <Text style={styles.submitBtnText}>Save</Text>
+                                <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
                             )}
                         </Pressable>
                         <Pressable style={styles.deleteBtn} onPress={deleteServer}>
-                            <Text style={styles.deleteBtnText}>Delete Server</Text>
+                            <Text style={styles.deleteBtnText}>{t("serversDeleteServer")}</Text>
                         </Pressable>
                         <Pressable style={styles.modalCloseBtn} onPress={() => setShowServerSettings(false)}>
-                            <Text style={styles.modalCloseBtnText}>Cancel</Text>
+                            <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
                         </Pressable>
                     </Pressable>
                 </Pressable>
@@ -576,7 +578,7 @@ export default function ServerDetailScreen({ route, navigation }) {
             <Modal visible={!!editChannel} transparent animationType="fade" onRequestClose={() => setEditChannel(null)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setEditChannel(null)}>
                     <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
-                        <Text style={styles.modalTitle}>Edit Channel</Text>
+                        <Text style={styles.modalTitle}>{t("serverDetailEditChannel")}</Text>
                         <TextInput
                             style={[styles.input, { flex: 0, marginBottom: 10 }]}
                             value={editChannelName}
@@ -588,14 +590,14 @@ export default function ServerDetailScreen({ route, navigation }) {
                             {isSavingChannel ? (
                                 <ActivityIndicator size="small" color="#fff" />
                             ) : (
-                                <Text style={styles.submitBtnText}>Save</Text>
+                                <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
                             )}
                         </Pressable>
                         <Pressable style={styles.deleteBtn} onPress={deleteChannel}>
-                            <Text style={styles.deleteBtnText}>Delete Channel</Text>
+                            <Text style={styles.deleteBtnText}>{t("serverDetailDeleteChannel")}</Text>
                         </Pressable>
                         <Pressable style={styles.modalCloseBtn} onPress={() => setEditChannel(null)}>
-                            <Text style={styles.modalCloseBtnText}>Cancel</Text>
+                            <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
                         </Pressable>
                     </Pressable>
                 </Pressable>
@@ -611,14 +613,14 @@ export default function ServerDetailScreen({ route, navigation }) {
             <Modal visible={showBans} transparent animationType="fade" onRequestClose={() => setShowBans(false)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowBans(false)}>
                     <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
-                        <Text style={styles.modalTitle}>Banned Users</Text>
+                        <Text style={styles.modalTitle}>{t("serverDetailBannedUsers")}</Text>
                         {isLoadingBans ? (
                             <ActivityIndicator color={colors.accentStart} style={{ marginVertical: 12 }} />
                         ) : (
                             <FlatList
                                 data={bans}
                                 keyExtractor={(item) => String(item.id)}
-                                ListEmptyComponent={<Text style={styles.empty}>No one is banned.</Text>}
+                                ListEmptyComponent={<Text style={styles.empty}>{t("serverDetailNoOneIsBanned")}</Text>}
                                 renderItem={({ item }) => (
                                     <View style={styles.banRow}>
                                         <Text style={styles.banName} numberOfLines={1}>{item.username}</Text>
@@ -630,7 +632,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                                             {unbanningUserId === item.userId ? (
                                                 <ActivityIndicator size="small" color={colors.text} />
                                             ) : (
-                                                <Text style={styles.unbanBtnText}>Unban</Text>
+                                                <Text style={styles.unbanBtnText}>{t("serverDetailUnban")}</Text>
                                             )}
                                         </Pressable>
                                     </View>
@@ -638,7 +640,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                             />
                         )}
                         <Pressable style={styles.modalCloseBtn} onPress={() => setShowBans(false)}>
-                            <Text style={styles.modalCloseBtnText}>Close</Text>
+                            <Text style={styles.modalCloseBtnText}>{t("commonClose")}</Text>
                         </Pressable>
                     </Pressable>
                 </Pressable>

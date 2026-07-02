@@ -5,12 +5,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
 import ScreenHeader from "../components/ScreenHeader";
 import { friendshipsApi } from "../api/friendships";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { fonts, statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
 export default function DirectMessagesScreen({ navigation }) {
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const { presence } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [friends, setFriends] = useState([]);
@@ -45,19 +47,19 @@ export default function DirectMessagesScreen({ navigation }) {
         const offline = friends.filter((f) => (presence[f.friend.id] ?? f.friend.status) !== 1);
         const rows = [];
         if (online.length) {
-            rows.push({ _type: "header", id: "header-online", label: `Online — ${online.length}` });
+            rows.push({ _type: "header", id: "header-online", label: t("dmSectionOnline", { count: online.length }) });
             rows.push(...online.map((f) => ({ _type: "friend", ...f })));
         }
         if (offline.length) {
-            rows.push({ _type: "header", id: "header-offline", label: `All Friends — ${offline.length}` });
+            rows.push({ _type: "header", id: "header-offline", label: t("dmSectionAll", { count: offline.length }) });
             rows.push(...offline.map((f) => ({ _type: "friend", ...f })));
         }
         return rows;
-    }, [friends, presence]);
+    }, [friends, presence, t]);
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <ScreenHeader eyebrow="Conversations" title="Messages" />
+            <ScreenHeader eyebrow={t("messagesEyebrow")} title={t("messagesTitle")} />
 
             {isLoading ? (
                 <ActivityIndicator color={colors.accentStart} style={{ marginTop: 24 }} />
@@ -68,7 +70,7 @@ export default function DirectMessagesScreen({ navigation }) {
                     data={sections}
                     keyExtractor={(item) => (item._type === "header" ? item.id : String(item.id))}
                     contentContainerStyle={styles.list}
-                    ListEmptyComponent={<Text style={styles.empty}>Add a friend to start a conversation.</Text>}
+                    ListEmptyComponent={<Text style={styles.empty}>{t("dmEmpty")}</Text>}
                     renderItem={({ item, index }) => {
                         if (item._type === "header") {
                             return <Text style={styles.sectionLabel}>{item.label}</Text>;
@@ -92,11 +94,11 @@ export default function DirectMessagesScreen({ navigation }) {
                                     <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
                                     <View style={styles.rowSubWrap}>
                                         <View style={[styles.statusDot, { backgroundColor: accentColor }]} />
-                                        <Text style={styles.rowSub}>{statusLabel(liveStatus)}</Text>
+                                        <Text style={styles.rowSub}>{t(statusLabel(liveStatus))}</Text>
                                     </View>
                                 </View>
                                 <View style={styles.chatBtn}>
-                                    <Text style={styles.chatBtnText}>Chat</Text>
+                                    <Text style={styles.chatBtnText}>{t("dmChat")}</Text>
                                 </View>
                             </Pressable>
                         );

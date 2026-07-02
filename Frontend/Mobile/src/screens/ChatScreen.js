@@ -27,6 +27,7 @@ import { messagesApi } from "../api/messages";
 import { serversApi } from "../api/servers";
 import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage";
@@ -107,6 +108,7 @@ const swipeStyles = StyleSheet.create({
 
 export default function ChatScreen({ route, navigation }) {
     const { colors } = useTheme();
+    const { t, language } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, insets.bottom), [colors, insets.bottom]);
     const { mode, friendId, channelId, serverId: routeServerId, title, subtitle } = route.params;
@@ -233,12 +235,12 @@ export default function ChatScreen({ route, navigation }) {
     const clearChatHistory = () => {
         if (isDm && !conversationId) return;
         Alert.alert(
-            "Clear Chat History?",
-            "This permanently deletes every message in this chat, for everyone involved. This cannot be undone.",
+            t("chatClearHistoryTitle"),
+            t("chatClearHistoryBody"),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Delete Everything",
+                    text: t("chatDeleteEverything"),
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -256,15 +258,15 @@ export default function ChatScreen({ route, navigation }) {
     };
 
     const openChatMenu = () => {
-        Alert.alert("Chat Options", undefined, [
-            { text: "Clear Chat History", style: "destructive", onPress: clearChatHistory },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("chatOptions"), undefined, [
+            { text: t("chatClearHistory"), style: "destructive", onPress: clearChatHistory },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
     useEffect(() => {
         navigation.setOptions({
-            title: title || (isDm ? "Direct Message" : `# ${channelId}`),
+            title: title || (isDm ? t("chatDirectMessage") : `# ${channelId}`),
             headerRight: () => (
                 <View style={styles.headerActions}>
                     {isDm ? (
@@ -282,7 +284,7 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ),
         });
-    }, [navigation, title, isDm, channelId, conversationId, friendId, friendProfile, styles, colors]);
+    }, [navigation, title, isDm, channelId, conversationId, friendId, friendProfile, styles, colors, t]);
 
     // Groups a flat reaction list into { [messageId]: [{ emoji, count, isMine }] }
     const groupReactions = useCallback((list) => {
@@ -399,10 +401,10 @@ export default function ChatScreen({ route, navigation }) {
     // it as a pending attachment (shown as a preview above the input bar
     // until sent).
     const attachImage = () => {
-        Alert.alert("Add Image", undefined, [
-            { text: "Take Photo", onPress: () => pickAttachment("camera") },
-            { text: "Choose from Library", onPress: () => pickAttachment("library") },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("chatAddImage"), undefined, [
+            { text: t("commonTakePhoto"), onPress: () => pickAttachment("camera") },
+            { text: t("commonChooseFromLibrary"), onPress: () => pickAttachment("library") },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -438,7 +440,7 @@ export default function ChatScreen({ route, navigation }) {
         if (saveError) {
             Alert.alert("Could not save image", saveError);
         } else {
-            Alert.alert("Saved", "Image saved to your photos.");
+            Alert.alert(t("settingsSavedTitle"), t("chatImageSaved"));
         }
     };
 
@@ -550,19 +552,19 @@ export default function ChatScreen({ route, navigation }) {
     // Swiping right is the quicker path to the same "Reply" action for either.
     const openMessageActions = (item) => {
         if (item.authorId !== user?.id) {
-            Alert.alert("Message", undefined, [
-                { text: "Reply", onPress: () => startReply(item) },
-                { text: "React", onPress: () => setEmojiPicker(item.id) },
-                { text: "Cancel", style: "cancel" },
+            Alert.alert(t("chatMessageActionsTitle"), undefined, [
+                { text: t("chatReply"), onPress: () => startReply(item) },
+                { text: t("chatReact"), onPress: () => setEmojiPicker(item.id) },
+                { text: t("commonCancel"), style: "cancel" },
             ]);
             return;
         }
-        Alert.alert("Message", undefined, [
-            { text: "Reply", onPress: () => startReply(item) },
-            { text: "Edit", onPress: () => { setReplyTarget(null); setEditingMessageId(item.id); setInput(item.content); } },
-            { text: "Delete", style: "destructive", onPress: () => deleteMessage(item.id) },
-            { text: "React", onPress: () => setEmojiPicker(item.id) },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("chatMessageActionsTitle"), undefined, [
+            { text: t("chatReply"), onPress: () => startReply(item) },
+            { text: t("commonEdit"), onPress: () => { setReplyTarget(null); setEditingMessageId(item.id); setInput(item.content); } },
+            { text: t("commonDelete"), style: "destructive", onPress: () => deleteMessage(item.id) },
+            { text: t("chatReact"), onPress: () => setEmojiPicker(item.id) },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -599,9 +601,9 @@ export default function ChatScreen({ route, navigation }) {
         const now = new Date();
         const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
         const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
-        if (diffDays === 0) return "Today";
-        if (diffDays === 1) return "Yesterday";
-        return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
+        if (diffDays === 0) return t("chatToday");
+        if (diffDays === 1) return t("chatYesterday");
+        return date.toLocaleDateString(language === "de" ? "de-DE" : "en-US", { month: "long", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
     };
 
     // Flattens messages into a single list with a date-separator item inserted
@@ -642,7 +644,7 @@ export default function ChatScreen({ route, navigation }) {
         }
 
         const authorName = item.authorName;
-        const time = new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+        const time = new Date(item.createdAt).toLocaleTimeString(language === "de" ? "de-DE" : "en-US", { hour: "2-digit", minute: "2-digit" });
         const isOwn = item.authorId === user?.id;
         const msgReactions = reactions[item.id] || [];
 
@@ -655,16 +657,16 @@ export default function ChatScreen({ route, navigation }) {
                 <View style={styles.messageHeader}>
                     {!isOwn ? <Text style={styles.author}>{authorName}</Text> : null}
                     <Text style={[styles.time, isOwn && styles.timeOwn]}>
-                        {time}{item.isEdited ? " · edited" : ""}
+                        {time}{item.isEdited ? t("chatEditedSuffix") : ""}
                     </Text>
                 </View>
                 {repliedTo ? (
                     <View style={[styles.replyQuote, isOwn && styles.replyQuoteOwn]}>
                         <Text style={[styles.replyQuoteAuthor, isOwn && styles.replyQuoteAuthorOwn]} numberOfLines={1}>
-                            {repliedTo.authorId === user?.id ? "You" : repliedTo.authorName}
+                            {repliedTo.authorId === user?.id ? t("chatYou") : repliedTo.authorName}
                         </Text>
                         <Text style={[styles.replyQuoteText, isOwn && styles.replyQuoteTextOwn]} numberOfLines={1}>
-                            {repliedTo.content?.trim() || "Photo"}
+                            {repliedTo.content?.trim() || t("chatPhoto")}
                         </Text>
                     </View>
                 ) : null}
@@ -772,9 +774,9 @@ export default function ChatScreen({ route, navigation }) {
             {editingMessageId ? (
                 // Small banner that shows up while editing, with a way to back out.
                 <View style={styles.editBanner}>
-                    <Text style={styles.editBannerText}>Editing message</Text>
+                    <Text style={styles.editBannerText}>{t("chatEditingMessage")}</Text>
                     <Pressable onPress={cancelEdit}>
-                        <Text style={styles.editBannerCancel}>Cancel</Text>
+                        <Text style={styles.editBannerCancel}>{t("commonCancel")}</Text>
                     </Pressable>
                 </View>
             ) : null}
@@ -785,10 +787,10 @@ export default function ChatScreen({ route, navigation }) {
                 // its replyToId.
                 <View style={styles.editBanner}>
                     <Text style={[styles.editBannerText, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
-                        Replying to {replyTarget.authorId === user?.id ? "yourself" : replyTarget.authorName}: {replyTarget.content?.trim() || "Photo"}
+                        {t("chatReplyingTo")} {replyTarget.authorId === user?.id ? t("chatYourself") : replyTarget.authorName}: {replyTarget.content?.trim() || t("chatPhoto")}
                     </Text>
                     <Pressable onPress={cancelReply}>
-                        <Text style={styles.editBannerCancel}>Cancel</Text>
+                        <Text style={styles.editBannerCancel}>{t("commonCancel")}</Text>
                     </Pressable>
                 </View>
             ) : null}
@@ -812,8 +814,8 @@ export default function ChatScreen({ route, navigation }) {
                 const names = Object.values(typingUsers[key] || {});
                 if (!names.length) return null;
                 const label = names.length === 1
-                    ? `${names[0]} tippt...`
-                    : `${names.slice(0, -1).join(", ")} und ${names.at(-1)} tippen...`;
+                    ? t("chatTypingOne", { name: names[0] })
+                    : t("chatTypingMany", { names: names.slice(0, -1).join(", "), last: names.at(-1) });
                 return <Text style={styles.typingIndicator}>{label}</Text>;
             })()}
 
@@ -838,7 +840,7 @@ export default function ChatScreen({ route, navigation }) {
                 ) : null}
                 <TextInput
                     style={styles.input}
-                    placeholder="Message"
+                    placeholder={t("chatMessagePlaceholder")}
                     placeholderTextColor={colors.textMuted}
                     value={input}
                     onChangeText={handleInputChange}
@@ -864,7 +866,7 @@ export default function ChatScreen({ route, navigation }) {
             <Modal visible={emojiPicker != null} transparent animationType="fade" onRequestClose={() => setEmojiPicker(null)}>
                 <Pressable style={styles.emojiOverlay} onPress={() => setEmojiPicker(null)}>
                     <View style={styles.emojiSheet}>
-                        <Text style={styles.emojiTitle}>Reaktion hinzufügen</Text>
+                        <Text style={styles.emojiTitle}>{t("chatAddReaction")}</Text>
                         <View style={styles.emojiGrid}>
                             {["👍","👎","❤️","😂","😮","😢","🎉","🔥","💯","😍","🙏","👀"].map((emoji) => (
                                 <Pressable
@@ -887,7 +889,7 @@ export default function ChatScreen({ route, navigation }) {
                     ) : null}
                     {imageViewer ? (
                         <Pressable style={styles.viewerDownloadBtn} onPress={downloadViewerImage}>
-                            <Text style={styles.viewerDownloadBtnText}>Save to Photos</Text>
+                            <Text style={styles.viewerDownloadBtnText}>{t("chatSaveToPhotos")}</Text>
                         </Pressable>
                     ) : null}
                 </Pressable>

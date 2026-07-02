@@ -6,12 +6,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import ScreenHeader from "../components/ScreenHeader";
 import { invitesApi } from "../api/servers";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { fonts } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
 export default function NotificationsScreen({ navigation }) {
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const { mentions, clearMentions, serverAlerts, clearServerAlerts } = usePresence();
     const [invites, setInvites] = useState([]);
@@ -80,7 +82,7 @@ export default function NotificationsScreen({ navigation }) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <ScreenHeader eyebrow="Stay in the loop" title="Alerts" />
+            <ScreenHeader eyebrow={t("alertsEyebrow")} title={t("alertsTitle")} />
 
             {isLoading ? (
                 <ActivityIndicator color={colors.accentStart} style={{ marginTop: 24 }} />
@@ -96,8 +98,8 @@ export default function NotificationsScreen({ navigation }) {
                                 <View style={styles.emptyIconWrap}>
                                     <Ionicons name="notifications-outline" size={26} color={colors.textMuted} />
                                 </View>
-                                <Text style={styles.emptyTitle}>You're all caught up</Text>
-                                <Text style={styles.empty}>Invites, mentions, and alerts will show up here.</Text>
+                                <Text style={styles.emptyTitle}>{t("alertsEmptyTitle")}</Text>
+                                <Text style={styles.empty}>{t("alertsEmptyBody")}</Text>
                             </View>
                         }
                         renderItem={({ item }) => {
@@ -115,17 +117,17 @@ export default function NotificationsScreen({ navigation }) {
                                         </LinearGradient>
                                         <View style={styles.cardBody}>
                                             <Text style={styles.cardText}>
-                                                <Text style={styles.bold}>{item.creatorName}</Text> invited you to{" "}
+                                                <Text style={styles.bold}>{item.creatorName}</Text> {t("alertsInvitedYouTo")}{" "}
                                                 <Text style={styles.bold}>{item.serverName}</Text>
                                             </Text>
                                             <View style={styles.actions}>
                                                 <Pressable style={styles.acceptBtn} onPress={() => acceptInvite(item.id)} disabled={!!processingId}>
                                                     {isBusy ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="checkmark" size={16} color="#fff" />}
-                                                    <Text style={styles.acceptBtnText}>Accept</Text>
+                                                    <Text style={styles.acceptBtnText}>{t("alertsAccept")}</Text>
                                                 </Pressable>
                                                 <Pressable style={styles.declineBtn} onPress={() => declineInvite(item.id)} disabled={!!processingId}>
                                                     <Ionicons name="close" size={16} color={colors.textSecondary} />
-                                                    <Text style={styles.declineBtnText}>Decline</Text>
+                                                    <Text style={styles.declineBtnText}>{t("alertsDecline")}</Text>
                                                 </Pressable>
                                             </View>
                                         </View>
@@ -141,13 +143,11 @@ export default function NotificationsScreen({ navigation }) {
                                         </View>
                                         <View style={styles.cardBody}>
                                             <Text style={styles.cardText}>
-                                                You were {wasBanned ? "banned from" : "kicked from"}{" "}
+                                                {t("alertsYouWere")} {wasBanned ? t("alertsBannedFrom") : t("alertsKickedFrom")}{" "}
                                                 <Text style={styles.bold}>{item.serverName}</Text>
                                             </Text>
                                             <Text style={styles.mentionBody}>
-                                                {wasBanned
-                                                    ? "You can't rejoin until you're unbanned."
-                                                    : "You can rejoin with a new invite."}
+                                                {wasBanned ? t("alertsBannedBody") : t("alertsKickedBody")}
                                             </Text>
                                         </View>
                                     </View>
@@ -168,7 +168,7 @@ export default function NotificationsScreen({ navigation }) {
                                     </View>
                                     <View style={styles.cardBody}>
                                         <Text style={styles.cardText}>
-                                            <Text style={styles.bold}>{item.authorName}</Text> mentioned you
+                                            <Text style={styles.bold}>{item.authorName}</Text> {t("alertsMentionedYou")}
                                         </Text>
                                         <Text style={styles.mentionBody} numberOfLines={2}>{item.content}</Text>
                                     </View>
