@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
 import { usePresence } from "../realtime/PresenceContext";
@@ -7,6 +8,14 @@ import { useTheme } from "../theme/ThemeContext";
 import { fonts } from "../theme/theme";
 import { usersApi } from "../api/users";
 import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
+
+// The app's UI text is English-only for now — picking a language here only
+// saves a preference (per account, in AsyncStorage) for whenever real
+// translations are wired up. It doesn't change any on-screen text yet.
+const LANGUAGES = [
+    { code: "en", label: "English" },
+    { code: "de", label: "Deutsch" },
+];
 
 // Matches the UserStatus enum in the backend (Model/users.cs).
 // Offline is included here as a manual "appear offline" choice — picking it
@@ -23,6 +32,7 @@ const SECTIONS = [
     { key: "profile", label: "Profile" },
     { key: "appearance", label: "Appearance" },
     { key: "notifications", label: "Notifications" },
+    { key: "language", label: "Language" },
 ];
 
 export default function SettingsScreen() {
@@ -37,6 +47,22 @@ export default function SettingsScreen() {
     const currentStatus = presence[user?.id] ?? user?.status ?? 1;
     const [panel, setPanel] = useState("account");
     const [density, setDensity] = useState("standard");
+    const [languageCode, setLanguageCode] = useState("en");
+
+    // Load the saved language preference for this account, same pattern as
+    // the notification settings in PresenceContext (per-user AsyncStorage key).
+    useEffect(() => {
+        if (!user?.id) return;
+        (async () => {
+            const saved = await AsyncStorage.getItem(`chronix_language_${user.id}`);
+            if (saved) setLanguageCode(saved);
+        })();
+    }, [user?.id]);
+
+    const selectLanguage = (code) => {
+        setLanguageCode(code);
+        if (user?.id) AsyncStorage.setItem(`chronix_language_${user.id}`, code).catch(() => {});
+    };
 
     const [displayName, setDisplayName] = useState(user?.displayName || "");
     const [isSavingName, setIsSavingName] = useState(false);
@@ -423,6 +449,25 @@ export default function SettingsScreen() {
                             onValueChange={(v) => updateNotificationSetting({ showPreview: v })}
                             disabled={!notificationSettings.pushEnabled}
                         />
+                    </View>
+                )}
+
+                {panel === "language" && (
+                    <View>
+                        <Text style={styles.h1}>Language</Text>
+                        <Text style={styles.label}>App Language</Text>
+                        {LANGUAGES.map((lang) => (
+                            <RadioRow
+                                key={lang.code}
+                                styles={styles}
+                                label={lang.label}
+                                active={languageCode === lang.code}
+                                onPress={() => selectLanguage(lang.code)}
+                            />
+                        ))}
+                        <Text style={styles.addStatus}>
+                            Only English is currently translated — this just saves your preference for when more languages are added.
+                        </Text>
                     </View>
                 )}
 
