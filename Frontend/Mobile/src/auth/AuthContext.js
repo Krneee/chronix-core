@@ -18,15 +18,20 @@ export function AuthProvider({ children }) {
                 setUser(storedUser);
                 // Refresh from the backend so changes made elsewhere (e.g. a new
                 // profile picture set in the Windows app) show up without re-login.
-                try {
-                    const fresh = await api.get(`/users/${storedUser.id}`);
-                    if (fresh?.id) {
-                        setUser(fresh);
-                        await setSession(token, fresh);
-                    }
-                } catch {
-                    // offline or stale token – keep the stored user
-                }
+                // Fired without awaiting: the stored user is already good enough
+                // to render the app, so startup shouldn't block on this
+                // round-trip (and previously did, making a slow/flaky network
+                // stretch out the splash screen for no reason).
+                api.get(`/users/${storedUser.id}`)
+                    .then(async (fresh) => {
+                        if (fresh?.id) {
+                            setUser(fresh);
+                            await setSession(token, fresh);
+                        }
+                    })
+                    .catch(() => {
+                        // offline or stale token – keep the stored user
+                    });
             }
             setIsLoading(false);
         })();

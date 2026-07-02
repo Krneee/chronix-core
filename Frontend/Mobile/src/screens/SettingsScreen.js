@@ -21,10 +21,8 @@ const STATUS_OPTIONS = [
 const SECTIONS = [
     { key: "account", label: "My Account" },
     { key: "profile", label: "Profile" },
-    { key: "privacy", label: "Privacy & Safety" },
     { key: "appearance", label: "Appearance" },
     { key: "notifications", label: "Notifications" },
-    { key: "language", label: "Language" },
 ];
 
 export default function SettingsScreen() {
@@ -39,8 +37,6 @@ export default function SettingsScreen() {
     const currentStatus = presence[user?.id] ?? user?.status ?? 1;
     const [panel, setPanel] = useState("account");
     const [density, setDensity] = useState("standard");
-    const [friendRequests, setFriendRequests] = useState(true);
-    const [dmsFromMembers, setDmsFromMembers] = useState(true);
 
     const [displayName, setDisplayName] = useState(user?.displayName || "");
     const [isSavingName, setIsSavingName] = useState(false);
@@ -353,36 +349,6 @@ export default function SettingsScreen() {
                     </View>
                 )}
 
-                {panel === "privacy" && (
-                    <View>
-                        <Text style={styles.h1}>Privacy & Safety</Text>
-                        <ToggleRow
-                            styles={styles}
-                            colors={colors}
-                            label="Allow friend requests from anyone"
-                            sub="Even from users who aren't on any of your servers."
-                            value={friendRequests}
-                            onValueChange={setFriendRequests}
-                        />
-                        <ToggleRow
-                            styles={styles}
-                            colors={colors}
-                            label="Direct messages from server members"
-                            sub="Allows DMs from members of shared servers."
-                            value={dmsFromMembers}
-                            onValueChange={setDmsFromMembers}
-                        />
-                        <View style={styles.toggleRow}>
-                            <View style={{ flex: 1 }}>
-                                <Text style={styles.toggleLabel}>Two-Factor Authentication</Text>
-                                <Text style={styles.toggleSub}>Extra protection for your account.</Text>
-                            </View>
-                            <Pressable style={styles.primaryBtn}>
-                                <Text style={styles.primaryBtnText}>Enable</Text>
-                            </Pressable>
-                        </View>
-                    </View>
-                )}
 
                 {panel === "appearance" && (
                     <View>
@@ -457,16 +423,6 @@ export default function SettingsScreen() {
                             onValueChange={(v) => updateNotificationSetting({ showPreview: v })}
                             disabled={!notificationSettings.pushEnabled}
                         />
-                    </View>
-                )}
-
-                {panel === "language" && (
-                    <View>
-                        <Text style={styles.h1}>Language</Text>
-                        <Text style={styles.label}>App Language</Text>
-                        <View style={styles.input}>
-                            <Text style={{ color: colors.text }}>English</Text>
-                        </View>
                     </View>
                 )}
 

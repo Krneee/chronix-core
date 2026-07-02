@@ -42,15 +42,32 @@ export async function clearSession() {
     await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
 }
 
+// Without this, `fetch` has no default timeout at all — a slow/stuck server
+// would leave every loading spinner in the app spinning forever instead of
+// failing so the screen can show a retry/error state.
+const REQUEST_TIMEOUT_MS = 10000;
+
 async function apiRequest(path, options = {}) {
     const token = await getToken();
-    const res = await fetch(`${apiBaseUrl}${path}`, {
-        headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        ...options,
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    let res;
+    try {
+        res = await fetch(`${apiBaseUrl}${path}`, {
+            headers: {
+                "Content-Type": "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            signal: controller.signal,
+            ...options,
+        });
+    } catch (err) {
+        if (err.name === "AbortError") throw new Error("Request timed out. Check your connection and try again.");
+        throw err;
+    } finally {
+        clearTimeout(timeoutId);
+    }
 
     if (res.status === 401) {
         await clearSession();
