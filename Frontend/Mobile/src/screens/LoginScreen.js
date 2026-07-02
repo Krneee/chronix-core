@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
@@ -26,62 +26,71 @@ export default function LoginScreen({ navigation }) {
     };
 
     return (
-        <View style={styles.container}>
-            <View style={styles.brand}>
-                <Image
-                    source={require("../../assets/ChronixCore_V1.jpg")}
-                    style={styles.logo}
-                    resizeMode="contain"
+        <KeyboardAvoidingView
+            style={styles.flex}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+            <ScrollView
+                contentContainerStyle={styles.container}
+                keyboardShouldPersistTaps="handled"
+            >
+                <View style={styles.brand}>
+                    <Image
+                        source={require("../../assets/ChronixCore_V1.jpg")}
+                        style={styles.logo}
+                        resizeMode="contain"
+                    />
+                    <Text style={styles.subtitle}>Community at the core</Text>
+                </View>
+
+                <TextInput
+                    style={styles.input}
+                    placeholder="Email"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    value={email}
+                    onChangeText={setEmail}
                 />
-                <Text style={styles.subtitle}>Community at the core</Text>
-            </View>
+                <TextInput
+                    style={styles.input}
+                    placeholder="Password"
+                    placeholderTextColor={colors.textMuted}
+                    secureTextEntry
+                    value={password}
+                    onChangeText={setPassword}
+                />
 
-            <TextInput
-                style={styles.input}
-                placeholder="Email"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                value={email}
-                onChangeText={setEmail}
-            />
-            <TextInput
-                style={styles.input}
-                placeholder="Password"
-                placeholderTextColor={colors.textMuted}
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-            />
+                {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+                <Pressable onPress={handleLogin} disabled={isSubmitting} style={styles.buttonWrap}>
+                    <LinearGradient
+                        colors={[colors.accentStart, colors.accentEnd]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.button}
+                    >
+                        {isSubmitting ? (
+                            <ActivityIndicator color="#fff" />
+                        ) : (
+                            <Text style={styles.buttonText}>Log in</Text>
+                        )}
+                    </LinearGradient>
+                </Pressable>
 
-            <Pressable onPress={handleLogin} disabled={isSubmitting} style={styles.buttonWrap}>
-                <LinearGradient
-                    colors={[colors.accentStart, colors.accentEnd]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.button}
-                >
-                    {isSubmitting ? (
-                        <ActivityIndicator color="#fff" />
-                    ) : (
-                        <Text style={styles.buttonText}>Log in</Text>
-                    )}
-                </LinearGradient>
-            </Pressable>
-
-            <Pressable onPress={() => navigation.navigate("Register")}>
-                <Text style={styles.link}>
-                    No account yet? <Text style={styles.linkAccent}>Register</Text>
-                </Text>
-            </Pressable>
-        </View>
+                <Pressable onPress={() => navigation.navigate("Register")}>
+                    <Text style={styles.link}>
+                        No account yet? <Text style={styles.linkAccent}>Register</Text>
+                    </Text>
+                </Pressable>
+            </ScrollView>
+        </KeyboardAvoidingView>
     );
 }
 
 const createStyles = (colors) => StyleSheet.create({
-    container: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#000000" },
+    flex: { flex: 1, backgroundColor: "#000000" },
+    container: { flexGrow: 1, justifyContent: "center", padding: 24, backgroundColor: "#000000" },
     brand: { alignItems: "center", marginBottom: 36 },
     logo: { width: 240, height: 160 },
     subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 2, letterSpacing: 0.3 },

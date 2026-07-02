@@ -34,6 +34,12 @@ export function PresenceProvider({ children }) {
   const [serverAlerts, setServerAlerts] = useState([]);
   const [typingUsers, setTypingUsers] = useState({});
   const connectionRef = useRef(null);
+  // Mirrors connectionRef as state — refs don't trigger re-renders, so
+  // consumers that need to attach hub listeners exactly once per connection
+  // (e.g. VoiceContext) can depend on this instead of connectionRef.current,
+  // which would otherwise silently miss the initial connection if their own
+  // effect happens to run before this one does.
+  const [hubConnection, setHubConnection] = useState(null);
 
   // Only the id matters for the effects below — using it instead of the whole
   // `user` object means we don't tear down/reconnect the socket every time
@@ -150,27 +156,49 @@ export function PresenceProvider({ children }) {
     // connection was stopped during negotiation."
     let startPromise = connection.start().catch(() => {});
     connectionRef.current = connection;
+    setHubConnection(connection);
 
     // Don't keep a socket open while the app is backgrounded — disconnect
     // and reconnect explicitly so we don't sit in a half-dead connection.
+    //
+    // The "leaving active" case is debounced: Android briefly pauses the
+    // Activity (and AppState fires a non-"active" change) for things like
+    // the native microphone permission dialog during a voice-channel join —
+    // without this delay, that split-second blip tore down the socket and
+    // reconnected it a moment later, right in the middle of the voice
+    // engine's getUserMedia() call. A real backgrounding is easily longer
+    // than this delay, so it still disconnects as before; only sub-second
+    // blips are absorbed.
+    const BACKGROUND_DISCONNECT_DELAY_MS = 2000;
+    let pendingStopTimer = null;
+
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        if (pendingStopTimer) {
+          clearTimeout(pendingStopTimer);
+          pendingStopTimer = null;
+        }
         if (connection.state === signalR.HubConnectionState.Disconnected) {
           startPromise = connection.start().catch(() => {});
         }
       } else {
-        // Wait for any pending start() before stopping, instead of firing
-        // both at once.
-        startPromise.finally(() => {
-          if (connection.state !== signalR.HubConnectionState.Disconnected) {
-            connection.stop().catch(() => {});
-          }
-        });
+        if (pendingStopTimer) clearTimeout(pendingStopTimer);
+        pendingStopTimer = setTimeout(() => {
+          pendingStopTimer = null;
+          // Wait for any pending start() before stopping, instead of firing
+          // both at once.
+          startPromise.finally(() => {
+            if (connection.state !== signalR.HubConnectionState.Disconnected) {
+              connection.stop().catch(() => {});
+            }
+          });
+        }, BACKGROUND_DISCONNECT_DELAY_MS);
       }
     });
 
     return () => {
       sub.remove();
+      if (pendingStopTimer) clearTimeout(pendingStopTimer);
       startPromise.finally(() => {
         const stop = () => connection.stop().catch(() => {});
         if (connection.state === signalR.HubConnectionState.Connected) {
@@ -183,6 +211,7 @@ export function PresenceProvider({ children }) {
         }
       });
       connectionRef.current = null;
+      setHubConnection(null);
     };
   }, [userId, mentionsKey, serverAlertsKey]);
 
@@ -218,6 +247,7 @@ export function PresenceProvider({ children }) {
         clearServerAlerts,
         typingUsers,
         connectionRef,
+        hubConnection,
       }}
     >
       {children}

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { friendshipsApi } from "../api/friendships";
 import { invitesApi } from "../api/servers";
 import { usePresence } from "../realtime/PresenceContext";
+import { useVoice } from "../voice/VoiceContext";
 import DirectMessagesScreen from "../screens/DirectMessagesScreen";
 import FriendsScreen from "../screens/FriendsScreen";
 import ServersScreen from "../screens/ServersScreen";
@@ -76,20 +77,52 @@ function useBadgeCounts() {
     return { ...counts, pendingInvites: counts.pendingInvites + mentions.length };
 }
 
+// Persistent voice call indicator, shown above the tab dock on every screen
+// (including full-screen routes like Chat) so a call stays visible and
+// controllable no matter where the user navigates — mirrors the desktop/web
+// shell-bar in Frontend/Web/app/shell.html.
+function VoiceStatusBar() {
+    const { colors } = useTheme();
+    const voice = useVoice();
+    if (!voice.currentChannelId) return null;
+
+    return (
+        <View style={[styles.voiceBar, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
+            <View style={[styles.voiceBarDot, { backgroundColor: colors.online }]} />
+            <Text style={[styles.voiceBarLabel, { color: colors.text }]} numberOfLines={1}>
+                🔊 {voice.currentChannelName}
+            </Text>
+            <Pressable onPress={() => voice.setMuted(!voice.isMuted)} style={styles.voiceBarBtn} hitSlop={6}>
+                <Text style={[styles.voiceBarBtnText, { color: colors.textMuted }]}>
+                    {voice.isMuted ? "Unmute" : "Mute"}
+                </Text>
+            </Pressable>
+            <Pressable onPress={() => voice.leaveVoiceChannel()} style={styles.voiceBarBtn} hitSlop={6}>
+                <Text style={[styles.voiceBarBtnText, { color: colors.danger }]}>Leave</Text>
+            </Pressable>
+        </View>
+    );
+}
+
 function DockTabBar({ state, navigation }) {
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const badgeCounts = useBadgeCounts();
+    const voice = useVoice();
 
     const focusedRoute = state.routes[state.index];
     const nestedRouteName = getFocusedRouteNameFromRoute(focusedRoute);
     const hidden = nestedRouteName && FULLSCREEN_ROUTES.includes(nestedRouteName);
+    // A fullscreen route still hides the tab dock, but not the voice bar —
+    // an active call must stay reachable from Chat/ServerDetail too.
+    const wrapHidden = hidden && !voice.currentChannelId;
 
     // Keep the bar mounted and toggle `display` so it reappears instantly when
     // returning from Chat/ServerDetail instead of paying a full remount cost.
     return (
-        <View style={[styles.wrap, { paddingBottom: insets.bottom + 10 }, hidden && styles.hidden]}>
-            <View style={[styles.dock, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
+        <View style={[styles.wrap, { paddingBottom: insets.bottom + 10 }, wrapHidden && styles.hidden]}>
+            <VoiceStatusBar />
+            <View style={[styles.dock, { backgroundColor: colors.bgElevated, borderColor: colors.border }, hidden && styles.hidden]}>
                 {state.routes.map((route, index) => {
                     const isFocused = state.index === index;
                     const meta = TAB_META[route.name];
@@ -162,6 +195,20 @@ const styles = StyleSheet.create({
         borderWidth: 1.5,
     },
     label: { fontSize: 10.5, fontWeight: "600" },
+    voiceBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        borderRadius: 16,
+        borderWidth: 1,
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        marginBottom: 8,
+    },
+    voiceBarDot: { width: 8, height: 8, borderRadius: 4 },
+    voiceBarLabel: { flex: 1, fontSize: 12.5, fontWeight: "700" },
+    voiceBarBtn: { paddingHorizontal: 6, paddingVertical: 2 },
+    voiceBarBtnText: { fontSize: 11.5, fontWeight: "700" },
 });
 
 function useScreenOptions() {
