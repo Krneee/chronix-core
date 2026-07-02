@@ -5,6 +5,12 @@
 (function () {
     if (window.ChronixCompose) return;
 
+    // Without this, dropping a file anywhere Electron doesn't otherwise handle
+    // it navigates the whole window to file://<dropped path> instead of doing
+    // nothing — block that globally, not just inside the drop zones below.
+    window.addEventListener("dragover", (e) => e.preventDefault());
+    window.addEventListener("drop", (e) => e.preventDefault());
+
     // Keep in sync with the backend limit (MessagesController.MaxAttachmentBytes).
     const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -80,6 +86,49 @@
         return HEIC_EXTENSIONS.includes(ext) || HEIC_MIME_TYPES.includes((file.type || "").toLowerCase());
     }
 
+    // Validates size, converts HEIC→JPEG if needed, and reads the file into a
+    // data URL — the full pipeline shared by the file-picker button and drag/drop.
+    // Calls onFile({ fileName, mimeType, fileSize, dataUrl }) once ready; resolves
+    // when done (success or a handled/alerted failure) so callers can await it.
+    async function processAttachedFile(file, onFile) {
+        if (!file) return;
+        if (file.size > MAX_BYTES) {
+            alert(`"${file.name}" ist zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+            return;
+        }
+
+        if (isHeicFile(file) && window.heic2any) {
+            try {
+                const converted = await window.heic2any({ blob: file, toType: "image/jpeg", quality: 0.85 });
+                const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
+                const newName = file.name.replace(/\.(heic|heif)$/i, "") + ".jpg";
+                file = new File([jpegBlob], newName, { type: "image/jpeg" });
+            } catch (err) {
+                alert(`"${file.name}" konnte nicht konvertiert werden: ${(err && err.message) || err}`);
+                return;
+            }
+            if (file.size > MAX_BYTES) {
+                alert(`"${file.name}" ist nach der Konvertierung zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+                return;
+            }
+        }
+
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                onFile({
+                    fileName: file.name,
+                    mimeType: file.type || guessImageMimeType(file.name) || "application/octet-stream",
+                    fileSize: file.size,
+                    dataUrl: reader.result,
+                });
+                resolve();
+            };
+            reader.onerror = () => { alert("Datei konnte nicht gelesen werden."); resolve(); };
+            reader.readAsDataURL(file);
+        });
+    }
+
     // Wire a "+" button to a hidden file input. On pick, validate the size and
     // hand the file back as { fileName, mimeType, fileSize, dataUrl }.
     function attachFileButton(button, onFile) {
@@ -91,44 +140,55 @@
 
         button.addEventListener("click", () => { fileInput.value = ""; fileInput.click(); });
         fileInput.addEventListener("change", async () => {
-            let file = fileInput.files && fileInput.files[0];
+            const file = fileInput.files && fileInput.files[0];
             if (!file) return;
-            if (file.size > MAX_BYTES) {
-                alert(`"${file.name}" ist zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
-                return;
+            const prevTitle = button.title;
+            button.disabled = true;
+            button.title = "Wird verarbeitet…";
+            try {
+                await processAttachedFile(file, onFile);
+            } finally {
+                button.disabled = false;
+                button.title = prevTitle;
             }
+        });
+    }
 
-            if (isHeicFile(file) && window.heic2any) {
-                const prevTitle = button.title;
-                button.disabled = true;
-                button.title = "Bild wird konvertiert…";
-                try {
-                    const converted = await window.heic2any({ blob: file, toType: "image/jpeg", quality: 0.85 });
-                    const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
-                    const newName = file.name.replace(/\.(heic|heif)$/i, "") + ".jpg";
-                    file = new File([jpegBlob], newName, { type: "image/jpeg" });
-                } catch (err) {
-                    alert(`"${file.name}" konnte nicht konvertiert werden: ${(err && err.message) || err}`);
-                    return;
-                } finally {
-                    button.disabled = false;
-                    button.title = prevTitle;
-                }
-                if (file.size > MAX_BYTES) {
-                    alert(`"${file.name}" ist nach der Konvertierung zu groß (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
-                    return;
-                }
+    // Wire a container (e.g. the message list) so dropping files from Explorer
+    // attaches them the same way the "+" button does — one onFile call per
+    // dropped file. Toggles dropZoneClass while a drag is hovering over it.
+    function attachDropZone(zone, onFile, dropZoneClass = "drag-over") {
+        if (!zone) return;
+        let dragDepth = 0; // dragenter/dragleave fire per child element, so count them
+
+        zone.addEventListener("dragover", (e) => {
+            if (!e.dataTransfer || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+        });
+
+        zone.addEventListener("dragenter", (e) => {
+            if (!e.dataTransfer || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            dragDepth++;
+            zone.classList.add(dropZoneClass);
+        });
+
+        zone.addEventListener("dragleave", () => {
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) zone.classList.remove(dropZoneClass);
+        });
+
+        zone.addEventListener("drop", async (e) => {
+            if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+            e.preventDefault();
+            dragDepth = 0;
+            zone.classList.remove(dropZoneClass);
+
+            const files = [...e.dataTransfer.files];
+            for (const file of files) {
+                await processAttachedFile(file, onFile);
             }
-
-            const reader = new FileReader();
-            reader.onload = () => onFile({
-                fileName: file.name,
-                mimeType: file.type || guessImageMimeType(file.name) || "application/octet-stream",
-                fileSize: file.size,
-                dataUrl: reader.result,
-            });
-            reader.onerror = () => alert("Datei konnte nicht gelesen werden.");
-            reader.readAsDataURL(file);
         });
     }
 
@@ -243,5 +303,5 @@
         });
     }
 
-    window.ChronixCompose = { MAX_BYTES, attachEmojiButton, attachFileButton, renderAttachments, formatSize };
+    window.ChronixCompose = { MAX_BYTES, attachEmojiButton, attachFileButton, attachDropZone, renderAttachments, formatSize };
 })();

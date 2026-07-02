@@ -1295,10 +1295,12 @@ if (window.ChronixMentions) {
     ChronixMentions.attachAutocomplete({ input: chatInputEl, getMembers: () => serverMembers });
 }
 
-// Emoji insertion + file attachment from the composer buttons.
+// Emoji insertion + file attachment from the composer buttons, and dropping
+// files from Explorer straight onto the chat.
 if (window.ChronixCompose) {
     ChronixCompose.attachEmojiButton(document.getElementById("emoji-btn"), chatInputEl);
     ChronixCompose.attachFileButton(document.getElementById("attach-btn"), (att) => sendMessage({ attachments: [att] }));
+    ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => sendMessage({ attachments: [att] }));
 }
 
 document.getElementById("open-settings-btn").addEventListener("click", () => {

@@ -1117,10 +1117,12 @@ chatInputEl.addEventListener("input", () => {
     dmTypingOutTimer = setTimeout(dmSendStopTyping, 4000);
 });
 
-// Emoji insertion + file attachment from the composer buttons.
+// Emoji insertion + file attachment from the composer buttons, and dropping
+// files from Explorer straight onto the chat.
 if (window.ChronixCompose) {
     ChronixCompose.attachEmojiButton(document.getElementById("dm-emoji-btn"), chatInputEl);
     ChronixCompose.attachFileButton(document.getElementById("dm-attach-btn"), (att) => sendMessage({ attachments: [att] }));
+    ChronixCompose.attachDropZone(document.querySelector(".chat-area"), (att) => sendMessage({ attachments: [att] }));
 }
 
 async function dmSafeNavigate(url) {

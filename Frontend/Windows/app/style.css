@@ -447,6 +447,24 @@ body {
     flex-direction: column;
     background: #121218;
     min-width: 0;
+    position: relative;
+}
+
+.chat-area.drag-over::after {
+    content: "Datei hier ablegen, um sie zu senden";
+    position: absolute;
+    inset: 8px;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(88, 101, 242, 0.12);
+    border: 2px dashed #5865f2;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    pointer-events: none;
 }
 
 .chat-header {
