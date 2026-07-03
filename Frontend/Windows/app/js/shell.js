@@ -131,3 +131,7 @@ barLeaveBtn.addEventListener('click', () => {
         overlayFrame.contentWindow.postMessage({ type: 'shell-end-call' }, '*');
     }
 });
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { updateBar, showOverlay, hideOverlay, handleNavigate, t };
+}

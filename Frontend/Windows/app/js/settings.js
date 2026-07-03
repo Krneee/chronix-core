@@ -508,3 +508,10 @@ function wireAvatarUpload() {
     wireProfileSave();
     wireDangerZone();
 })();
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        maskEmail, avatarInitials, renderAccountAvatar, imageFileToDataUrl,
+        getStoredUser, applyUser, setText, goToLogin, closeSettings,
+    };
+}

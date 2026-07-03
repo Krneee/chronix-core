@@ -186,5 +186,5 @@ document.getElementById("open-friends-btn").addEventListener("click", () => {
 addFriendBtn.addEventListener("click", sendFriendRequest);
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { openFriendsPanel, closeFriendsPanel, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest, removeFriend, blockFriend };
+    module.exports = { openFriendsPanel, closeFriendsPanel, openChatWithFriend, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest, removeFriend, blockFriend };
 }

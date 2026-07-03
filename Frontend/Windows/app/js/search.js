@@ -95,4 +95,8 @@
     }
 
     window.ChronixSearch = { attach };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { attach };
+    }
 })();

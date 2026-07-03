@@ -367,4 +367,13 @@
         MAX_BYTES, attachEmojiButton, attachFileButton, attachDropZone,
         renderAttachments, formatSize, createAttachmentStaging,
     };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = {
+            MAX_BYTES, EMOJIS, attachEmojiButton, attachFileButton, attachDropZone,
+            renderAttachments, formatSize, createAttachmentStaging,
+            guessImageMimeType, isHeicFile, processAttachedFile, insertAtCaret,
+            openLightbox, closeLightbox, ensureLightbox,
+        };
+    }
 })();

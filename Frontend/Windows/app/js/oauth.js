@@ -58,3 +58,7 @@ async function startOAuthLogin(provider) {
 document.querySelectorAll("[data-oauth-provider]").forEach((btn) => {
     btn.addEventListener("click", () => startOAuthLogin(btn.dataset.oauthProvider));
 });
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { base64UrlEncode, randomToken, pkceChallengeFor, authStatusEl, startOAuthLogin };
+}

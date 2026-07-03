@@ -1462,7 +1462,7 @@ window.addEventListener('message', ({ data }) => {
 });
 
 if (window.ChronixInbox) ChronixInbox.init(document.getElementById("inbox-btn"));
-init();
+const __initPromise = init();
 
 // ── Topbar quick search (Ctrl/Cmd+K) ─────────────────────────────────────────
 // Client-side only, scoped to what's already loaded on this page: friends and
@@ -1500,4 +1500,44 @@ if (window.ChronixSearch) {
             return results;
         });
     }
+}
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        initials, t, escapeHtml, formatTime, currentUser, myUserId, conversationDisplayName, friendName,
+        getAvatarUrl, applyAvatar,
+        updatePresenceDots, onPresenceChanged, dmApplyOwnStatus, renderCurrentUser,
+        renderServerBar,
+        renderDmRail, showDmRailContextMenu, closeDmRailContextMenu,
+        appendMessage, updateMessage, removeMessage,
+        renderMessageReactions, toggleReaction, openEmojiPicker, closeEmojiPicker,
+        getHubConnection, ensureHubStarted, maybeNotify,
+        selectFriend, selectConversation,
+        toggleDmOptionsMenu, closeDmOptionsMenu, afterFriendRemovedOrBlocked,
+        removeCurrentDmFriend, blockCurrentDmFriend, leaveGroup, leaveCurrentGroup,
+        sendMessage,
+        refreshCallIceServers, createCallPeerFor, closeCallPeer, handleCallPeerGone,
+        startCall, acceptCall, signalEndCall, declineCall, endCall, relocateActiveCall, inviteFriendToCall,
+        showCallBar, hideCallBar, showIncomingCall, hideIncomingCall,
+        init, consumeForwardedCall,
+        updateDmTypingIndicator, dmClearTypingUser, dmMarkTyping, dmSendStopTyping,
+        dmSafeNavigate, fileToIconDataUrl,
+        openFriendPicker, closeFriendPicker,
+        dmSetPresence, dmResetIdle, dmOnActivity,
+        callPeers, remoteCallAudios, renderedIds, dmTypingUsers, callPendingRings,
+        getReactionsByMessage: () => reactionsByMessage,
+        setFriends: (arr) => { friends = arr; },
+        setConversations: (arr) => { conversations = arr; },
+        getFriends: () => friends,
+        getConversations: () => conversations,
+        getActiveConversation: () => activeConversation,
+        getActiveFriendId: () => activeFriendId,
+        getActiveConversationId: () => activeConversationId,
+        getCallConversationId: () => callConversationId,
+        getCallLocalStream: () => callLocalStream,
+        getPendingRing: () => pendingRing,
+        getFriendPickerState: () => friendPickerState,
+        getDmManualHold: () => dmManualHold,
+        getInitPromise: () => __initPromise,
+    };
 }

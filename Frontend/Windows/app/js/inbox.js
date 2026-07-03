@@ -141,4 +141,8 @@
     }
 
     window.ChronixInbox = { init, addItem, open, close, clearAll };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { init, addItem, open, close, clearAll, toggle, formatTime, esc };
+    }
 })();

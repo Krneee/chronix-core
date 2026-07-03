@@ -283,3 +283,17 @@ window.addEventListener('message', ({ data }) => {
     if (data.type === 'shell-set-muted') setVoiceMuted(data.muted);
     if (data.type === 'shell-set-deafened') setVoiceDeafened(data.deafened);
 });
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        refreshIceServers, getHubConnection, createPeerConnection, negotiate, closePeerConnection,
+        addRemoteParticipant, removeRemoteParticipant, renderVoiceCallUI,
+        joinVoiceChannel, leaveVoiceChannel, setVoiceMuted, setVoiceDeafened,
+        peerConnections, remoteAudioEls, voiceParticipants,
+        getCurrentVoiceChannelId: () => currentVoiceChannelId,
+        getIceServers: () => iceServers,
+        getLocalStream: () => localStream,
+        getVoiceMuted: () => voiceMuted,
+        getVoiceDeafened: () => voiceDeafened,
+    };
+}

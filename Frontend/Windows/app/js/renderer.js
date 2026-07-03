@@ -1451,7 +1451,7 @@ document.querySelectorAll(".profile-status-opt").forEach((opt) => {
     document.addEventListener(ev, onActivity, { passive: true }));
 
 // Connect the hub on load so the user shows online automatically, then arm idle.
-ensureMsgHub().then(resetIdleTimer).catch(() => {});
+const __ensureHubPromise = ensureMsgHub().then(resetIdleTimer).catch(() => {});
 document.addEventListener("click", (e) => {
     const menu = document.getElementById("profile-menu");
     const btn = document.getElementById("profile-btn");
@@ -1807,7 +1807,53 @@ if (window.ChronixSearch) {
 }
 
 renderCurrentUser();
-renderDirectMessages();
-loadServers();
-loadReceivedInvites();
+const __renderDMsPromise = renderDirectMessages();
+const __loadServersPromise = loadServers();
+const __loadInvitesPromise = loadReceivedInvites();
 if (window.ChronixInbox) ChronixInbox.init(document.getElementById("inbox-btn"));
+
+const __initPromise = Promise.all([__renderDMsPromise, __loadServersPromise, __loadInvitesPromise, __ensureHubPromise]);
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        initials, t, escapeHtml, applyServerBanner, getAvatarUrl, applyAvatar, renderCurrentUser,
+        updatePresenceDots, onPresenceChanged, applyOwnStatus, renderDirectMessages,
+        getMsgHub, onIncomingCallRing, acceptIncomingRing, declineIncomingRing, maybeNotify, ensureMsgHub,
+        appendChannelMessage, myUserId, renderMessageReactions, toggleReaction, closeEmojiPicker, openEmojiPicker,
+        loadChannelMessages, sendMessage,
+        loadServers, renderServerRail, selectServer, loadServerMembers,
+        loadMyPermissions, canManageRoles, canAssignRoles, canKickMembers, canBanMembers,
+        openRolesModal, closeRolesModal, switchRolesModalTab, loadRolesList, renderRoleList, selectRole,
+        renderRoleEditor, saveRole, deleteRole, createRole, renderRolesModalMembers, toggleMemberRolesEditor,
+        kickMember, banMember, makeOwner, renderBansList, renderServerMembers,
+        fileToIconDataUrl, openCreateServerModal, closeCreateServerModal, submitCreateServer,
+        toggleInviteFriends, loadReceivedInvites, acceptServerInvite, declineServerInvite,
+        loadChannels, renderChannels, selectTextChannel,
+        openCreateChannelModal, closeCreateChannelModal, submitCreateChannel, channelSendStopTyping,
+        toggleServerMenu, closeServerMenu, openEditServerModal, closeEditServerModal, submitEditServer,
+        deleteCurrentChannel, resetServerView, showServerView, leaveServer, deleteServer,
+        positionContextMenu, closeContextMenus, showServerContextMenu, showChannelContextMenu,
+        deleteContextChannel, openRenameChannelModal, closeRenameChannelModal, submitRenameChannel,
+        safeNavigate, setPresence, resetIdleTimer, onActivity,
+        updateChannelTypingIndicator, channelClearTypingUser, channelMarkTyping,
+        channelTypingUsers, renderedMsgIds,
+        setMyServers: (arr) => { myServers = arr; },
+        getMyServers: () => myServers,
+        getActiveServerId: () => activeServerId,
+        getActiveServer: () => activeServer,
+        getIsOwner: () => isOwner,
+        getMyPermissions: () => myPermissions,
+        getActiveChannelId: () => activeChannelId,
+        getServerMembers: () => serverMembers,
+        getReactionsByMessage: () => reactionsByMessage,
+        getIncomingRing: () => incomingRing,
+        getRolesModalRoles: () => rolesModalRoles,
+        setRolesModalRoles: (arr) => { rolesModalRoles = arr; },
+        getRolesModalSelectedRoleId: () => rolesModalSelectedRoleId,
+        getManualHold: () => manualHold,
+        getContextChannelId: () => contextChannelId,
+        getContextChannelName: () => contextChannelName,
+        getPendingChannelType: () => pendingChannelType,
+        getInitPromise: () => __initPromise,
+    };
+}

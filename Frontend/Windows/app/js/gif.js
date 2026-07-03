@@ -131,4 +131,11 @@
     }
 
     window.ChronixGif = { attachGifButton };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = {
+            attachGifButton, gifToAttachment, fetchGifs, fetchTrending, fetchSearch, renderGrid, closePanel,
+            SEARCH_DEBOUNCE_MS, MIN_SEARCH_LENGTH,
+        };
+    }
 })();

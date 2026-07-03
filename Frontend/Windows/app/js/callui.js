@@ -228,4 +228,8 @@
     }
 
     window.ChronixCallUI = { showIncoming, hideIncoming };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { showIncoming, hideIncoming };
+    }
 })();

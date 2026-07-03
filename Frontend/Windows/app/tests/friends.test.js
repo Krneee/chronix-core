@@ -157,4 +157,106 @@ describe("friends.js", () => {
         expect(panel.classList.contains("active")).toBe(false);
         expect(chatArea.style.display).toBe("flex");
     });
+
+    it("shows an error message when loading pending requests fails", async () => {
+        global.api.get.mockRejectedValue(new Error("pending down"));
+        const { loadPendingRequests } = loadFriendsModule();
+
+        await loadPendingRequests();
+
+        expect(document.getElementById("pending-list").textContent).toContain("pending down");
+    });
+
+    it("shows an empty state when there are no pending requests", async () => {
+        global.api.get.mockResolvedValue([]);
+        const { loadPendingRequests } = loadFriendsModule();
+
+        await loadPendingRequests();
+
+        expect(document.getElementById("pending-list").textContent).toContain("No pending requests.");
+    });
+
+    it("respondToRequest alerts when the action fails", async () => {
+        global.api.patch.mockRejectedValue(new Error("action-fail"));
+        const { respondToRequest } = loadFriendsModule();
+
+        await respondToRequest("5", "accept");
+
+        expect(global.alert).toHaveBeenCalledWith(expect.stringContaining("action-fail"));
+    });
+
+    it("openChatWithFriend navigates to the DM page when selectFriend isn't defined", () => {
+        const { openChatWithFriend } = loadFriendsModule();
+        expect(typeof selectFriend).toBe("undefined");
+
+        openChatWithFriend(7);
+
+        expect(window.location.href).toContain("directmessages.html?friendId=7");
+    });
+
+    it("openChatWithFriend closes the panel and calls selectFriend when it's defined", () => {
+        const { openChatWithFriend, closeFriendsPanel, openFriendsPanel } = loadFriendsModule();
+        global.api.get.mockResolvedValue([]);
+        global.selectFriend = vi.fn();
+        openFriendsPanel();
+
+        openChatWithFriend(7);
+
+        expect(global.selectFriend).toHaveBeenCalledWith(7);
+        expect(document.getElementById("friends-panel").classList.contains("active")).toBe(false);
+        delete global.selectFriend;
+    });
+
+    it("clicking a friend row opens the chat, and the remove/block buttons stop propagation and call their actions", async () => {
+        global.api.get.mockResolvedValue([{ id: 1, friend: { id: 2, username: "lena", displayName: "Lena", status: 1 } }]);
+        global.confirm = vi.fn().mockReturnValue(true);
+        global.api.delete.mockResolvedValue({});
+        global.api.patch.mockResolvedValue({});
+        const { loadFriends } = loadFriendsModule();
+        await loadFriends();
+        const row = document.querySelector(".friend-row");
+
+        row.querySelector(".remove").click();
+        await vi.waitFor(() => expect(global.api.delete).toHaveBeenCalledWith("/friendships/1"));
+
+        row.querySelector(".block").click();
+        await vi.waitFor(() => expect(global.api.patch).toHaveBeenCalledWith("/friendships/1/block"));
+    });
+
+    it("removeFriend does nothing when declined, and alerts on failure", async () => {
+        global.confirm = vi.fn().mockReturnValue(false);
+        const { removeFriend } = loadFriendsModule();
+
+        await removeFriend(1, "Lena");
+        expect(global.api.delete).not.toHaveBeenCalled();
+
+        global.confirm = vi.fn().mockReturnValue(true);
+        global.api.delete.mockRejectedValue(new Error("remove-fail"));
+        await removeFriend(1, "Lena");
+        expect(global.alert).toHaveBeenCalledWith(expect.stringContaining("remove-fail"));
+    });
+
+    it("blockFriend does nothing when declined, and alerts on failure", async () => {
+        global.confirm = vi.fn().mockReturnValue(false);
+        const { blockFriend } = loadFriendsModule();
+
+        await blockFriend(1, "Lena");
+        expect(global.api.patch).not.toHaveBeenCalled();
+
+        global.confirm = vi.fn().mockReturnValue(true);
+        global.api.patch.mockRejectedValue(new Error("block-fail"));
+        await blockFriend(1, "Lena");
+        expect(global.alert).toHaveBeenCalledWith(expect.stringContaining("block-fail"));
+    });
+
+    it("switching friends-tabs marks the clicked tab and matching content active", () => {
+        loadFriendsModule();
+        const pendingTab = document.querySelector('.friends-tab[data-tab="pending"]');
+
+        pendingTab.click();
+
+        expect(pendingTab.classList.contains("active")).toBe(true);
+        expect(document.querySelector('.friends-tab[data-tab="friends"]').classList.contains("active")).toBe(false);
+        expect(document.querySelector('.friends-tab-content[data-tab="pending"]').classList.contains("active")).toBe(true);
+    });
 });

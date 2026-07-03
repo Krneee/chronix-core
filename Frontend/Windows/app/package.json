@@ -6,6 +6,8 @@
   "scripts": {
     "start": "electron .",
     "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
     "pack": "electron-builder --dir",
     "dist": "electron-builder --win"
   },
@@ -14,6 +16,7 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "@vitest/coverage-v8": "^2.1.8",
     "electron": "^42.4.1",
     "electron-builder": "^26.15.3",
     "jsdom": "^25.0.1",

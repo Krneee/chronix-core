@@ -569,4 +569,8 @@
     ready(() => applyStatic());
 
     window.ChronixI18n = { get, set, t, applyStatic, LANGS, DEFAULT_LANG };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { get, set, t, applyStatic, isTranslatedValue, LANGS, DEFAULT_LANG };
+    }
 })();

@@ -103,6 +103,15 @@ more recently, matching the primary user's language) — not yet
 consistent across the app; the in-app "Language" settings toggle is
 decorative and doesn't actually translate anything.
 
+## Testing
+
+`app/tests/` has a Vitest + jsdom unit test per script in `js/`, enforcing a
+90% coverage floor (lines/statements/functions/branches) via `npm run
+coverage`. See [TESTING.md](TESTING.md) for how browser-global scripts are
+made testable under Node, the shared jsdom polyfills, and why
+`main.js`/`preload.js` (Electron main-process code) are intentionally left
+out of that coverage gate.
+
 ## Summary – Completion Status
 
 | Area | Status |

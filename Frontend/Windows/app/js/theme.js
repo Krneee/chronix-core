@@ -52,4 +52,8 @@
     });
 
     window.ChronixTheme = { THEMES, KEYS, DEFAULT_THEME, get, set };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { THEMES, KEYS, DEFAULT_THEME, get, set };
+    }
 })();
