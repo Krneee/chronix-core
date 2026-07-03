@@ -2,6 +2,14 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 function setupDom() {
     document.body.innerHTML = `
+        <div id="app-titlebar">
+            <div id="titlebar-title">Chronix Core</div>
+            <div id="titlebar-controls">
+                <button id="titlebar-min"></button>
+                <button id="titlebar-max"></button>
+                <button id="titlebar-close"></button>
+            </div>
+        </div>
         <div id="shell-bar">
             <div class="bar-dot"></div>
             <span id="bar-label"></span>
@@ -16,9 +24,26 @@ function setupDom() {
     `;
 }
 
-function loadShellModule() {
+// Fake chronixWindow bridge (see preload.js) — omit via { withChronixWindow:
+// false } to test the no-preload fallback path.
+function installChronixWindow({ isMaximized = false } = {}) {
+    const handlers = [];
+    window.chronixWindow = {
+        minimize: vi.fn(),
+        maximizeToggle: vi.fn(),
+        close: vi.fn(),
+        isMaximized: vi.fn().mockResolvedValue(isMaximized),
+        onMaximizedChange: vi.fn((cb) => handlers.push(cb)),
+        __fireMaximizedChange: (value) => handlers.forEach((cb) => cb(value)),
+    };
+    return window.chronixWindow;
+}
+
+function loadShellModule({ withChronixWindow = true, isMaximized = false } = {}) {
     setupDom();
     delete window.ChronixI18n;
+    delete window.chronixWindow;
+    if (withChronixWindow) installChronixWindow({ isMaximized });
     const modulePath = require.resolve("../js/shell.js");
     delete require.cache[modulePath];
     require("../js/shell.js");
@@ -30,6 +55,9 @@ function loadShellModule() {
         barLeaveBtn: document.getElementById("bar-leave-btn"),
         mainFrame: document.getElementById("main-frame"),
         overlayFrame: document.getElementById("overlay-frame"),
+        titlebarMinBtn: document.getElementById("titlebar-min"),
+        titlebarMaxBtn: document.getElementById("titlebar-max"),
+        titlebarCloseBtn: document.getElementById("titlebar-close"),
     };
 }
 
@@ -284,6 +312,50 @@ describe("shell.js", () => {
 
             expect(mainPost).not.toHaveBeenCalled();
             expect(overlayPost).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("custom titlebar", () => {
+        it("wires minimize/maximize/close to the chronixWindow bridge", () => {
+            const { titlebarMinBtn, titlebarMaxBtn, titlebarCloseBtn } = loadShellModule();
+
+            titlebarMinBtn.click();
+            expect(window.chronixWindow.minimize).toHaveBeenCalled();
+
+            titlebarMaxBtn.click();
+            expect(window.chronixWindow.maximizeToggle).toHaveBeenCalled();
+
+            titlebarCloseBtn.click();
+            expect(window.chronixWindow.close).toHaveBeenCalled();
+        });
+
+        it("shows the maximize icon initially, and swaps to restore once maximized", async () => {
+            const { titlebarMaxBtn } = loadShellModule({ isMaximized: false });
+
+            await vi.waitFor(() => expect(window.chronixWindow.isMaximized).toHaveBeenCalled());
+            expect(titlebarMaxBtn.title).toBe("Maximize");
+
+            window.chronixWindow.__fireMaximizedChange(true);
+            expect(titlebarMaxBtn.title).toBe("Restore");
+
+            window.chronixWindow.__fireMaximizedChange(false);
+            expect(titlebarMaxBtn.title).toBe("Maximize");
+        });
+
+        it("starts already showing the restore icon when the window loads maximized", async () => {
+            const { titlebarMaxBtn } = loadShellModule({ isMaximized: true });
+
+            await vi.waitFor(() => expect(titlebarMaxBtn.title).toBe("Restore"));
+        });
+
+        it("does nothing (and does not throw) when chronixWindow isn't available", () => {
+            const { titlebarMinBtn, titlebarMaxBtn, titlebarCloseBtn } = loadShellModule({ withChronixWindow: false });
+
+            expect(() => {
+                titlebarMinBtn.click();
+                titlebarMaxBtn.click();
+                titlebarCloseBtn.click();
+            }).not.toThrow();
         });
     });
 });

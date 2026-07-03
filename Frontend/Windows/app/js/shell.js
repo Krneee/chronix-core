@@ -1,3 +1,23 @@
+const titlebarMinBtn = document.getElementById('titlebar-min');
+const titlebarMaxBtn = document.getElementById('titlebar-max');
+const titlebarCloseBtn = document.getElementById('titlebar-close');
+
+const MAXIMIZE_ICON = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9" /></svg>';
+const RESTORE_ICON = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="2.5" y="0.5" width="7" height="7" /><path d="M0.5 2.5V9.5H7.5" /></svg>';
+
+function setMaximizedIcon(isMaximized) {
+    titlebarMaxBtn.innerHTML = isMaximized ? RESTORE_ICON : MAXIMIZE_ICON;
+    titlebarMaxBtn.title = isMaximized ? 'Restore' : 'Maximize';
+}
+
+if (window.chronixWindow) {
+    titlebarMinBtn.addEventListener('click', () => chronixWindow.minimize());
+    titlebarMaxBtn.addEventListener('click', () => chronixWindow.maximizeToggle());
+    titlebarCloseBtn.addEventListener('click', () => chronixWindow.close());
+    chronixWindow.isMaximized().then(setMaximizedIcon);
+    chronixWindow.onMaximizedChange(setMaximizedIcon);
+}
+
 const mainFrame = document.getElementById('main-frame');
 const overlayFrame = document.getElementById('overlay-frame');
 const shellBar = document.getElementById('shell-bar');
@@ -133,5 +153,5 @@ barLeaveBtn.addEventListener('click', () => {
 });
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { updateBar, showOverlay, hideOverlay, handleNavigate, t };
+    module.exports = { updateBar, showOverlay, hideOverlay, handleNavigate, t, setMaximizedIcon };
 }
