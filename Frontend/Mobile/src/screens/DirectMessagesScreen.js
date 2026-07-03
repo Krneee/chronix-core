@@ -13,35 +13,39 @@ import { usePresence } from "../realtime/PresenceContext";
 import { fonts, statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
+// Screen that lists your direct messages: group chats and one-on-one friend chats
 export default function DirectMessagesScreen({ navigation }) {
-    const { colors } = useTheme();
-    const { t } = useLanguage();
-    const { user } = useAuth();
-    const { presence } = usePresence();
+    const { colors } = useTheme(); // theme colors
+    const { t } = useLanguage(); // translations
+    const { user } = useAuth(); // the logged-in user
+    const { presence } = usePresence(); // live online/offline status per user
     const styles = useMemo(() => createStyles(colors), [colors]);
-    const [friends, setFriends] = useState([]);
-    const [groups, setGroups] = useState([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [friends, setFriends] = useState([]); // list of friends (for 1-on-1 chats)
+    const [groups, setGroups] = useState([]); // list of group conversations
+    const [isLoading, setIsLoading] = useState(true); // true while loading
+    const [error, setError] = useState(""); // error message, if any
 
-    const [showCreateGroup, setShowCreateGroup] = useState(false);
-    const [groupName, setGroupName] = useState("");
-    const [selectedIds, setSelectedIds] = useState([]);
-    const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+    // "Create group" popup state
+    const [showCreateGroup, setShowCreateGroup] = useState(false); // is the popup open?
+    const [groupName, setGroupName] = useState(""); // typed group name
+    const [selectedIds, setSelectedIds] = useState([]); // friends ticked for the new group
+    const [isCreatingGroup, setIsCreatingGroup] = useState(false); // true while creating
 
+    // Load friends and group conversations every time the screen comes into focus
     useFocusEffect(
         useCallback(() => {
-            let active = true;
+            let active = true; // guards against setting state after leaving the screen
             (async () => {
                 setIsLoading(true);
                 try {
+                    // Fetch friends and conversations at the same time
                     const [friendsData, conversations] = await Promise.all([
                         friendshipsApi.list(),
                         dmApi.list(),
                     ]);
                     if (active) {
                         setFriends(friendsData);
-                        setGroups(conversations.filter((c) => c.isGroup));
+                        setGroups(conversations.filter((c) => c.isGroup)); // keep only group chats
                     }
                 } catch (err) {
                     if (active) setError(err.message || "Failed to load direct messages");
@@ -55,22 +59,26 @@ export default function DirectMessagesScreen({ navigation }) {
         }, [])
     );
 
+    // Builds the display name for a group: its custom name, or the members' names joined together
     const groupLabel = (group) => {
         if (group.groupName) return group.groupName;
         const others = group.members.filter((m) => m.id !== user?.id);
         return others.map((m) => m.displayName || m.username).join(", ") || t("dmNewGroup");
     };
 
+    // Tick/untick a friend in the "create group" member list
     const toggleSelected = (friendId) => {
         setSelectedIds((prev) => (prev.includes(friendId) ? prev.filter((id) => id !== friendId) : [...prev, friendId]));
     };
 
+    // Close the create-group popup and reset its fields
     const closeCreateGroup = () => {
         setShowCreateGroup(false);
         setGroupName("");
         setSelectedIds([]);
     };
 
+    // Create the group on the server (needs at least 2 members), then open its chat
     const submitCreateGroup = async () => {
         if (selectedIds.length < 2) return;
         setIsCreatingGroup(true);
@@ -112,6 +120,7 @@ export default function DirectMessagesScreen({ navigation }) {
         return rows;
     }, [friends, groups, presence, t]);
 
+    // Screen layout: a header, then either a spinner, an error, or the list of chats. Plus the create-group popup.
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScreenHeader
@@ -136,10 +145,12 @@ export default function DirectMessagesScreen({ navigation }) {
                     contentContainerStyle={styles.list}
                     ListEmptyComponent={<Text style={styles.empty}>{t("dmEmpty")}</Text>}
                     renderItem={({ item, index }) => {
+                        // A section title row (e.g. "Groups", "Online", "All friends")
                         if (item._type === "header") {
                             return <Text style={styles.sectionLabel}>{item.label}</Text>;
                         }
 
+                        // A group chat row
                         if (item._type === "group") {
                             const name = groupLabel(item);
                             return (
@@ -163,8 +174,9 @@ export default function DirectMessagesScreen({ navigation }) {
                             );
                         }
 
+                        // Otherwise it's a friend row (a one-on-one chat)
                         const name = item.friend.displayName || item.friend.username;
-                        const liveStatus = presence[item.friend.id] ?? item.friend.status;
+                        const liveStatus = presence[item.friend.id] ?? item.friend.status; // live status, or last known
                         const isOnline = liveStatus === 1;
                         const accentColor = isOnline ? colors.online ?? "#3fc66e" : colors.textMuted;
                         return (

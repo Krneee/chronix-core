@@ -8,10 +8,12 @@ import { useTheme } from "../theme/ThemeContext";
 
 const Stack = createNativeStackNavigator();
 
+// Decides what to show first: a loading spinner, the login/register screens, or the app
 export default function RootNavigator() {
-    const { user, isLoading } = useAuth();
+    const { user, isLoading } = useAuth(); // who is logged in, and are we still checking?
     const { colors } = useTheme();
 
+    // While we check if the user is already logged in, show a loading spinner
     if (isLoading) {
         return (
             <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
@@ -23,8 +25,10 @@ export default function RootNavigator() {
     return (
         <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
             {user ? (
+                // Logged in -> show the main app with its tabs
                 <Stack.Screen name="App" component={AppTabs} />
             ) : (
+                // Not logged in -> show the login and register screens
                 <>
                     <Stack.Screen name="Login" component={LoginScreen} />
                     <Stack.Screen name="Register" component={RegisterScreen} />

@@ -38,37 +38,37 @@ import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage
 // end of the text — that's the part we offer autocomplete suggestions for.
 const MENTION_QUERY_REGEX = /@([A-Za-z0-9_.\-]*)$/;
 
-const POLL_INTERVAL_MS = 3000;
+const POLL_INTERVAL_MS = 3000; // How often to poll the server for new messages and reactions
 
-// WhatsApp-style swipe-to-reply tuning: how far (in px, after resistance) the
-// bubble must travel before releasing counts as "reply", and the hard cap on
-// how far it's allowed to drag regardless of finger distance.
-const SWIPE_REPLY_THRESHOLD = 46;
-const SWIPE_REPLY_MAX = 64;
 
-// Wraps a message bubble so dragging it to the right reveals a reply icon and,
-// past SWIPE_REPLY_THRESHOLD, fires onReply on release. Built on PanResponder
-// (no extra gesture library) — it only claims the gesture once a drag is
-// clearly more horizontal than vertical, so the FlatList's own vertical
-// scroll and the bubble's long-press are unaffected.
+const SWIPE_REPLY_THRESHOLD = 46; // How far the user must drag a message bubble to the right before releasing it triggers a reply
+const SWIPE_REPLY_MAX = 64; // The maximum distance the bubble can be dragged to the right before it stops moving (the reply icon is fully revealed at this point)
+
+// Wraps a message so the user can swipe it right to reply to it
 function SwipeToReplyRow({ onReply, children }) {
+    // How far the row is currently dragged sideways
     const translateX = useRef(new Animated.Value(0)).current;
 
     const panResponder = useRef(
         PanResponder.create({
+            // Don't grab the touch on a simple tap
             onStartShouldSetPanResponder: () => false,
+            // Only start swiping on a clearly horizontal drag to the right (not a vertical scroll)
             onMoveShouldSetPanResponderCapture: (_evt, gesture) =>
                 gesture.dx > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+            // While dragging: move the row right, but never past the max distance
             onPanResponderMove: (_evt, gesture) => {
                 const dx = Math.max(0, gesture.dx);
                 translateX.setValue(Math.min(dx * 0.6, SWIPE_REPLY_MAX));
             },
+            // On release: if dragged far enough, trigger the reply, then spring back to start
             onPanResponderRelease: (_evt, gesture) => {
                 const dx = Math.max(0, gesture.dx);
                 const traveled = Math.min(dx * 0.6, SWIPE_REPLY_MAX);
                 if (traveled >= SWIPE_REPLY_THRESHOLD) onReply();
                 Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
             },
+            // If the gesture is cancelled, just snap back to start
             onPanResponderTerminate: () => {
                 Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
             },
@@ -108,15 +108,17 @@ const swipeStyles = StyleSheet.create({
     iconText: { fontSize: 14 },
 });
 
+// The main chat screen — used both for direct messages (DMs) and for server channels
 export default function ChatScreen({ route, navigation }) {
-    const { colors } = useTheme();
-    const { t, language } = useLanguage();
-    const insets = useSafeAreaInsets();
+    const { colors } = useTheme(); // theme colors
+    const { t, language } = useLanguage(); // translations + current language
+    const insets = useSafeAreaInsets(); // safe-area padding (notch, home bar)
     const styles = useMemo(() => createStyles(colors, insets.bottom), [colors, insets.bottom]);
+    // Data passed in when opening the chat (who/what we're chatting with)
     const { mode, friendId, channelId, serverId: routeServerId, title, subtitle, conversationId: routeConversationId, isGroup } = route.params;
-    const isDm = mode === "dm";
-    const { user } = useAuth();
-    const { typingUsers, connectionRef, notification } = usePresence();
+    const isDm = mode === "dm"; // true = private chat, false = server channel
+    const { user } = useAuth(); // the logged-in user
+    const { typingUsers, connectionRef, notification } = usePresence(); // realtime: who's typing, the live connection, push events
     const typingTimeoutRef = useRef(null);
 
     const [messages, setMessages] = useState([]);
@@ -312,6 +314,8 @@ export default function ChatScreen({ route, navigation }) {
         navigation.setOptions({
             title: title || (isDm ? t("chatDirectMessage") : `# ${channelId}`),
             headerRight: () => (
+
+                // The right side of the header shows either a group icon, the friend's avatar, or nothing, plus the "..." menu button
                 <View style={styles.headerActions}>
                     {isDm && isGroup ? (
                         <Pressable onPress={showGroupMenu} style={styles.headerBtn} hitSlop={8}>
@@ -338,12 +342,14 @@ export default function ChatScreen({ route, navigation }) {
     const groupReactions = useCallback((list) => {
         const map = {};
         for (const r of list) {
+            // Checks every reaction and counts how many of each emoji each message has
             if (!map[r.messageId]) map[r.messageId] = {};
             if (!map[r.messageId][r.emoji]) map[r.messageId][r.emoji] = { count: 0, isMine: false };
             map[r.messageId][r.emoji].count++;
             if (r.userId === user?.id) map[r.messageId][r.emoji].isMine = true;
         }
         const result = {};
+        // Reformats so the emoji list for each message
         for (const [msgId, emojis] of Object.entries(map)) {
             result[msgId] = Object.entries(emojis).map(([emoji, data]) => ({ emoji, ...data }));
         }
@@ -395,13 +401,7 @@ export default function ChatScreen({ route, navigation }) {
             } finally {
                 if (active && showSpinner) {
                     setIsLoading(false);
-                    // The FlatList behind the loading spinner mounts fresh right
-                    // as this flips, so its own onContentSizeChange can fire
-                    // before `listRef` is attached or before layout has settled,
-                    // occasionally leaving the initial view somewhere in the
-                    // middle instead of at the bottom. A couple of delayed
-                    // follow-up scrolls (harmless — scrollToEnd is a no-op if
-                    // already there) guarantee it actually lands at the bottom.
+              
                     isNearBottomRef.current = true;
                     setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 0);
                     setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 150);
@@ -716,6 +716,7 @@ export default function ChatScreen({ route, navigation }) {
         return map;
     }, [messages]);
 
+    // Draws one row in the list: either a date separator or a single message bubble
     const renderItem = ({ item }) => {
         if (item._type === "date") {
             return (
@@ -727,14 +728,15 @@ export default function ChatScreen({ route, navigation }) {
             );
         }
 
+        // Work out the pieces we need to draw this message
         const authorName = item.authorName;
         const time = new Date(item.createdAt).toLocaleTimeString(language === "de" ? "de-DE" : "en-US", { hour: "2-digit", minute: "2-digit" });
-        const isOwn = item.authorId === user?.id;
-        const msgReactions = reactions[item.id] || [];
+        const isOwn = item.authorId === user?.id; // did I send this? (own messages sit on the right)
+        const msgReactions = reactions[item.id] || []; // emoji reactions on this message
 
-        const images = (item.attachments || []).filter((a) => (a.mimeType || "").startsWith("image/"));
+        const images = (item.attachments || []).filter((a) => (a.mimeType || "").startsWith("image/")); // image attachments
         const hasText = !!(item.content && item.content.trim());
-        const repliedTo = item.replyToId ? messagesById[item.replyToId] : null;
+        const repliedTo = item.replyToId ? messagesById[item.replyToId] : null; // the message this one replies to, if any
 
         const bubbleContent = (
             <>
@@ -818,6 +820,8 @@ export default function ChatScreen({ route, navigation }) {
         );
     };
 
+    // The screen layout: message list on top, various banners, then the input bar and popups at the bottom.
+    // KeyboardAvoidingView pushes everything up so the keyboard doesn't cover the input.
     return (
         <KeyboardAvoidingView
             style={styles.container}
@@ -828,6 +832,7 @@ export default function ChatScreen({ route, navigation }) {
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
+            {/* Show a spinner while loading, otherwise the scrollable list of messages */}
             {isLoading ? (
                 <ActivityIndicator color={colors.accentStart} style={{ marginTop: 24 }} />
             ) : (
@@ -916,6 +921,7 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ) : null}
 
+            {/* The bottom input bar: attach/GIF buttons, the text field, and the send button */}
             <View style={styles.inputBar}>
                 {!editingMessageId ? (
                     <>
