@@ -48,7 +48,8 @@
           "photosPermission": "Allow ChronixCore to access your photos.",
           "savePhotosPermission": "Allow ChronixCore to save images to your photos."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "extra": {
       "eas": {
