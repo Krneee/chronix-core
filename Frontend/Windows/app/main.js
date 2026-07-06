@@ -19,6 +19,13 @@ function createWindow() {
     const win = new BrowserWindow({
         width: 1200,
         height: 800,
+        minWidth: 720,
+        minHeight: 480,
+        // Frameless: the OS gives us no titlebar/menu/min-max-close chrome at
+        // all, so shell.html draws its own (see #app-titlebar) and drives it
+        // through the window-* IPC channels below.
+        frame: false,
+        backgroundColor: "#121218", // matches theme.css's default (violet) --bg, avoids a white flash before the page paints
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
@@ -36,9 +43,22 @@ function createWindow() {
     win.webContents.on("context-menu", (_event, params) => {
         if (params.mediaType !== "image" || !params.srcURL) return;
         Menu.buildFromTemplate([
-            { label: "Bild speichern unter…", click: () => win.webContents.downloadURL(params.srcURL) },
+            { label: "Save image as…", click: () => win.webContents.downloadURL(params.srcURL) },
         ]).popup({ window: win });
     });
+
+    // Custom titlebar controls (shell.html / preload's chronixWindow bridge).
+    // The maximize/unmaximize broadcast covers every way the window state can
+    // change — the titlebar button, double-clicking the drag region (native
+    // Windows behavior for -webkit-app-region: drag), or dragging to a screen
+    // edge to snap — so the titlebar's restore/maximize icon always matches
+    // reality regardless of which one triggered it.
+    ipcMain.on("window-minimize", () => win.minimize());
+    ipcMain.on("window-maximize-toggle", () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
+    ipcMain.on("window-close", () => win.close());
+    ipcMain.handle("window-is-maximized", () => win.isMaximized());
+    win.on("maximize", () => win.webContents.send("window-maximized-changed", true));
+    win.on("unmaximize", () => win.webContents.send("window-maximized-changed", false));
 
     win.loadFile("shell.html");
 }
@@ -177,7 +197,7 @@ app.whenReady().then(() => {
     session.defaultSession.on("will-download", (_event, item) => {
         if (!/^download(\.\w+)?$/i.test(item.getFilename())) return;
         const ext = (item.getMimeType() || "").split("/").pop() || "png";
-        item.setSaveDialogOptions({ defaultPath: `chronix-bild-${Date.now()}.${ext}` });
+        item.setSaveDialogOptions({ defaultPath: `chronix-image-${Date.now()}.${ext}` });
     });
 
     ipcMain.handle("oauth-authorize", (_event, { provider, clientId, codeChallenge, state }) => {

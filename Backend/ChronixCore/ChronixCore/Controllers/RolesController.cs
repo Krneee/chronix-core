@@ -27,17 +27,26 @@ public class RolesController : ControllerBase
     // "administrator" is the one that matters most for authorization checks
     // elsewhere: a role that has it should be treated as having every other
     // permission too, the same way Discord-style admin roles work.
+    //
+    // IMPORTANT: every Id here must exactly match one of the ChronixCore.Model.Permissions
+    // constants actually checked by HasPermissionAsync elsewhere (Channels/Invites/
+    // Messages/ServersController) — this catalog previously drifted out of sync
+    // ("manage_messages" / "manage_invites" / a nonexistent "mention_everyone"
+    // instead of the real "delete_messages" / "create_invite", and "send_messages"
+    // was missing entirely), so ticking those checkboxes in the Roles UI silently
+    // granted a permission id nothing ever checks — the role looked configured
+    // but the capability never actually worked.
     public static readonly IReadOnlyList<PermissionCatalogEntry> PermissionCatalog = new List<PermissionCatalogEntry>
     {
-        new("administrator",   "Administrator",     "Full access to everything in this server, bypassing all other permission checks."),
-        new("manage_server",   "Manage Server",      "Edit the server's name, icon and description."),
-        new("manage_roles",    "Manage Roles",       "Create, edit and delete roles below this one."),
-        new("manage_channels", "Manage Channels",    "Create, edit and delete text channels."),
-        new("kick_members",    "Kick Members",       "Remove members from the server."),
-        new("ban_members",     "Ban Members",        "Permanently ban members from the server."),
-        new("manage_messages", "Manage Messages",    "Delete or pin messages sent by others."),
-        new("mention_everyone","Mention Everyone",   "Use @everyone / @here in messages."),
-        new("manage_invites",  "Manage Invites",     "Create and revoke server invites."),
+        new(Permissions.Administrator,  "Administrator",   "Full access to everything in this server, bypassing all other permission checks."),
+        new(Permissions.ManageServer,   "Manage Server",    "Edit the server's name, icon and description."),
+        new(Permissions.ManageRoles,    "Manage Roles",     "Create, edit and delete roles below this one."),
+        new(Permissions.ManageChannels, "Manage Channels",  "Create, edit and delete text channels."),
+        new(Permissions.KickMembers,    "Kick Members",     "Remove members from the server."),
+        new(Permissions.BanMembers,     "Ban Members",      "Permanently ban members from the server."),
+        new(Permissions.SendMessages,   "Send Messages",    "Post messages in this server's channels."),
+        new(Permissions.DeleteMessages, "Delete Messages",  "Delete messages sent by others."),
+        new(Permissions.CreateInvite,   "Create Invite",    "Create and share invites to this server."),
     };
 
     // GET /api/roles/permissions/catalog

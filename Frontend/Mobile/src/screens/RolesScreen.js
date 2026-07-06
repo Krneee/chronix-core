@@ -14,6 +14,7 @@ import {
     View,
 } from "react-native";
 import { PERMISSION_CATALOG, rolesApi } from "../api/roles";
+import { useLanguage } from "../i18n/LanguageContext";
 import { useTheme } from "../theme/ThemeContext";
 
 // Fixed swatch palette for role colors — a full color picker would be
@@ -29,6 +30,7 @@ const COLOR_SWATCHES = [
 export default function RolesScreen({ route }) {
     const { serverId } = route.params;
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors), [colors]);
 
     const [roles, setRoles] = useState([]);
@@ -58,12 +60,14 @@ export default function RolesScreen({ route }) {
         }
     }, [serverId]);
 
+    // Reload the roles every time the screen is opened
     useFocusEffect(
         useCallback(() => {
             load();
         }, [load])
     );
 
+    // Open the popup with empty fields to create a brand new role
     const openCreate = () => {
         setEditingRole(null);
         setName("");
@@ -73,6 +77,7 @@ export default function RolesScreen({ route }) {
         setModalOpen(true);
     };
 
+    // Open the popup filled with an existing role's data to edit it
     const openEdit = async (role) => {
         setEditingRole(role);
         setName(role.name);
@@ -80,8 +85,7 @@ export default function RolesScreen({ route }) {
         setIsDefault(role.isDefault);
         setModalOpen(true);
         try {
-            // Fetch this role's current rights so the checkboxes reflect reality
-            // instead of opening blank every time.
+            // Load the role's current permissions so the checkboxes start ticked correctly
             const ids = await rolesApi.permissions(role.id);
             setPermissionIds(ids);
         } catch {
@@ -91,13 +95,14 @@ export default function RolesScreen({ route }) {
 
     const closeModal = () => setModalOpen(false);
 
-    // Toggling "administrator" clears every other checkbox since it already
-    // implies full access — keeps the UI honest about what's actually granted.
+    // Tick/untick a permission checkbox
     const togglePermission = (id) => {
         setPermissionIds((prev) => {
+            // "administrator" means all rights, so picking it clears everything else
             if (id === "administrator") {
                 return prev.includes("administrator") ? [] : ["administrator"];
             }
+            // Picking any other permission removes "administrator"
             const withoutAdmin = prev.filter((p) => p !== "administrator");
             return withoutAdmin.includes(id)
                 ? withoutAdmin.filter((p) => p !== id)
@@ -105,12 +110,14 @@ export default function RolesScreen({ route }) {
         });
     };
 
+    // Save the role: update an existing one, or create a new one
     const saveRole = async () => {
         const trimmed = name.trim();
-        if (trimmed.length < 1) return;
+        if (trimmed.length < 1) return; // a name is required
         setIsSaving(true);
         try {
             if (editingRole) {
+                // Editing: save the details, then save the permissions
                 const updated = await rolesApi.update(editingRole.id, {
                     name: trimmed,
                     color,
@@ -120,13 +127,10 @@ export default function RolesScreen({ route }) {
                 await rolesApi.setPermissions(editingRole.id, permissionIds);
                 setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
             } else {
-                // New roles go to the back of the hierarchy by default; the
-                // owner can reorder later (not implemented yet — out of scope).
+                // Creating: put the new role at the end of the list
                 const position = roles.length ? Math.max(...roles.map((r) => r.position)) + 1 : 0;
                 const created = await rolesApi.create({ serverId, name: trimmed, color, position, isDefault });
-                // The backend's create endpoint doesn't accept permissions
-                // directly, so any ticked at creation time are applied here
-                // as a second request right after.
+                // Permissions must be set in a second request after the role exists
                 if (permissionIds.length > 0) await rolesApi.setPermissions(created.id, permissionIds);
                 setRoles((prev) => [...prev, created]);
             }
@@ -140,12 +144,12 @@ export default function RolesScreen({ route }) {
 
     const deleteRole = () => {
         Alert.alert(
-            "Delete role?",
-            `"${editingRole.name}" will be removed from every member who has it.`,
+            t("rolesDeleteTitle"),
+            t("rolesDeleteBody", { name: editingRole.name }),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Delete",
+                    text: t("commonDelete"),
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -165,11 +169,11 @@ export default function RolesScreen({ route }) {
         <View style={styles.container}>
             <View style={styles.header}>
                 <View>
-                    <Text style={styles.headerTitle}>Roles</Text>
-                    <Text style={styles.headerSub}>Only apply to this server</Text>
+                    <Text style={styles.headerTitle}>{t("rolesTitle")}</Text>
+                    <Text style={styles.headerSub}>{t("rolesSubtitle")}</Text>
                 </View>
                 <Pressable style={styles.addBtn} onPress={openCreate}>
-                    <Text style={styles.addBtnText}>+ New Role</Text>
+                    <Text style={styles.addBtnText}>{t("rolesNewRole")}</Text>
                 </Pressable>
             </View>
 
@@ -182,12 +186,12 @@ export default function RolesScreen({ route }) {
                     data={roles}
                     keyExtractor={(item) => String(item.id)}
                     contentContainerStyle={styles.list}
-                    ListEmptyComponent={<Text style={styles.empty}>No roles yet. Create one to get started.</Text>}
+                    ListEmptyComponent={<Text style={styles.empty}>{t("rolesEmpty")}</Text>}
                     renderItem={({ item }) => (
                         <Pressable style={styles.roleRow} onPress={() => openEdit(item)}>
                             <View style={[styles.colorDot, { backgroundColor: item.color }]} />
                             <Text style={styles.roleName}>{item.name}</Text>
-                            {item.isDefault ? <Text style={styles.defaultTag}>Default</Text> : null}
+                            {item.isDefault ? <Text style={styles.defaultTag}>{t("rolesDefault")}</Text> : null}
                             <Text style={styles.chevron}>›</Text>
                         </Pressable>
                     )}
@@ -198,18 +202,18 @@ export default function RolesScreen({ route }) {
                 <Pressable style={styles.modalBackdrop} onPress={closeModal}>
                     <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
                         <ScrollView showsVerticalScrollIndicator={false}>
-                            <Text style={styles.modalTitle}>{editingRole ? "Edit Role" : "New Role"}</Text>
+                            <Text style={styles.modalTitle}>{editingRole ? t("rolesEditRole") : t("rolesNewRoleTitle")}</Text>
 
-                            <Text style={styles.label}>Name</Text>
+                            <Text style={styles.label}>{t("rolesName")}</Text>
                             <TextInput
                                 style={styles.input}
-                                placeholder="e.g. Moderator"
+                                placeholder={t("rolesNamePlaceholder")}
                                 placeholderTextColor={colors.textMuted}
                                 value={name}
                                 onChangeText={setName}
                             />
 
-                            <Text style={styles.label}>Color</Text>
+                            <Text style={styles.label}>{t("rolesColor")}</Text>
                             <View style={styles.swatchRow}>
                                 {COLOR_SWATCHES.map((c) => (
                                     <Pressable
@@ -222,8 +226,8 @@ export default function RolesScreen({ route }) {
 
                             <View style={styles.toggleRow}>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.toggleLabel}>Default role</Text>
-                                    <Text style={styles.toggleSub}>Automatically given to every new member.</Text>
+                                    <Text style={styles.toggleLabel}>{t("rolesDefaultRole")}</Text>
+                                    <Text style={styles.toggleSub}>{t("rolesDefaultRoleSub")}</Text>
                                 </View>
                                 <Switch
                                     value={isDefault}
@@ -233,7 +237,7 @@ export default function RolesScreen({ route }) {
                                 />
                             </View>
 
-                            <Text style={styles.label}>Permissions</Text>
+                            <Text style={styles.label}>{t("rolesPermissions")}</Text>
                             {PERMISSION_CATALOG.map((perm) => {
                                 const active = permissionIds.includes(perm.id);
                                 // Once Administrator is on, every other permission is implied —
@@ -263,18 +267,18 @@ export default function RolesScreen({ route }) {
                                 {isSaving ? (
                                     <ActivityIndicator size="small" color="#fff" />
                                 ) : (
-                                    <Text style={styles.submitBtnText}>{editingRole ? "Save" : "Create"}</Text>
+                                    <Text style={styles.submitBtnText}>{editingRole ? t("commonSave") : t("commonCreate")}</Text>
                                 )}
                             </Pressable>
 
                             {editingRole ? (
                                 <Pressable style={styles.deleteBtn} onPress={deleteRole}>
-                                    <Text style={styles.deleteBtnText}>Delete Role</Text>
+                                    <Text style={styles.deleteBtnText}>{t("rolesDeleteRole")}</Text>
                                 </Pressable>
                             ) : null}
 
                             <Pressable style={styles.modalCloseBtn} onPress={closeModal}>
-                                <Text style={styles.modalCloseBtnText}>Cancel</Text>
+                                <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
                             </Pressable>
                         </ScrollView>
                     </Pressable>

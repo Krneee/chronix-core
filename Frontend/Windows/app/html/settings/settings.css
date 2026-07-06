@@ -1,5 +1,5 @@
 .settings-body {
-    background: #121218;
+    background: var(--bg);
 }
 
 .settings-page {
@@ -11,8 +11,8 @@
 
 .settings-nav {
     width: 240px;
-    background: #181820;
-    border-right: 1px solid #232330;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border);
     padding: 24px 12px;
     display: flex;
     flex-direction: column;
@@ -24,14 +24,14 @@
 
 .settings-nav-bottom {
     margin-top: auto;
-    border-top: 1px solid #232330;
+    border-top: 1px solid var(--border);
     padding-top: 12px;
 }
 
 .settings-nav-title {
     font-size: 11px;
     text-transform: uppercase;
-    color: #6f7080;
+    color: var(--text-muted);
     letter-spacing: 0.04em;
     padding: 4px 10px;
 }
@@ -39,23 +39,23 @@
 .settings-nav-item {
     padding: 8px 10px;
     border-radius: 6px;
-    color: #9a9bab;
+    color: var(--text-secondary);
     cursor: pointer;
     font-size: 14px;
 }
 
 .settings-nav-item:hover {
-    background: #1f1f2a;
-    color: #d9dae3;
+    background: var(--surface-hover);
+    color: var(--text);
 }
 
 .settings-nav-item.active {
-    background: #2a2740;
-    color: white;
+    background: var(--surface-hover);
+    color: var(--text);
 }
 
 .settings-nav-item.danger {
-    color: #ff5c5c;
+    color: var(--danger);
 }
 
 .settings-nav-item.danger:hover {
@@ -84,7 +84,7 @@
 }
 
 .account-card {
-    background: #181820;
+    background: var(--bg-sidebar);
     border-radius: 10px;
     overflow: hidden;
     margin-bottom: 28px;
@@ -107,7 +107,7 @@
     width: 72px;
     height: 72px;
     font-size: 24px;
-    border: 4px solid #181820;
+    border: 4px solid var(--bg-sidebar);
 }
 
 .account-card-info {
@@ -121,11 +121,11 @@
 
 .account-tag {
     font-size: 12px;
-    color: #6f7080;
+    color: var(--text-muted);
 }
 
 .settings-field-group {
-    background: #181820;
+    background: var(--bg-sidebar);
     border-radius: 10px;
     padding: 4px 16px;
 }
@@ -135,7 +135,7 @@
     align-items: center;
     gap: 12px;
     padding: 14px 0;
-    border-bottom: 1px solid #232330;
+    border-bottom: 1px solid var(--border);
 }
 
 .settings-field:last-child {
@@ -144,7 +144,7 @@
 
 .settings-field-label {
     font-size: 12px;
-    color: #6f7080;
+    color: var(--text-muted);
     text-transform: uppercase;
     width: 140px;
     flex-shrink: 0;
@@ -158,7 +158,7 @@
 .settings-field-sub {
     flex: 1;
     font-size: 12px;
-    color: #6f7080;
+    color: var(--text-muted);
 }
 
 .danger-zone {
@@ -169,7 +169,7 @@
 }
 
 .danger-zone-title {
-    color: #ff5c5c;
+    color: var(--danger);
     font-size: 12px;
     text-transform: uppercase;
     font-weight: 700;
@@ -177,7 +177,7 @@
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #7c5cff, #a06bff);
+    background: linear-gradient(135deg, var(--accent-start), var(--accent-end));
     color: white;
     border: none;
     padding: 8px 16px;
@@ -188,8 +188,8 @@
 }
 
 .btn-secondary {
-    background: #2a2b38;
-    color: #d9dae3;
+    background: var(--surface-hover);
+    color: var(--text);
     border: none;
     padding: 8px 16px;
     border-radius: 8px;
@@ -199,7 +199,7 @@
 }
 
 .btn-danger {
-    background: #ff5c5c;
+    background: var(--danger);
     color: white;
     border: none;
     padding: 8px 16px;
@@ -211,8 +211,8 @@
 
 .btn-danger-outline {
     background: transparent;
-    color: #ff5c5c;
-    border: 1px solid #ff5c5c;
+    color: var(--danger);
+    border: 1px solid var(--danger);
     padding: 8px 16px;
     border-radius: 8px;
     font-size: 13px;
@@ -224,7 +224,7 @@
     display: block;
     font-size: 12px;
     text-transform: uppercase;
-    color: #6f7080;
+    color: var(--text-muted);
     margin: 20px 0 8px;
 }
 
@@ -232,9 +232,9 @@
 .settings-textarea,
 .settings-select {
     width: 100%;
-    background: #1c1c26;
-    border: 1px solid #232330;
-    color: #d9dae3;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
     border-radius: 8px;
     padding: 10px 12px;
     font-size: 14px;
@@ -248,38 +248,53 @@
 
 .theme-options {
     display: flex;
+    flex-wrap: wrap;
     gap: 16px;
 }
 
 .theme-card {
     text-align: center;
-    font-size: 13px;
-    color: #9a9bab;
+    font-size: 12px;
+    color: var(--text-secondary);
     cursor: pointer;
+    width: 96px;
 }
 
-.theme-preview {
-    width: 100px;
-    height: 64px;
-    border-radius: 8px;
+/* Each card sets its own data-theme attribute, so this swatch always shows
+   that theme's real colors regardless of which theme is currently active. */
+.theme-swatch {
+    width: 96px;
+    height: 62px;
+    border-radius: 10px;
     border: 2px solid transparent;
     margin-bottom: 6px;
+    background: var(--bg-topbar);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 6px;
+    padding-bottom: 9px;
 }
 
-.theme-preview.dark {
-    background: #181820;
+.theme-swatch-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
 }
 
-.theme-preview.light {
-    background: #e9e9f0;
+.theme-swatch-dot.start { background: var(--accent-start); }
+.theme-swatch-dot.end { background: var(--accent-end); }
+
+.theme-card:hover .theme-swatch {
+    border-color: var(--border);
 }
 
-.theme-card.active .theme-preview {
-    border-color: #7c5cff;
+.theme-card.active .theme-swatch {
+    border-color: var(--accent-start);
 }
 
 .theme-card.active {
-    color: #d9dae3;
+    color: var(--text);
 }
 
 .radio-row {
@@ -292,7 +307,7 @@
     align-items: center;
     gap: 6px;
     font-size: 14px;
-    color: #d9dae3;
+    color: var(--text);
     cursor: pointer;
 }
 
@@ -302,7 +317,7 @@
     justify-content: space-between;
     gap: 16px;
     padding: 16px 0;
-    border-bottom: 1px solid #232330;
+    border-bottom: 1px solid var(--border);
 }
 
 .toggle-row:last-child {
@@ -316,7 +331,7 @@
 
 .toggle-sub {
     font-size: 12px;
-    color: #6f7080;
+    color: var(--text-muted);
     margin-top: 2px;
 }
 
@@ -336,7 +351,7 @@
 .slider {
     position: absolute;
     inset: 0;
-    background: #2a2b38;
+    background: var(--surface-hover);
     border-radius: 22px;
     cursor: pointer;
     transition: background 0.15s;
@@ -355,7 +370,7 @@
 }
 
 .switch input:checked + .slider {
-    background: #7c5cff;
+    background: var(--accent-start);
 }
 
 .switch input:checked + .slider::before {
@@ -367,11 +382,11 @@
     top: 24px;
     right: 48px;
     background: transparent;
-    border: 2px solid #2a2b38;
+    border: 2px solid var(--surface-hover);
     border-radius: 50%;
     width: 44px;
     height: 44px;
-    color: #9a9bab;
+    color: var(--text-secondary);
     cursor: pointer;
     display: flex;
     flex-direction: column;
@@ -385,6 +400,6 @@
 }
 
 .settings-close:hover {
-    border-color: #d9dae3;
-    color: #d9dae3;
+    border-color: var(--text);
+    color: var(--text);
 }

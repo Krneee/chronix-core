@@ -32,7 +32,7 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
 
     // ── POST /api/dm/conversations ────────────────────────────────────────────
     // Opens a 1:1 DM (returns the existing one if it already exists) or creates a group.
-    public record CreateConversationRequest(int? RecipientUserId, bool IsGroup, string? GroupName, List<int>? MemberIds);
+    public record CreateConversationRequest(int? RecipientUserId, bool IsGroup, string? GroupName, string? IconUrl, List<int>? MemberIds);
 
     [HttpPost("conversations")]
     public async Task<IActionResult> CreateConversation(CreateConversationRequest req)
@@ -55,7 +55,7 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
                             && c.Members.Count == 2
                             && c.Members.Any(m => m.UserId == userId)
                             && c.Members.Any(m => m.UserId == otherId))
-                .Select(c => new DirectConversationDto(c.Id, c.IsGroup, c.GroupName, c.CreatedAt,
+                .Select(c => new DirectConversationDto(c.Id, c.IsGroup, c.GroupName, c.IconUrl, c.CreatedAt,
                     c.Members.Select(m => new UserDto(m.User.Id, m.User.Username, m.User.DisplayName, m.User.AvatarUrl, m.User.Status)).ToList()))
                 .FirstOrDefaultAsync();
             if (existing is not null) return Ok(existing);
@@ -79,7 +79,7 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
                 .ToListAsync();
 
             return CreatedAtAction(nameof(GetConversations), null,
-                new DirectConversationDto(convo.Id, convo.IsGroup, convo.GroupName, convo.CreatedAt, convoMembers));
+                new DirectConversationDto(convo.Id, convo.IsGroup, convo.GroupName, convo.IconUrl, convo.CreatedAt, convoMembers));
         }
 
         // Group conversation: creator is always a member
@@ -96,6 +96,7 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         {
             IsGroup = true,
             GroupName = req.GroupName,
+            IconUrl = req.IconUrl,
             CreatedAt = now
         };
         foreach (var id in memberIds)
@@ -110,7 +111,33 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
             .ToListAsync();
 
         return CreatedAtAction(nameof(GetConversations), null,
-            new DirectConversationDto(group.Id, group.IsGroup, group.GroupName, group.CreatedAt, groupMembers));
+            new DirectConversationDto(group.Id, group.IsGroup, group.GroupName, group.IconUrl, group.CreatedAt, groupMembers));
+    }
+
+    // ── PUT /api/dm/conversations/{conversationId} ────────────────────────────
+    // Updates a group's name and/or picture. Any member can do this — group
+    // chats have no owner concept (see CreateConversation).
+    public record UpdateConversationRequest(string? GroupName, string? IconUrl);
+
+    [HttpPut("conversations/{conversationId:int}")]
+    public async Task<IActionResult> UpdateConversation(int conversationId, UpdateConversationRequest req)
+    {
+        var userId = User.GetUserId();
+        var conversation = await db.DirectConversations.FindAsync(conversationId);
+        if (conversation is null) return NotFound();
+        if (!conversation.IsGroup) return BadRequest("Only group conversations can be updated.");
+        if (!await IsMemberAsync(conversationId, userId)) return Forbid();
+
+        if (req.GroupName is not null) conversation.GroupName = req.GroupName;
+        if (req.IconUrl is not null) conversation.IconUrl = req.IconUrl;
+        await db.SaveChangesAsync();
+
+        var dto = await db.GetConversationsByUserAsync(userId);
+        var updated = dto.First(c => c.Id == conversationId);
+
+        await hub.Clients.Group(Group(conversationId)).SendAsync("ConversationUpdated", updated);
+
+        return Ok(updated);
     }
 
     // ── POST /api/dm/conversations/{conversationId}/members ──────────────────
@@ -180,7 +207,7 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
     // ── GET /api/dm/conversations/{conversationId}/messages ───────────────────
     // Newest first; pass ?before={messageId} to page backwards.
     [HttpGet("conversations/{conversationId:int}/messages")]
-    public async Task<IActionResult> GetMessages(int conversationId, [FromQuery] long? before)
+    public async Task<IActionResult> GetMessages(int conversationId, [FromQuery] long? before, [FromQuery] int? limit)
     {
         if (!await IsMemberAsync(conversationId, User.GetUserId())) return Forbid();
 
@@ -188,9 +215,13 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         if (before.HasValue)
             query = query.Where(m => m.Id < before.Value);
 
+        // Defaults to a small initial page (20) so opening a chat doesn't pull
+        // its entire history — callers page further back via `before`.
+        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
+
         var messages = await query
             .OrderByDescending(m => m.CreatedAt)
-            .Take(50)
+            .Take(pageSize)
             .Select(m => new DirectMessageDto(
                 m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
                 m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt)

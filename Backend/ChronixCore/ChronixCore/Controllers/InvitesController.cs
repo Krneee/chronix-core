@@ -1,8 +1,10 @@
 using ChronixCore.Data;
+using ChronixCore.Hubs;
 using ChronixCore.Model;
 using ChronixCore.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
@@ -10,7 +12,7 @@ namespace ChronixCore.Controllers;
 
 [ApiController]
 [Authorize]
-public class InvitesController(MyDbContext db) : ControllerBase
+public class InvitesController(MyDbContext db, IHubContext<ChatHub> hub) : ControllerBase
 {
     // ── Link Invites ──────────────────────────────────────────────────────────
 
@@ -170,7 +172,13 @@ public class InvitesController(MyDbContext db) : ControllerBase
         // response DTO doesn't throw a NullReferenceException.
         var creatorName = await db.Users.Where(u => u.Id == userId).Select(u => u.Username).FirstAsync();
 
-        return StatusCode(201, new DirectInviteDto(invite.Id, invite.ServerId, server.Name, creatorName, invite.Status, invite.CreatedAt, invite.ExpiresAt));
+        var dto = new DirectInviteDto(invite.Id, invite.ServerId, server.Name, creatorName, invite.Status, invite.CreatedAt, invite.ExpiresAt);
+
+        // Live-push to the invitee so it shows up immediately (toast + sidebar)
+        // instead of only appearing after their next reload.
+        await hub.Clients.User(req.TargetUserId.ToString()).SendAsync("ServerInviteReceived", dto);
+
+        return StatusCode(201, dto);
     }
 
     // GET /api/invites/received

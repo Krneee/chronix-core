@@ -18,18 +18,20 @@ import { LinearGradient } from "expo-linear-gradient";
 import Avatar from "../components/Avatar";
 import ScreenHeader from "../components/ScreenHeader";
 import { friendshipsApi } from "../api/friendships";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { fonts, statusLabel } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
 
 const TABS = [
-    { key: "friends", label: "All", icon: "people" },
-    { key: "pending", label: "Pending", icon: "time" },
-    { key: "add", label: "Add", icon: "person-add" },
+    { key: "friends", labelKey: "friendsTabAll", icon: "people" },
+    { key: "pending", labelKey: "friendsTabPending", icon: "time" },
+    { key: "add", labelKey: "friendsTabAdd", icon: "person-add" },
 ];
 
 export default function FriendsScreen({ navigation }) {
     const { colors } = useTheme();
+    const { t } = useLanguage();
     const { presence } = usePresence();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [tab, setTab] = useState("friends");
@@ -40,6 +42,9 @@ export default function FriendsScreen({ navigation }) {
 
     const [username, setUsername] = useState("");
     const [addStatus, setAddStatus] = useState("");
+    // Tracked separately instead of sniffing addStatus for an "Error" prefix —
+    // that check would silently break once the string itself is translated.
+    const [addIsError, setAddIsError] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const [respondingId, setRespondingId] = useState(null);
     // id of the friendship currently being removed/blocked, used to disable
@@ -117,7 +122,7 @@ export default function FriendsScreen({ navigation }) {
         if (managingId) return;
         Alert.alert(name, undefined, [
             {
-                text: "Remove Friend",
+                text: t("friendsRemoveFriend"),
                 style: "destructive",
                 onPress: () => {
                     setManagingId(friendshipId);
@@ -125,14 +130,14 @@ export default function FriendsScreen({ navigation }) {
                 },
             },
             {
-                text: "Block User",
+                text: t("friendsBlockUser"),
                 style: "destructive",
                 onPress: () => {
                     setManagingId(friendshipId);
                     blockFriend(friendshipId, name);
                 },
             },
-            { text: "Cancel", style: "cancel" },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -140,16 +145,19 @@ export default function FriendsScreen({ navigation }) {
         if (isSending) return;
         const trimmed = username.trim();
         if (!trimmed) {
-            setAddStatus("Please enter a username.");
+            setAddIsError(true);
+            setAddStatus(t("friendsEnterUsername"));
             return;
         }
         setIsSending(true);
         try {
             await friendshipsApi.sendByUsername(trimmed);
-            setAddStatus("Request sent!");
+            setAddIsError(false);
+            setAddStatus(t("friendsRequestSent"));
             setUsername("");
         } catch (err) {
-            setAddStatus(`Error: ${err.message}`);
+            setAddIsError(true);
+            setAddStatus(`${t("commonErrorPrefix")}${err.message}`);
         } finally {
             setIsSending(false);
         }
@@ -158,24 +166,31 @@ export default function FriendsScreen({ navigation }) {
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <ScreenHeader eyebrow="Your people" title="Friends" />
+            <ScreenHeader eyebrow={t("friendsEyebrow")} title={t("friendsTitle")} />
             <View style={styles.tabsWrap}>
                 <View style={styles.tabs}>
-                    {TABS.map((t) => {
-                        const active = tab === t.key;
+                    {TABS.map((tabItem) => {
+                        const active = tab === tabItem.key;
                         return (
                             <Pressable
-                                key={t.key}
+                                key={tabItem.key}
                                 style={[styles.tab, active && styles.tabActive]}
-                                onPress={() => setTab(t.key)}
+                                onPress={() => setTab(tabItem.key)}
                             >
                                 <Ionicons
-                                    name={active ? t.icon : `${t.icon}-outline`}
+                                    name={active ? tabItem.icon : `${tabItem.icon}-outline`}
                                     size={15}
                                     color={active ? "#fff" : colors.textSecondary}
                                 />
-                                <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
-                                {t.key === "pending" && pending.length ? (
+                                <Text
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.8}
+                                    style={[styles.tabText, active && styles.tabTextActive]}
+                                >
+                                    {t(tabItem.labelKey)}
+                                </Text>
+                                {tabItem.key === "pending" && pending.length ? (
                                     <View style={styles.badge}>
                                         <Text style={styles.badgeText}>{pending.length}</Text>
                                     </View>
@@ -198,15 +213,15 @@ export default function FriendsScreen({ navigation }) {
                             keyExtractor={(item) => String(item.id)}
                             contentContainerStyle={styles.list}
                             ListHeaderComponent={
-                                friends.length ? <Text style={styles.sectionLabel}>Friends — {friends.length}</Text> : null
+                                friends.length ? <Text style={styles.sectionLabel}>{t("friendsSectionFriends", { count: friends.length })}</Text> : null
                             }
                             ListEmptyComponent={
                                 <View style={styles.emptyState}>
                                     <View style={styles.emptyIconWrap}>
                                         <Ionicons name="people-outline" size={26} color={colors.textMuted} />
                                     </View>
-                                    <Text style={styles.emptyTitle}>No friends yet</Text>
-                                    <Text style={styles.empty}>Add someone from the Add tab to start chatting.</Text>
+                                    <Text style={styles.emptyTitle}>{t("friendsEmptyTitle")}</Text>
+                                    <Text style={styles.empty}>{t("friendsEmptyBody")}</Text>
                                 </View>
                             }
                             renderItem={({ item, index }) => {
@@ -245,7 +260,7 @@ export default function FriendsScreen({ navigation }) {
                                             <View style={styles.rowSubWrap}>
                                                 <View style={[styles.statusDot, { backgroundColor: accentColor }]} />
                                                 <Text style={styles.rowSub}>
-                                                    {managingId === item.id ? "Updating…" : statusLabel(liveStatus)}
+                                                    {managingId === item.id ? t("commonUpdating") : t(statusLabel(liveStatus))}
                                                 </Text>
                                             </View>
                                         </View>
@@ -264,15 +279,15 @@ export default function FriendsScreen({ navigation }) {
                             keyExtractor={(item) => String(item.id)}
                             contentContainerStyle={styles.list}
                             ListHeaderComponent={
-                                pending.length ? <Text style={styles.sectionLabel}>Requests — {pending.length}</Text> : null
+                                pending.length ? <Text style={styles.sectionLabel}>{t("friendsSectionRequests", { count: pending.length })}</Text> : null
                             }
                             ListEmptyComponent={
                                 <View style={styles.emptyState}>
                                     <View style={styles.emptyIconWrap}>
                                         <Ionicons name="time-outline" size={26} color={colors.textMuted} />
                                     </View>
-                                    <Text style={styles.emptyTitle}>All caught up</Text>
-                                    <Text style={styles.empty}>No pending friend requests right now.</Text>
+                                    <Text style={styles.emptyTitle}>{t("friendsPendingEmptyTitle")}</Text>
+                                    <Text style={styles.empty}>{t("friendsPendingEmptyBody")}</Text>
                                 </View>
                             }
                             renderItem={({ item, index }) => {
@@ -284,7 +299,7 @@ export default function FriendsScreen({ navigation }) {
                                         </View>
                                         <View style={styles.rowInfo}>
                                             <Text style={styles.rowName} numberOfLines={1}>{item.friend.displayName || item.friend.username}</Text>
-                                            <Text style={styles.pendingSub}>Wants to connect</Text>
+                                            <Text style={styles.pendingSub}>{t("friendsWantsToConnect")}</Text>
                                         </View>
                                         <View style={styles.rowActions}>
                                             <Pressable style={styles.declineBtn} onPress={() => respond(item.id, "decline")} disabled={!!respondingId}>
@@ -311,16 +326,16 @@ export default function FriendsScreen({ navigation }) {
                                 >
                                     <Ionicons name="person-add" size={26} color="#fff" />
                                 </LinearGradient>
-                                <Text style={styles.addTitle}>Add a Friend</Text>
+                                <Text style={styles.addTitle}>{t("friendsAddTitle")}</Text>
                                 <Text style={styles.addSubtitle}>
-                                    Enter their exact username to send a friend request.
+                                    {t("friendsAddSubtitle")}
                                 </Text>
 
                                 <View style={styles.inputWrap}>
                                     <Ionicons name="at" size={16} color={colors.textMuted} style={styles.inputIcon} />
                                     <TextInput
                                         style={styles.input}
-                                        placeholder="username"
+                                        placeholder={t("friendsAddPlaceholder")}
                                         placeholderTextColor={colors.textMuted}
                                         autoCapitalize="none"
                                         autoCorrect={false}
@@ -342,7 +357,7 @@ export default function FriendsScreen({ navigation }) {
                                         ) : (
                                             <View style={styles.submitBtnRow}>
                                                 <Ionicons name="paper-plane-outline" size={15} color="#fff" style={styles.submitBtnIconSlot} />
-                                                <Text style={styles.submitBtnText}>Send Request</Text>
+                                                <Text style={styles.submitBtnText}>{t("friendsSendRequest")}</Text>
                                                 <View style={styles.submitBtnIconSlot} />
                                             </View>
                                         )}
@@ -352,11 +367,11 @@ export default function FriendsScreen({ navigation }) {
                                 {addStatus ? (
                                     <View style={styles.addStatusRow}>
                                         <Ionicons
-                                            name={addStatus.startsWith("Error") ? "alert-circle" : "checkmark-circle"}
+                                            name={addIsError ? "alert-circle" : "checkmark-circle"}
                                             size={14}
-                                            color={addStatus.startsWith("Error") ? colors.danger : colors.online ?? "#3fc66e"}
+                                            color={addIsError ? colors.danger : colors.online ?? "#3fc66e"}
                                         />
-                                        <Text style={[styles.addStatus, addStatus.startsWith("Error") && { color: colors.danger }]}>
+                                        <Text style={[styles.addStatus, addIsError && { color: colors.danger }]}>
                                             {addStatus}
                                         </Text>
                                     </View>

@@ -20,13 +20,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Avatar from "../components/Avatar";
+import GifPickerModal from "../components/GifPickerModal";
 import ProfileModal from "../components/ProfileModal";
 import { channelsApi } from "../api/channels";
 import { dmApi } from "../api/dm";
+import { gifToAttachment } from "../api/giphy";
 import { messagesApi } from "../api/messages";
 import { serversApi } from "../api/servers";
 import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
+import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
 import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage";
@@ -35,37 +38,38 @@ import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage
 // end of the text — that's the part we offer autocomplete suggestions for.
 const MENTION_QUERY_REGEX = /@([A-Za-z0-9_.\-]*)$/;
 
-const POLL_INTERVAL_MS = 3000;
+const POLL_INTERVAL_MS = 3000; // How often to poll the server for new messages and reactions
+const PAGE_SIZE = 20; // How many messages to load at a time (initial load, and each "load more" while scrolling up)
 
-// WhatsApp-style swipe-to-reply tuning: how far (in px, after resistance) the
-// bubble must travel before releasing counts as "reply", and the hard cap on
-// how far it's allowed to drag regardless of finger distance.
-const SWIPE_REPLY_THRESHOLD = 46;
-const SWIPE_REPLY_MAX = 64;
 
-// Wraps a message bubble so dragging it to the right reveals a reply icon and,
-// past SWIPE_REPLY_THRESHOLD, fires onReply on release. Built on PanResponder
-// (no extra gesture library) — it only claims the gesture once a drag is
-// clearly more horizontal than vertical, so the FlatList's own vertical
-// scroll and the bubble's long-press are unaffected.
+const SWIPE_REPLY_THRESHOLD = 46; // How far the user must drag a message bubble to the right before releasing it triggers a reply
+const SWIPE_REPLY_MAX = 64; // The maximum distance the bubble can be dragged to the right before it stops moving (the reply icon is fully revealed at this point)
+
+// Wraps a message so the user can swipe it right to reply to it
 function SwipeToReplyRow({ onReply, children }) {
+    // How far the row is currently dragged sideways
     const translateX = useRef(new Animated.Value(0)).current;
 
     const panResponder = useRef(
         PanResponder.create({
+            // Don't grab the touch on a simple tap
             onStartShouldSetPanResponder: () => false,
+            // Only start swiping on a clearly horizontal drag to the right (not a vertical scroll)
             onMoveShouldSetPanResponderCapture: (_evt, gesture) =>
                 gesture.dx > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+            // While dragging: move the row right, but never past the max distance
             onPanResponderMove: (_evt, gesture) => {
                 const dx = Math.max(0, gesture.dx);
                 translateX.setValue(Math.min(dx * 0.6, SWIPE_REPLY_MAX));
             },
+            // On release: if dragged far enough, trigger the reply, then spring back to start
             onPanResponderRelease: (_evt, gesture) => {
                 const dx = Math.max(0, gesture.dx);
                 const traveled = Math.min(dx * 0.6, SWIPE_REPLY_MAX);
                 if (traveled >= SWIPE_REPLY_THRESHOLD) onReply();
                 Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
             },
+            // If the gesture is cancelled, just snap back to start
             onPanResponderTerminate: () => {
                 Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
             },
@@ -105,14 +109,17 @@ const swipeStyles = StyleSheet.create({
     iconText: { fontSize: 14 },
 });
 
+// The main chat screen — used both for direct messages (DMs) and for server channels
 export default function ChatScreen({ route, navigation }) {
-    const { colors } = useTheme();
-    const insets = useSafeAreaInsets();
+    const { colors } = useTheme(); // theme colors
+    const { t, language } = useLanguage(); // translations + current language
+    const insets = useSafeAreaInsets(); // safe-area padding (notch, home bar)
     const styles = useMemo(() => createStyles(colors, insets.bottom), [colors, insets.bottom]);
-    const { mode, friendId, channelId, serverId: routeServerId, title, subtitle } = route.params;
-    const isDm = mode === "dm";
-    const { user } = useAuth();
-    const { typingUsers, connectionRef, notification } = usePresence();
+    // Data passed in when opening the chat (who/what we're chatting with)
+    const { mode, friendId, channelId, serverId: routeServerId, title, subtitle, conversationId: routeConversationId, isGroup } = route.params;
+    const isDm = mode === "dm"; // true = private chat, false = server channel
+    const { user } = useAuth(); // the logged-in user
+    const { typingUsers, connectionRef, notification } = usePresence(); // realtime: who's typing, the live connection, push events
     const typingTimeoutRef = useRef(null);
 
     const [messages, setMessages] = useState([]);
@@ -140,6 +147,11 @@ export default function ChatScreen({ route, navigation }) {
     // Image attachment picked but not yet sent, or null. Shape: AttachmentInput.
     const [pendingImage, setPendingImage] = useState(null);
     const [isSending, setIsSending] = useState(false);
+    const [showGifPicker, setShowGifPicker] = useState(false);
+    // True while the chosen GIF is being downloaded and base64-encoded into
+    // an AttachmentInput (see gifToAttachment) — the picker is already closed
+    // by then, so this drives the GIF button's own spinner instead.
+    const [isAttachingGif, setIsAttachingGif] = useState(false);
     // dataUrl of an attachment opened full-screen, or null.
     const [imageViewer, setImageViewer] = useState(null);
     // All members of the channel's server, used to build @mention suggestions.
@@ -152,9 +164,20 @@ export default function ChatScreen({ route, navigation }) {
     // bottom like a normal chat.
     const isNearBottomRef = useRef(true);
     const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+    // Whether there's more (older) history to page in above what's currently
+    // loaded — starts true, flips false once a page comes back shorter than
+    // PAGE_SIZE (i.e. we've hit the start of the conversation).
+    const hasMoreOlderRef = useRef(true);
+    const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+    const isLoadingOlderRef = useRef(false);
+    // Content height before/after prepending older messages, used to keep the
+    // viewport steady instead of jumping when new rows are inserted above it.
+    const prevContentHeightRef = useRef(0);
+    const pendingScrollAdjustRef = useRef(false);
+    const scrollOffsetRef = useRef(0);
 
     useEffect(() => {
-        if (!isDm) return;
+        if (!isDm || isGroup || !friendId) return;
         let active = true;
         (async () => {
             try {
@@ -167,7 +190,44 @@ export default function ChatScreen({ route, navigation }) {
         return () => {
             active = false;
         };
-    }, [isDm, friendId]);
+    }, [isDm, isGroup, friendId]);
+
+    // Group members, loaded once the conversation resolves, so the header
+    // can show a member count and the "view/leave" menu can list names.
+    const [groupInfo, setGroupInfo] = useState(null);
+
+    const showGroupMenu = () => {
+        if (!groupInfo) return;
+        const names = groupInfo.members.map((m) => m.displayName || m.username).join(", ");
+        Alert.alert(title || t("dmNewGroup"), names, [
+            {
+                text: t("dmLeaveGroup"),
+                style: "destructive",
+                onPress: () => {
+                    Alert.alert(
+                        t("dmLeaveGroup"),
+                        t("dmLeaveGroupConfirm", { name: title || t("dmNewGroup") }),
+                        [
+                            { text: t("commonCancel"), style: "cancel" },
+                            {
+                                text: t("dmLeaveGroup"),
+                                style: "destructive",
+                                onPress: async () => {
+                                    try {
+                                        await dmApi.leaveGroup(routeConversationId, user.id);
+                                        navigation.goBack();
+                                    } catch (err) {
+                                        Alert.alert("Could not leave group", err.message);
+                                    }
+                                },
+                            },
+                        ]
+                    );
+                },
+            },
+            { text: t("commonCancel"), style: "cancel" },
+        ]);
+    };
 
     // Join the SignalR group for this channel so typing indicators are received.
     useEffect(() => {
@@ -233,12 +293,12 @@ export default function ChatScreen({ route, navigation }) {
     const clearChatHistory = () => {
         if (isDm && !conversationId) return;
         Alert.alert(
-            "Clear Chat History?",
-            "This permanently deletes every message in this chat, for everyone involved. This cannot be undone.",
+            t("chatClearHistoryTitle"),
+            t("chatClearHistoryBody"),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t("commonCancel"), style: "cancel" },
                 {
-                    text: "Delete Everything",
+                    text: t("chatDeleteEverything"),
                     style: "destructive",
                     onPress: async () => {
                         try {
@@ -256,18 +316,24 @@ export default function ChatScreen({ route, navigation }) {
     };
 
     const openChatMenu = () => {
-        Alert.alert("Chat Options", undefined, [
-            { text: "Clear Chat History", style: "destructive", onPress: clearChatHistory },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("chatOptions"), undefined, [
+            { text: t("chatClearHistory"), style: "destructive", onPress: clearChatHistory },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
     useEffect(() => {
         navigation.setOptions({
-            title: title || (isDm ? "Direct Message" : `# ${channelId}`),
+            title: title || (isDm ? t("chatDirectMessage") : `# ${channelId}`),
             headerRight: () => (
+
+                // The right side of the header shows either a group icon, the friend's avatar, or nothing, plus the "..." menu button
                 <View style={styles.headerActions}>
-                    {isDm ? (
+                    {isDm && isGroup ? (
+                        <Pressable onPress={showGroupMenu} style={styles.headerBtn} hitSlop={8}>
+                            <Ionicons name="people" size={22} color={colors.text} />
+                        </Pressable>
+                    ) : isDm ? (
                         <Pressable onPress={() => setProfileUserId(friendId)} style={styles.headerBtn} hitSlop={8}>
                             <Avatar
                                 name={friendProfile?.displayName || friendProfile?.username || title}
@@ -282,76 +348,81 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ),
         });
-    }, [navigation, title, isDm, channelId, conversationId, friendId, friendProfile, styles, colors]);
+    }, [navigation, title, isDm, isGroup, channelId, conversationId, friendId, friendProfile, groupInfo, styles, colors, t]);
 
     // Groups a flat reaction list into { [messageId]: [{ emoji, count, isMine }] }
     const groupReactions = useCallback((list) => {
         const map = {};
         for (const r of list) {
+            // Checks every reaction and counts how many of each emoji each message has
             if (!map[r.messageId]) map[r.messageId] = {};
             if (!map[r.messageId][r.emoji]) map[r.messageId][r.emoji] = { count: 0, isMine: false };
             map[r.messageId][r.emoji].count++;
             if (r.userId === user?.id) map[r.messageId][r.emoji].isMine = true;
         }
         const result = {};
+        // Reformats so the emoji list for each message
         for (const [msgId, emojis] of Object.entries(map)) {
             result[msgId] = Object.entries(emojis).map(([emoji, data]) => ({ emoji, ...data }));
         }
         return result;
     }, [user?.id]);
 
-    // Loads the conversation/channel history once, then keeps it in sync by
-    // re-fetching on an interval while this screen is focused — no SignalR
-    // client on the mobile side yet, so polling is the simplest way to make
-    // incoming messages show up without having to leave and re-open the chat.
+    // Loads only the most recent page (PAGE_SIZE messages) once, then keeps it
+    // in sync by re-fetching that same latest page on an interval while this
+    // screen is focused — no SignalR client on the mobile side yet, so polling
+    // is the simplest way to make incoming messages show up without having to
+    // leave and re-open the chat. Older history is paged in separately via
+    // loadOlderMessages() as the user scrolls up (see below).
     useEffect(() => {
         let active = true;
         let intervalId;
 
+        const fetchLatestPage = async (convo) => isDm ? dmApi.messages(convo, { limit: PAGE_SIZE }) : messagesApi.channel(channelId, { limit: PAGE_SIZE });
+        const fetchReactions = (convo) => isDm ? dmApi.reactions(convo) : messagesApi.reactions(channelId);
+
         const fetchOnce = async (showSpinner) => {
             if (showSpinner) setIsLoading(true);
             try {
+                let convo = null;
                 if (isDm) {
                     // Use the ref so the closure always reads the latest value,
                     // even though conversationId is excluded from the effect deps.
-                    let convo = conversationIdRef.current;
+                    convo = conversationIdRef.current;
                     if (!convo) {
-                        convo = (await dmApi.openConversation(friendId)).id;
+                        convo = isGroup ? routeConversationId : (await dmApi.openConversation(friendId)).id;
                         if (!active) return;
                         conversationIdRef.current = convo;
                         setConversationId(convo);
                     }
-                    const [history, reactionList] = await Promise.all([
-                        dmApi.messages(convo),
-                        dmApi.reactions(convo),
-                    ]);
-                    if (active) {
-                        setMessages(history.slice().reverse());
-                        setReactions(groupReactions(reactionList));
-                    }
-                } else {
-                    const [history, reactionList] = await Promise.all([
-                        messagesApi.channel(channelId),
-                        messagesApi.reactions(channelId),
-                    ]);
-                    if (active) {
-                        setMessages(history.slice().reverse());
-                        setReactions(groupReactions(reactionList));
-                    }
                 }
-                if (active) setError("");
+
+                const [history, reactionList] = await Promise.all([fetchLatestPage(convo), fetchReactions(convo)]);
+                if (!active) return;
+
+                hasMoreOlderRef.current = history.length === PAGE_SIZE;
+                const page = history.slice().reverse();
+                if (showSpinner) {
+                    // First load for this screen: the latest page is the whole list.
+                    setMessages(page);
+                } else {
+                    // Poll tick: merge the latest page into what's already loaded
+                    // (which may include older pages the user scrolled up to)
+                    // instead of throwing that older history away every 3s.
+                    setMessages((prev) => {
+                        const byId = new Map(prev.map((m) => [m.id, m]));
+                        for (const m of page) byId.set(m.id, m);
+                        return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+                    });
+                }
+                setReactions(groupReactions(reactionList));
+                setError("");
             } catch (err) {
                 if (active) setError(err.message || "Could not load conversation");
             } finally {
                 if (active && showSpinner) {
                     setIsLoading(false);
-                    // The FlatList behind the loading spinner mounts fresh right
-                    // as this flips, so its own onContentSizeChange can fire
-                    // before `listRef` is attached or before layout has settled,
-                    // occasionally leaving the initial view somewhere in the
-                    // middle instead of at the bottom. A couple of delayed
-                    // follow-up scrolls (harmless — scrollToEnd is a no-op if
-                    // already there) guarantee it actually lands at the bottom.
+
                     isNearBottomRef.current = true;
                     setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 0);
                     setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 150);
@@ -369,7 +440,61 @@ export default function ChatScreen({ route, navigation }) {
         // conversationId intentionally excluded — it's set by this effect itself
         // and re-running on every update would restart the polling interval.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDm, friendId, channelId]);
+    }, [isDm, isGroup, friendId, routeConversationId, channelId]);
+
+    // Pages in the next-older chunk of history once the user scrolls near the
+    // top of what's currently loaded. Keeps the scroll position steady by
+    // measuring the content height before/after the prepend (see
+    // handleContentSizeChange) instead of letting the list jump.
+    const loadOlderMessages = useCallback(async () => {
+        if (isLoadingOlderRef.current || !hasMoreOlderRef.current) return;
+        const oldest = messages[0];
+        if (!oldest) return;
+
+        isLoadingOlderRef.current = true;
+        setIsLoadingOlder(true);
+        try {
+            const convo = conversationIdRef.current;
+            const older = isDm
+                ? await dmApi.messages(convo, { before: oldest.id, limit: PAGE_SIZE })
+                : await messagesApi.channel(channelId, { before: oldest.id, limit: PAGE_SIZE });
+
+            hasMoreOlderRef.current = older.length === PAGE_SIZE;
+            if (older.length > 0) {
+                pendingScrollAdjustRef.current = true;
+                setMessages((prev) => {
+                    const byId = new Map(prev.map((m) => [m.id, m]));
+                    for (const m of older.slice().reverse()) byId.set(m.id, m);
+                    return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+                });
+            }
+        } catch {
+            // best-effort — the user can just scroll up again to retry
+        } finally {
+            isLoadingOlderRef.current = false;
+            setIsLoadingOlder(false);
+        }
+    }, [isDm, channelId, messages]);
+
+    // Loads group member info (for the header title/menu) once we know the
+    // conversation is a group — reuses the /dm/conversations list rather than
+    // needing a dedicated single-conversation endpoint.
+    useEffect(() => {
+        if (!isDm || !isGroup || !routeConversationId) return;
+        let active = true;
+        (async () => {
+            try {
+                const conversations = await dmApi.list();
+                const found = conversations.find((c) => c.id === routeConversationId);
+                if (active && found) setGroupInfo(found);
+            } catch {
+                // best-effort — the "..." menu just won't have a member list
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, [isDm, isGroup, routeConversationId]);
 
     const stopTyping = useCallback(() => {
         clearTimeout(typingTimeoutRef.current);
@@ -399,10 +524,10 @@ export default function ChatScreen({ route, navigation }) {
     // it as a pending attachment (shown as a preview above the input bar
     // until sent).
     const attachImage = () => {
-        Alert.alert("Add Image", undefined, [
-            { text: "Take Photo", onPress: () => pickAttachment("camera") },
-            { text: "Choose from Library", onPress: () => pickAttachment("library") },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("chatAddImage"), undefined, [
+            { text: t("commonTakePhoto"), onPress: () => pickAttachment("camera") },
+            { text: t("commonChooseFromLibrary"), onPress: () => pickAttachment("library") },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -415,16 +540,55 @@ export default function ChatScreen({ route, navigation }) {
         if (attachment) setPendingImage(attachment);
     };
 
+    // Picking a GIF from the modal downloads it and stashes it as a pending
+    // attachment the same way a camera/library image would be — it rides the
+    // exact same send/preview path from there on.
+    const handleSelectGif = async (gif) => {
+        setShowGifPicker(false);
+        setIsAttachingGif(true);
+        try {
+            const attachment = await gifToAttachment(gif);
+            setPendingImage(attachment);
+        } catch (err) {
+            Alert.alert("Could not add GIF", err.message);
+        } finally {
+            setIsAttachingGif(false);
+        }
+    };
+
     // How close to the bottom (in px) still counts as "at the bottom" for
     // auto-follow purposes and for hiding the scroll-to-bottom button.
     const NEAR_BOTTOM_THRESHOLD = 120;
 
+    // How close to the top (in px) triggers paging in the next-older chunk of history.
+    const NEAR_TOP_THRESHOLD = 200;
+
     const handleScroll = (e) => {
         const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+        scrollOffsetRef.current = contentOffset.y;
         const distanceFromBottom = contentSize.height - contentOffset.y - layoutMeasurement.height;
         const nearBottom = distanceFromBottom < NEAR_BOTTOM_THRESHOLD;
         isNearBottomRef.current = nearBottom;
         setShowScrollToBottom(!nearBottom);
+
+        if (contentOffset.y < NEAR_TOP_THRESHOLD) loadOlderMessages();
+    };
+
+    // Keeps the viewport steady when older messages are prepended above what's
+    // currently visible: without this, inserting rows above the scroll
+    // position would otherwise yank the content the user is reading upward
+    // (the same pixel offset now points at a spot higher up in the content).
+    const handleContentSizeChange = (_width, height) => {
+        if (pendingScrollAdjustRef.current) {
+            const delta = height - prevContentHeightRef.current;
+            if (delta > 0) {
+                listRef.current?.scrollToOffset({ offset: scrollOffsetRef.current + delta, animated: false });
+            }
+            pendingScrollAdjustRef.current = false;
+        } else if (isNearBottomRef.current) {
+            listRef.current?.scrollToEnd({ animated: false });
+        }
+        prevContentHeightRef.current = height;
     };
 
     const scrollToBottom = () => {
@@ -438,7 +602,7 @@ export default function ChatScreen({ route, navigation }) {
         if (saveError) {
             Alert.alert("Could not save image", saveError);
         } else {
-            Alert.alert("Saved", "Image saved to your photos.");
+            Alert.alert(t("settingsSavedTitle"), t("chatImageSaved"));
         }
     };
 
@@ -550,19 +714,19 @@ export default function ChatScreen({ route, navigation }) {
     // Swiping right is the quicker path to the same "Reply" action for either.
     const openMessageActions = (item) => {
         if (item.authorId !== user?.id) {
-            Alert.alert("Message", undefined, [
-                { text: "Reply", onPress: () => startReply(item) },
-                { text: "React", onPress: () => setEmojiPicker(item.id) },
-                { text: "Cancel", style: "cancel" },
+            Alert.alert(t("chatMessageActionsTitle"), undefined, [
+                { text: t("chatReply"), onPress: () => startReply(item) },
+                { text: t("chatReact"), onPress: () => setEmojiPicker(item.id) },
+                { text: t("commonCancel"), style: "cancel" },
             ]);
             return;
         }
-        Alert.alert("Message", undefined, [
-            { text: "Reply", onPress: () => startReply(item) },
-            { text: "Edit", onPress: () => { setReplyTarget(null); setEditingMessageId(item.id); setInput(item.content); } },
-            { text: "Delete", style: "destructive", onPress: () => deleteMessage(item.id) },
-            { text: "React", onPress: () => setEmojiPicker(item.id) },
-            { text: "Cancel", style: "cancel" },
+        Alert.alert(t("chatMessageActionsTitle"), undefined, [
+            { text: t("chatReply"), onPress: () => startReply(item) },
+            { text: t("commonEdit"), onPress: () => { setReplyTarget(null); setEditingMessageId(item.id); setInput(item.content); } },
+            { text: t("commonDelete"), style: "destructive", onPress: () => deleteMessage(item.id) },
+            { text: t("chatReact"), onPress: () => setEmojiPicker(item.id) },
+            { text: t("commonCancel"), style: "cancel" },
         ]);
     };
 
@@ -599,9 +763,9 @@ export default function ChatScreen({ route, navigation }) {
         const now = new Date();
         const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
         const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
-        if (diffDays === 0) return "Today";
-        if (diffDays === 1) return "Yesterday";
-        return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
+        if (diffDays === 0) return t("chatToday");
+        if (diffDays === 1) return t("chatYesterday");
+        return date.toLocaleDateString(language === "de" ? "de-DE" : "en-US", { month: "long", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
     };
 
     // Flattens messages into a single list with a date-separator item inserted
@@ -630,7 +794,11 @@ export default function ChatScreen({ route, navigation }) {
         return map;
     }, [messages]);
 
-    const renderItem = ({ item }) => {
+    // Draws one row in the list: either a date separator or a single message bubble.
+    // Wrapped in useCallback so FlatList doesn't treat every render (e.g. a
+    // typing-indicator update or an input keystroke) as a reason to re-render
+    // every row — only actually-relevant state changes create a new function.
+    const renderItem = useCallback(({ item }) => {
         if (item._type === "date") {
             return (
                 <View style={styles.dateSeparatorRow}>
@@ -641,30 +809,31 @@ export default function ChatScreen({ route, navigation }) {
             );
         }
 
+        // Work out the pieces we need to draw this message
         const authorName = item.authorName;
-        const time = new Date(item.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-        const isOwn = item.authorId === user?.id;
-        const msgReactions = reactions[item.id] || [];
+        const time = new Date(item.createdAt).toLocaleTimeString(language === "de" ? "de-DE" : "en-US", { hour: "2-digit", minute: "2-digit" });
+        const isOwn = item.authorId === user?.id; // did I send this? (own messages sit on the right)
+        const msgReactions = reactions[item.id] || []; // emoji reactions on this message
 
-        const images = (item.attachments || []).filter((a) => (a.mimeType || "").startsWith("image/"));
+        const images = (item.attachments || []).filter((a) => (a.mimeType || "").startsWith("image/")); // image attachments
         const hasText = !!(item.content && item.content.trim());
-        const repliedTo = item.replyToId ? messagesById[item.replyToId] : null;
+        const repliedTo = item.replyToId ? messagesById[item.replyToId] : null; // the message this one replies to, if any
 
         const bubbleContent = (
             <>
                 <View style={styles.messageHeader}>
                     {!isOwn ? <Text style={styles.author}>{authorName}</Text> : null}
                     <Text style={[styles.time, isOwn && styles.timeOwn]}>
-                        {time}{item.isEdited ? " · edited" : ""}
+                        {time}{item.isEdited ? t("chatEditedSuffix") : ""}
                     </Text>
                 </View>
                 {repliedTo ? (
                     <View style={[styles.replyQuote, isOwn && styles.replyQuoteOwn]}>
                         <Text style={[styles.replyQuoteAuthor, isOwn && styles.replyQuoteAuthorOwn]} numberOfLines={1}>
-                            {repliedTo.authorId === user?.id ? "You" : repliedTo.authorName}
+                            {repliedTo.authorId === user?.id ? t("chatYou") : repliedTo.authorName}
                         </Text>
                         <Text style={[styles.replyQuoteText, isOwn && styles.replyQuoteTextOwn]} numberOfLines={1}>
-                            {repliedTo.content?.trim() || "Photo"}
+                            {repliedTo.content?.trim() || t("chatPhoto")}
                         </Text>
                     </View>
                 ) : null}
@@ -730,8 +899,10 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             </View>
         );
-    };
+    }, [styles, colors, language, user?.id, reactions, messagesById, t]);
 
+    // The screen layout: message list on top, various banners, then the input bar and popups at the bottom.
+    // KeyboardAvoidingView pushes everything up so the keyboard doesn't cover the input.
     return (
         <KeyboardAvoidingView
             style={styles.container}
@@ -742,6 +913,7 @@ export default function ChatScreen({ route, navigation }) {
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
+            {/* Show a spinner while loading, otherwise the scrollable list of messages */}
             {isLoading ? (
                 <ActivityIndicator color={colors.accentStart} style={{ marginTop: 24 }} />
             ) : (
@@ -756,10 +928,13 @@ export default function ChatScreen({ route, navigation }) {
                     scrollEventThrottle={100}
                     // Only auto-follow new content if the user was already at the
                     // bottom — otherwise every 3s poll tick would yank them back
-                    // down while they're reading older messages further up.
-                    onContentSizeChange={() => {
-                        if (isNearBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
-                    }}
+                    // down while they're reading older messages further up. Also
+                    // keeps the viewport steady when older history is prepended
+                    // (see loadOlderMessages / handleContentSizeChange).
+                    onContentSizeChange={handleContentSizeChange}
+                    ListHeaderComponent={isLoadingOlder ? (
+                        <ActivityIndicator color={colors.accentStart} style={{ marginVertical: 12 }} />
+                    ) : null}
                 />
             )}
 
@@ -772,9 +947,9 @@ export default function ChatScreen({ route, navigation }) {
             {editingMessageId ? (
                 // Small banner that shows up while editing, with a way to back out.
                 <View style={styles.editBanner}>
-                    <Text style={styles.editBannerText}>Editing message</Text>
+                    <Text style={styles.editBannerText}>{t("chatEditingMessage")}</Text>
                     <Pressable onPress={cancelEdit}>
-                        <Text style={styles.editBannerCancel}>Cancel</Text>
+                        <Text style={styles.editBannerCancel}>{t("commonCancel")}</Text>
                     </Pressable>
                 </View>
             ) : null}
@@ -785,10 +960,10 @@ export default function ChatScreen({ route, navigation }) {
                 // its replyToId.
                 <View style={styles.editBanner}>
                     <Text style={[styles.editBannerText, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
-                        Replying to {replyTarget.authorId === user?.id ? "yourself" : replyTarget.authorName}: {replyTarget.content?.trim() || "Photo"}
+                        {t("chatReplyingTo")} {replyTarget.authorId === user?.id ? t("chatYourself") : replyTarget.authorName}: {replyTarget.content?.trim() || t("chatPhoto")}
                     </Text>
                     <Pressable onPress={cancelReply}>
-                        <Text style={styles.editBannerCancel}>Cancel</Text>
+                        <Text style={styles.editBannerCancel}>{t("commonCancel")}</Text>
                     </Pressable>
                 </View>
             ) : null}
@@ -812,8 +987,8 @@ export default function ChatScreen({ route, navigation }) {
                 const names = Object.values(typingUsers[key] || {});
                 if (!names.length) return null;
                 const label = names.length === 1
-                    ? `${names[0]} tippt...`
-                    : `${names.slice(0, -1).join(", ")} und ${names.at(-1)} tippen...`;
+                    ? t("chatTypingOne", { name: names[0] })
+                    : t("chatTypingMany", { names: names.slice(0, -1).join(", "), last: names.at(-1) });
                 return <Text style={styles.typingIndicator}>{label}</Text>;
             })()}
 
@@ -830,15 +1005,30 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ) : null}
 
+            {/* The bottom input bar: attach/GIF buttons, the text field, and the send button */}
             <View style={styles.inputBar}>
                 {!editingMessageId ? (
-                    <Pressable style={styles.attachBtn} onPress={attachImage} hitSlop={6}>
-                        <Text style={styles.attachBtnText}>＋</Text>
-                    </Pressable>
+                    <>
+                        <Pressable style={styles.attachBtn} onPress={attachImage} hitSlop={6}>
+                            <Text style={styles.attachBtnText}>＋</Text>
+                        </Pressable>
+                        <Pressable
+                            style={styles.attachBtn}
+                            onPress={() => setShowGifPicker(true)}
+                            disabled={isAttachingGif}
+                            hitSlop={6}
+                        >
+                            {isAttachingGif ? (
+                                <ActivityIndicator size="small" color={colors.text} />
+                            ) : (
+                                <Text style={styles.gifBtnText}>GIF</Text>
+                            )}
+                        </Pressable>
+                    </>
                 ) : null}
                 <TextInput
                     style={styles.input}
-                    placeholder="Message"
+                    placeholder={t("chatMessagePlaceholder")}
                     placeholderTextColor={colors.textMuted}
                     value={input}
                     onChangeText={handleInputChange}
@@ -864,7 +1054,7 @@ export default function ChatScreen({ route, navigation }) {
             <Modal visible={emojiPicker != null} transparent animationType="fade" onRequestClose={() => setEmojiPicker(null)}>
                 <Pressable style={styles.emojiOverlay} onPress={() => setEmojiPicker(null)}>
                     <View style={styles.emojiSheet}>
-                        <Text style={styles.emojiTitle}>Reaktion hinzufügen</Text>
+                        <Text style={styles.emojiTitle}>{t("chatAddReaction")}</Text>
                         <View style={styles.emojiGrid}>
                             {["👍","👎","❤️","😂","😮","😢","🎉","🔥","💯","😍","🙏","👀"].map((emoji) => (
                                 <Pressable
@@ -887,11 +1077,17 @@ export default function ChatScreen({ route, navigation }) {
                     ) : null}
                     {imageViewer ? (
                         <Pressable style={styles.viewerDownloadBtn} onPress={downloadViewerImage}>
-                            <Text style={styles.viewerDownloadBtnText}>Save to Photos</Text>
+                            <Text style={styles.viewerDownloadBtnText}>{t("chatSaveToPhotos")}</Text>
                         </Pressable>
                     ) : null}
                 </Pressable>
             </Modal>
+
+            <GifPickerModal
+                visible={showGifPicker}
+                onClose={() => setShowGifPicker(false)}
+                onSelect={handleSelectGif}
+            />
         </KeyboardAvoidingView>
     );
 }
@@ -1033,6 +1229,7 @@ const createStyles = (colors, insetBottom) => StyleSheet.create({
         borderColor: colors.border,
     },
     attachBtnText: { color: colors.text, fontSize: 24, lineHeight: 26 },
+    gifBtnText: { color: colors.text, fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
     viewerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center" },
     viewerImage: { width: "100%", height: "80%" },
     viewerDownloadBtn: {

@@ -1,3 +1,23 @@
+const titlebarMinBtn = document.getElementById('titlebar-min');
+const titlebarMaxBtn = document.getElementById('titlebar-max');
+const titlebarCloseBtn = document.getElementById('titlebar-close');
+
+const MAXIMIZE_ICON = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9" /></svg>';
+const RESTORE_ICON = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="2.5" y="0.5" width="7" height="7" /><path d="M0.5 2.5V9.5H7.5" /></svg>';
+
+function setMaximizedIcon(isMaximized) {
+    titlebarMaxBtn.innerHTML = isMaximized ? RESTORE_ICON : MAXIMIZE_ICON;
+    titlebarMaxBtn.title = isMaximized ? 'Restore' : 'Maximize';
+}
+
+if (window.chronixWindow) {
+    titlebarMinBtn.addEventListener('click', () => chronixWindow.minimize());
+    titlebarMaxBtn.addEventListener('click', () => chronixWindow.maximizeToggle());
+    titlebarCloseBtn.addEventListener('click', () => chronixWindow.close());
+    chronixWindow.isMaximized().then(setMaximizedIcon);
+    chronixWindow.onMaximizedChange(setMaximizedIcon);
+}
+
 const mainFrame = document.getElementById('main-frame');
 const overlayFrame = document.getElementById('overlay-frame');
 const shellBar = document.getElementById('shell-bar');
@@ -13,21 +33,25 @@ let callPartnerName = '';
 let mutedLocally = false;
 let currentMode = null; // 'voice' | 'call'
 
+function t(key) {
+    return window.ChronixI18n ? ChronixI18n.t(key) : key;
+}
+
 function updateBar() {
     if (voiceActive) {
         currentMode = 'voice';
         shellBar.className = 'active voice';
-        barLabel.textContent = 'Voice verbunden';
+        barLabel.textContent = t('voice.connected');
         barDetail.textContent = voiceChannelName ? `#${voiceChannelName}` : '';
         barMuteBtn.style.display = '';
-        barLeaveBtn.textContent = 'Verlassen';
+        barLeaveBtn.textContent = t('voice.leaveBtn');
     } else if (callActive) {
         currentMode = 'call';
         shellBar.className = 'active call';
-        barLabel.textContent = 'Im Anruf';
+        barLabel.textContent = t('voice.inCall');
         barDetail.textContent = callPartnerName;
         barMuteBtn.style.display = 'none';
-        barLeaveBtn.textContent = 'Auflegen';
+        barLeaveBtn.textContent = t('voice.hangupBtn');
     } else {
         currentMode = null;
         shellBar.className = '';
@@ -74,7 +98,7 @@ window.addEventListener('message', ({ data }) => {
             voiceActive = false;
             callActive = false;
             mutedLocally = false;
-            barMuteBtn.textContent = 'Stumm';
+            barMuteBtn.textContent = t('voice.mute');
             updateBar();
             hideOverlay();
             mainFrame.src = 'html/login/login.html';
@@ -87,7 +111,7 @@ window.addEventListener('message', ({ data }) => {
         case 'voice-left':
             voiceActive = false;
             mutedLocally = false;
-            barMuteBtn.textContent = 'Stumm';
+            barMuteBtn.textContent = t('voice.mute');
             updateBar();
             break;
         case 'dm-call-active':
@@ -99,13 +123,24 @@ window.addEventListener('message', ({ data }) => {
             callActive = false;
             updateBar();
             break;
+        case 'theme-changed':
+            document.documentElement.setAttribute('data-theme', data.theme);
+            // Relay to whichever frame didn't originate the change (posting to
+            // both is harmless — applying the same theme twice is a no-op).
+            mainFrame.contentWindow.postMessage(data, '*');
+            if (overlayFrame.classList.contains('active')) overlayFrame.contentWindow.postMessage(data, '*');
+            break;
+        case 'language-changed':
+            mainFrame.contentWindow.postMessage(data, '*');
+            if (overlayFrame.classList.contains('active')) overlayFrame.contentWindow.postMessage(data, '*');
+            break;
     }
 });
 
 barMuteBtn.addEventListener('click', () => {
     if (currentMode !== 'voice') return;
     mutedLocally = !mutedLocally;
-    barMuteBtn.textContent = mutedLocally ? 'Ton an' : 'Stumm';
+    barMuteBtn.textContent = mutedLocally ? t('voice.unmute') : t('voice.mute');
     mainFrame.contentWindow.postMessage({ type: 'shell-set-muted', muted: mutedLocally }, '*');
 });
 
@@ -116,3 +151,7 @@ barLeaveBtn.addEventListener('click', () => {
         overlayFrame.contentWindow.postMessage({ type: 'shell-end-call' }, '*');
     }
 });
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { updateBar, showOverlay, hideOverlay, handleNavigate, t, setMaximizedIcon };
+}

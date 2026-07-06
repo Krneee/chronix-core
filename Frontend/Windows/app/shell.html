@@ -3,9 +3,59 @@
 <head>
     <meta charset="UTF-8" />
     <title>Chronix Core</title>
+    <link rel="stylesheet" href="theme.css" />
+    <script>
+        // Applied before any CSS is parsed so the shell never flashes the wrong theme.
+        document.documentElement.setAttribute("data-theme", localStorage.getItem("chronix_theme") || "violet");
+    </script>
+    <script src="js/i18n.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { height: 100%; overflow: hidden; background: #111318; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; display: flex; flex-direction: column; }
+        html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; display: flex; flex-direction: column; }
+
+        /* Custom titlebar — the window is created with `frame: false` (see
+           main.js), so this replaces the OS-drawn titlebar entirely. The bar
+           itself is a drag handle (-webkit-app-region: drag); the button
+           group is carved back out to no-drag so they stay clickable. */
+        #app-titlebar {
+            display: flex;
+            align-items: stretch;
+            height: 32px;
+            flex-shrink: 0;
+            background: var(--bg-topbar);
+            border-bottom: 1px solid var(--border);
+            -webkit-app-region: drag;
+            user-select: none;
+        }
+        #titlebar-title {
+            display: flex;
+            align-items: center;
+            flex: 1;
+            padding-left: 12px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+        #titlebar-controls {
+            display: flex;
+            -webkit-app-region: no-drag;
+        }
+        .titlebar-btn {
+            width: 46px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 0;
+        }
+        .titlebar-btn svg { width: 10px; height: 10px; pointer-events: none; }
+        .titlebar-btn:hover { background: var(--surface-hover); color: var(--text); }
+        #titlebar-close:hover { background: #e81123; color: #fff; }
 
         #shell-bar {
             display: none;
@@ -13,20 +63,20 @@
             gap: 10px;
             height: 36px;
             padding: 0 16px;
-            color: #fff;
+            color: var(--text);
             font-size: 13px;
             flex-shrink: 0;
         }
         #shell-bar.active { display: flex; }
-        #shell-bar.voice { background: #1e3a2a; border-bottom: 1px solid #2d6b45; }
-        #shell-bar.call  { background: #1a1d2e; border-bottom: 1px solid #3a3f55; }
+        #shell-bar.voice { background: color-mix(in srgb, var(--online) 18%, var(--bg) 82%); border-bottom: 1px solid color-mix(in srgb, var(--online) 45%, var(--bg) 55%); }
+        #shell-bar.call  { background: var(--bg-elevated); border-bottom: 1px solid var(--border); }
 
         .bar-dot {
             width: 8px; height: 8px; border-radius: 50%;
-            background: #3fc66e;
+            background: var(--online);
             animation: dot-pulse 2s infinite;
         }
-        #shell-bar.call .bar-dot { background: #5c9eff; }
+        #shell-bar.call .bar-dot { background: var(--accent-start); }
 
         @keyframes dot-pulse {
             0%, 100% { opacity: 1; }
@@ -34,21 +84,21 @@
         }
 
         #bar-label { font-weight: 600; }
-        #bar-detail { color: #9a9bab; flex: 1; }
+        #bar-detail { color: var(--text-secondary); flex: 1; }
 
         .bar-btn {
             background: none;
-            border: 1px solid #3a3f55;
-            color: #9a9bab;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
             cursor: pointer;
             padding: 3px 10px;
             border-radius: 4px;
             font-size: 12px;
             line-height: 1.4;
         }
-        .bar-btn:hover { background: #2e3247; color: #fff; }
-        .bar-btn.danger { border-color: rgba(255,92,92,0.4); color: #ff7070; }
-        .bar-btn.danger:hover { background: #3f1a1a; color: #ff5c5c; border-color: #ff5c5c; }
+        .bar-btn:hover { background: var(--surface-hover); color: var(--text); }
+        .bar-btn.danger { border-color: color-mix(in srgb, var(--danger) 40%, transparent); color: var(--danger); }
+        .bar-btn.danger:hover { background: color-mix(in srgb, var(--danger) 20%, var(--bg) 80%); color: var(--danger); border-color: var(--danger); }
 
         #frame-wrap { position: relative; flex: 1; min-height: 0; }
 
@@ -63,6 +113,21 @@
     </style>
 </head>
 <body>
+    <div id="app-titlebar">
+        <div id="titlebar-title">Chronix Core</div>
+        <div id="titlebar-controls">
+            <button class="titlebar-btn" id="titlebar-min" title="Minimize">
+                <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><line x1="0" y1="5" x2="10" y2="5" /></svg>
+            </button>
+            <button class="titlebar-btn" id="titlebar-max" title="Maximize">
+                <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9" /></svg>
+            </button>
+            <button class="titlebar-btn" id="titlebar-close" title="Close">
+                <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><line x1="0" y1="0" x2="10" y2="10" /><line x1="10" y1="0" x2="0" y2="10" /></svg>
+            </button>
+        </div>
+    </div>
+
     <div id="shell-bar">
         <div class="bar-dot"></div>
         <span id="bar-label">Voice verbunden</span>

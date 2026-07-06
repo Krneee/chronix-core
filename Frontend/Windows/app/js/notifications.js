@@ -218,4 +218,8 @@
     }
 
     window.chronixNotify = notify;
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { notify, getPrefs, dismiss, initials, VISIBLE_MS, MAX_TOASTS, getContainer };
+    }
 })();

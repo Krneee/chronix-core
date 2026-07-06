@@ -47,7 +47,7 @@ public record MessageReactionDto(int Id, long MessageId, int UserId, string User
 
 public record DirectMessageReactionDto(int Id, long MessageId, int UserId, string Username, string Emoji, DateTime CreatedAt);
 
-public record DirectConversationDto(int Id, bool IsGroup, string? GroupName, DateTime CreatedAt, List<UserDto> Members);
+public record DirectConversationDto(int Id, bool IsGroup, string? GroupName, string? IconUrl, DateTime CreatedAt, List<UserDto> Members);
 
 public record DirectMessageDto(long Id, int ConversationId, int AuthorId, string AuthorName, string Content, bool IsEdited, long? ReplyToId, DateTime CreatedAt, DateTime UpdatedAt)
 {
@@ -413,7 +413,7 @@ public class MyDbContext : DbContext
             .Where(c => c.Members.Any(m => m.UserId == userId))
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new DirectConversationDto(
-                c.Id, c.IsGroup, c.GroupName, c.CreatedAt,
+                c.Id, c.IsGroup, c.GroupName, c.IconUrl, c.CreatedAt,
                 c.Members.Select(m => new UserDto(m.User.Id, m.User.Username, m.User.DisplayName, m.User.AvatarUrl, m.User.Status)).ToList()))
             .ToListAsync();
 

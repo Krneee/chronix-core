@@ -105,6 +105,10 @@
         document.head.appendChild(style);
     }
 
+    function t(key) {
+        return window.ChronixI18n ? ChronixI18n.t(key) : key;
+    }
+
     function phoneSvg() {
         return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
     }
@@ -115,18 +119,18 @@
         overlay.id = "chronix-call-overlay";
         overlay.innerHTML = `
             <div class="chronix-call-card">
-                <div class="chronix-call-label">Eingehender Anruf</div>
+                <div class="chronix-call-label" id="chronix-call-label"></div>
                 <div class="chronix-call-avatar-wrap">
                     <div class="chronix-call-avatar" id="chronix-call-avatar"></div>
                 </div>
-                <div class="chronix-call-name" id="chronix-call-name">Anrufer</div>
-                <div class="chronix-call-sub">möchte mit dir sprechen</div>
+                <div class="chronix-call-name" id="chronix-call-name"></div>
+                <div class="chronix-call-sub" id="chronix-call-sub"></div>
                 <div class="chronix-call-actions">
                     <button class="chronix-call-btn decline" id="chronix-call-decline">
-                        <span class="ring">${phoneSvg()}</span> Ablehnen
+                        <span class="ring">${phoneSvg()}</span> <span id="chronix-call-decline-label"></span>
                     </button>
                     <button class="chronix-call-btn accept" id="chronix-call-accept">
-                        <span class="ring">${phoneSvg()}</span> Annehmen
+                        <span class="ring">${phoneSvg()}</span> <span id="chronix-call-accept-label"></span>
                     </button>
                 </div>
             </div>`;
@@ -191,13 +195,18 @@
         injectStyles();
         build();
 
+        overlay.querySelector("#chronix-call-label").textContent = t("call.incoming");
+        overlay.querySelector("#chronix-call-sub").textContent = t("call.wantsToTalk");
+        overlay.querySelector("#chronix-call-decline-label").textContent = t("action.decline");
+        overlay.querySelector("#chronix-call-accept-label").textContent = t("action.accept");
+
         const avatarEl = overlay.querySelector("#chronix-call-avatar");
         avatarEl.textContent = "";
         avatarEl.style.backgroundImage = "";
         if (avatarUrl) avatarEl.style.backgroundImage = `url("${avatarUrl}")`;
         else avatarEl.textContent = (name || "?").slice(0, 1).toUpperCase();
 
-        overlay.querySelector("#chronix-call-name").textContent = name || "Anrufer";
+        overlay.querySelector("#chronix-call-name").textContent = name || t("call.callerFallback");
 
         const accept = overlay.querySelector("#chronix-call-accept");
         const decline = overlay.querySelector("#chronix-call-decline");
@@ -219,4 +228,8 @@
     }
 
     window.ChronixCallUI = { showIncoming, hideIncoming };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { showIncoming, hideIncoming };
+    }
 })();

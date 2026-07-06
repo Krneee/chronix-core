@@ -6,3 +6,4 @@ dist/
 .vs/
 .expo/
 .vite/
+coverage/

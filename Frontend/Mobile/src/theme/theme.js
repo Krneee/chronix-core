@@ -159,9 +159,12 @@ export function statusColor(status, palette = colors) {
     return palette.offline;
 }
 
+// Returns a translation KEY (not display text) — this is a plain utility
+// function with no access to useLanguage(), so callers must wrap it:
+// t(statusLabel(status)).
 export function statusLabel(status) {
-    if (status === 1) return "Online";
-    if (status === 2) return "Away";
-    if (status === 3) return "Busy";
-    return "Offline";
+    if (status === 1) return "statusOnline";
+    if (status === 2) return "statusAway";
+    if (status === 3) return "statusBusy";
+    return "statusOffline";
 }

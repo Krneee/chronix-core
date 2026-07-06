@@ -251,4 +251,8 @@
     }
 
     window.ChronixMentions = { attachAutocomplete, renderText };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { attachAutocomplete, renderText, asUser, initials, currentUserId, MAX_RESULTS };
+    }
 })();

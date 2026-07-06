@@ -21,6 +21,10 @@
     let searchDebounce = null;
     let trendingCache = null; // avoid re-spending a request just to reopen the picker
 
+    function t(key, vars) {
+        return window.ChronixI18n ? ChronixI18n.t(key, vars) : key;
+    }
+
     function closePanel() {
         if (panel) { panel.remove(); panel = null; }
         clearTimeout(searchDebounce);
@@ -31,7 +35,7 @@
 
     async function fetchGifs(url) {
         const res = await fetch(url);
-        if (!res.ok) throw new Error(`Giphy-Anfrage fehlgeschlagen (${res.status})`);
+        if (!res.ok) throw new Error(t("gif.requestFailed", { status: res.status }));
         const json = await res.json();
         return json.data || [];
     }
@@ -62,7 +66,7 @@
     function renderGrid(gridEl, gifs, onPick) {
         gridEl.innerHTML = "";
         if (!gifs.length) {
-            gridEl.innerHTML = `<div class="gif-empty">Keine GIFs gefunden.</div>`;
+            gridEl.innerHTML = `<div class="gif-empty">${t("gif.none")}</div>`;
             return;
         }
         gifs.forEach((gif) => {
@@ -94,8 +98,8 @@
             panel.className = "gif-panel";
             panel._anchor = button;
             panel.innerHTML = `
-                <input class="gif-search" type="text" placeholder="GIFs durchsuchen…" />
-                <div class="gif-grid"><div class="gif-empty">Lädt…</div></div>
+                <input class="gif-search" type="text" placeholder="${t("gif.searchPlaceholder")}" />
+                <div class="gif-grid"><div class="gif-empty">${t("common.loading")}</div></div>
             `;
             document.body.appendChild(panel);
 
@@ -111,7 +115,7 @@
 
             fetchTrending()
                 .then((gifs) => { if (panel) renderGrid(gridEl, gifs, onPick); })
-                .catch((err) => { if (panel) gridEl.innerHTML = `<div class="gif-empty">Fehler: ${err.message}</div>`; });
+                .catch((err) => { if (panel) gridEl.innerHTML = `<div class="gif-empty">${t("error.generic", { message: err.message })}</div>`; });
 
             searchEl.addEventListener("input", () => {
                 clearTimeout(searchDebounce);
@@ -120,11 +124,18 @@
                     const request = query.length >= MIN_SEARCH_LENGTH ? fetchSearch(query) : fetchTrending();
                     request
                         .then((gifs) => { if (panel) renderGrid(gridEl, gifs, onPick); })
-                        .catch((err) => { if (panel) gridEl.innerHTML = `<div class="gif-empty">Fehler: ${err.message}</div>`; });
+                        .catch((err) => { if (panel) gridEl.innerHTML = `<div class="gif-empty">${t("error.generic", { message: err.message })}</div>`; });
                 }, SEARCH_DEBOUNCE_MS);
             });
         });
     }
 
     window.ChronixGif = { attachGifButton };
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = {
+            attachGifButton, gifToAttachment, fetchGifs, fetchTrending, fetchSearch, renderGrid, closePanel,
+            SEARCH_DEBOUNCE_MS, MIN_SEARCH_LENGTH,
+        };
+    }
 })();

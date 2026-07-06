@@ -20,7 +20,21 @@ async function openConversation(recipientUserId) {
 
 export const dmApi = {
     openConversation,
-    messages:         (conversationId)   => api.get(`/dm/conversations/${conversationId}/messages`),
+    // All conversations (1:1 and group) the current user is a member of.
+    list:             ()                  => api.get("/dm/conversations"),
+    createGroup:      (groupName, memberIds) => api.post("/dm/conversations", { isGroup: true, groupName, memberIds }),
+    addMember:        (conversationId, userId) => api.post(`/dm/conversations/${conversationId}/members`, { userId }),
+    leaveGroup:       (conversationId, userId) => api.delete(`/dm/conversations/${conversationId}/members/${userId}`),
+    // Loads a page of a conversation's messages, newest first. Pass `before`
+    // (a message id) to page further back into history; defaults to the most
+    // recent 20 so opening a chat doesn't pull its entire history.
+    messages:         (conversationId, { before, limit = 20 } = {}) => {
+        const params = new URLSearchParams();
+        if (before != null) params.set("before", before);
+        if (limit != null) params.set("limit", limit);
+        const qs = params.toString();
+        return api.get(`/dm/conversations/${conversationId}/messages${qs ? `?${qs}` : ""}`);
+    },
     send:             (conversationId, content, attachments, replyToId) => api.post(`/dm/conversations/${conversationId}/messages`, { content, attachments, replyToId }),
     edit:             (messageId, content) => api.put(`/dm/messages/${messageId}`, { content }),
     remove:           (messageId)         => api.delete(`/dm/messages/${messageId}`),

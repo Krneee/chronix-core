@@ -18,7 +18,7 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
 {
     // ── GET /api/messages/channel/{channelId} ─────────────────────────────────
     [HttpGet("channel/{channelId:int}")]
-    public async Task<IActionResult> GetChannelMessages(int channelId, [FromQuery] long? before)
+    public async Task<IActionResult> GetChannelMessages(int channelId, [FromQuery] long? before, [FromQuery] int? limit)
     {
         var channel = await db.Channels.FindAsync(channelId);
         if (channel is null) return NotFound();
@@ -30,9 +30,13 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
         if (before.HasValue)
             query = query.Where(m => m.Id < before.Value);
 
+        // Defaults to a small initial page (20) so opening a chat doesn't pull
+        // its entire history — callers page further back via `before`.
+        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
+
         var messages = await query
             .OrderByDescending(m => m.CreatedAt)
-            .Take(50)
+            .Take(pageSize)
             .Select(m => new MessageDto(
                 m.Id, m.ChannelId, m.AuthorId, m.Author.DisplayName,
                 m.Content, m.IsEdited, m.IsPinned, m.ReplyToId,

@@ -2,6 +2,10 @@ function escapeHtml(str) {
     return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+function t(key, vars) {
+    return window.ChronixI18n ? ChronixI18n.t(key, vars) : key;
+}
+
 const chatArea = document.querySelector(".chat-area");
 const friendsPanel = document.getElementById("friends-panel");
 const friendsList = document.getElementById("friends-list");
@@ -56,8 +60,8 @@ async function loadFriends() {
                 <div class="name">${escapeHtml(name)}</div>
                 <div class="sub"><span class="status-dot ${statusInfo(f.friend.status).cls}"></span> ${statusInfo(f.friend.status).label}</div>
                 <div class="friend-row-actions">
-                    <button class="friend-action-btn remove" title="Freund entfernen">🗑️</button>
-                    <button class="friend-action-btn block" title="Nutzer blockieren">🚫</button>
+                    <button class="friend-action-btn remove" title="${t("friends.remove")}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></svg></button>
+                    <button class="friend-action-btn block" title="${t("friends.block")}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg></button>
                 </div>
             `;
             row.addEventListener("click", () => openChatWithFriend(f.friend.id));
@@ -94,8 +98,8 @@ async function loadPendingRequests() {
                 <div class="avatar" data-color="2">${pName.slice(0, 1).toUpperCase()}</div>
                 <div class="name">${escapeHtml(pName)}</div>
                 <div class="friend-row-actions">
-                    <button class="friend-action-btn accept" data-id="${p.id}" title="Accept">✓</button>
-                    <button class="friend-action-btn decline" data-id="${p.id}" title="Decline">✕</button>
+                    <button class="friend-action-btn accept" data-id="${p.id}" title="${t("action.accept")}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg></button>
+                    <button class="friend-action-btn decline" data-id="${p.id}" title="${t("action.decline")}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg></button>
                 </div>
             `;
             pendingList.appendChild(row);
@@ -182,5 +186,5 @@ document.getElementById("open-friends-btn").addEventListener("click", () => {
 addFriendBtn.addEventListener("click", sendFriendRequest);
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { openFriendsPanel, closeFriendsPanel, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest, removeFriend, blockFriend };
+    module.exports = { openFriendsPanel, closeFriendsPanel, openChatWithFriend, loadFriends, loadPendingRequests, respondToRequest, sendFriendRequest, removeFriend, blockFriend };
 }
