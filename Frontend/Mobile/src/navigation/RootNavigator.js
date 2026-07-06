@@ -3,6 +3,7 @@ import { ActivityIndicator, View } from "react-native";
 import { useAuth } from "../auth/AuthContext";
 import LoginScreen from "../screens/LoginScreen";
 import RegisterScreen from "../screens/RegisterScreen";
+import CallScreen from "../screens/CallScreen";
 import AppTabs from "./AppTabs";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -26,7 +27,13 @@ export default function RootNavigator() {
         <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
             {user ? (
                 // Logged in -> show the main app with its tabs
-                <Stack.Screen name="App" component={AppTabs} />
+                <>
+                    <Stack.Screen name="App" component={AppTabs} />
+                    {/* Root-level (not nested in a tab stack) so an incoming DM
+                        call can be accepted and shown no matter which tab the
+                        user is currently on. */}
+                    <Stack.Screen name="Call" component={CallScreen} options={{ presentation: "modal" }} />
+                </>
             ) : (
                 // Not logged in -> show the login and register screens
                 <>

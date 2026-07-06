@@ -18,7 +18,9 @@ import { AuthProvider } from "./src/auth/AuthContext";
 import { LanguageProvider } from "./src/i18n/LanguageContext";
 import { PresenceProvider } from "./src/realtime/PresenceContext";
 import { VoiceProvider } from "./src/voice/VoiceContext";
+import { CallProvider } from "./src/voice/CallContext";
 import NotificationToast from "./src/components/NotificationToast";
+import IncomingCallOverlay from "./src/components/IncomingCallOverlay";
 import { navigationRef } from "./src/navigation/navigationRef";
 import RootNavigator from "./src/navigation/RootNavigator";
 import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
@@ -78,12 +80,16 @@ export default function App() {
                     <LanguageProvider>
                         <PresenceProvider>
                             <VoiceProvider>
-                                <NavigationContainer ref={navigationRef}>
-                                    <RootNavigator />
-                                    {/* Sits above every screen so DM/mention toasts show up app-wide */}
-                                    <NotificationToast />
-                                </NavigationContainer>
-                                <ThemedStatusBar />
+                                <CallProvider>
+                                    <NavigationContainer ref={navigationRef}>
+                                        <RootNavigator />
+                                        {/* Sits above every screen so DM/mention toasts show up app-wide */}
+                                        <NotificationToast />
+                                        {/* Rings app-wide regardless of which screen is open, mirrors callui.js on desktop */}
+                                        <IncomingCallOverlay />
+                                    </NavigationContainer>
+                                    <ThemedStatusBar />
+                                </CallProvider>
                             </VoiceProvider>
                         </PresenceProvider>
                     </LanguageProvider>

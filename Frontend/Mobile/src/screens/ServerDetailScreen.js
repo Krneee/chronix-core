@@ -24,6 +24,7 @@ import { friendshipsApi } from "../api/friendships";
 import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useVoice } from "../voice/VoiceContext";
+import { useCall } from "../voice/CallContext";
 import { useTheme } from "../theme/ThemeContext";
 import {
   captureImageAsDataUrl,
@@ -42,6 +43,7 @@ export default function ServerDetailScreen({ route, navigation }) {
   const { user } = useAuth();
   const { presence } = usePresence();
   const voice = useVoice();
+  const call = useCall();
   const styles = useMemo(() => createStyles(colors), [colors]);
   // Data passed in from the previous screen when opening this server
   const { serverId, serverName, ownerId: routeOwnerId } = route.params;
@@ -203,10 +205,15 @@ export default function ServerDetailScreen({ route, navigation }) {
 
   // Join or leave a voice channel — mirrors the toggle behavior of the
   // desktop/web voice bar (Frontend/Windows, Frontend/Web).
-  const toggleVoiceChannel = (channel) => {
+  const toggleVoiceChannel = async (channel) => {
     if (voice.currentChannelId === String(channel.id)) {
       voice.leaveVoiceChannel();
     } else {
+      // A DM call and a server voice channel can't both be active at once —
+      // they'd otherwise fight over the microphone across two separate
+      // hidden WebView engines. See CallContext.js's mirror-image guard
+      // (it leaves a voice channel before starting/accepting a DM call).
+      if (call.activeCall) await call.endCall();
       voice.joinVoiceChannel(channel.id, channel.name);
     }
   };

@@ -49,7 +49,8 @@
           "savePhotosPermission": "Allow ChronixCore to save images to your photos."
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-asset"
     ],
     "extra": {
       "eas": {

@@ -31,6 +31,7 @@ import { usersApi } from "../api/users";
 import { useAuth } from "../auth/AuthContext";
 import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
+import { useCall } from "../voice/CallContext";
 import { useTheme } from "../theme/ThemeContext";
 import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage";
 
@@ -120,6 +121,7 @@ export default function ChatScreen({ route, navigation }) {
     const isDm = mode === "dm"; // true = private chat, false = server channel
     const { user } = useAuth(); // the logged-in user
     const { typingUsers, connectionRef, notification } = usePresence(); // realtime: who's typing, the live connection, push events
+    const call = useCall();
     const typingTimeoutRef = useRef(null);
 
     const [messages, setMessages] = useState([]);
@@ -322,13 +324,31 @@ export default function ChatScreen({ route, navigation }) {
         ]);
     };
 
+    // Starts a DM call for this conversation — works the same for 1:1s and
+    // groups, since the backend rings every conversation member either way
+    // (see Frontend/Windows/docs/VOICE_AND_CALLS.md).
+    const canStartCall = isDm && !!conversationId && !call.activeCall && !call.incomingCall;
+    const startDmCall = () => {
+        if (!canStartCall) return;
+        const targetUserIds = isGroup
+            ? (groupInfo?.members || []).map((m) => m.id).filter((id) => id !== user?.id)
+            : friendId != null ? [friendId] : [];
+        if (targetUserIds.length === 0) return;
+        call.startCall(conversationId, !!isGroup, targetUserIds, title);
+    };
+
     useEffect(() => {
         navigation.setOptions({
             title: title || (isDm ? t("chatDirectMessage") : `# ${channelId}`),
             headerRight: () => (
 
-                // The right side of the header shows either a group icon, the friend's avatar, or nothing, plus the "..." menu button
+                // The right side of the header shows either a group icon, the friend's avatar, or nothing, plus a call button and the "..." menu button
                 <View style={styles.headerActions}>
+                    {isDm ? (
+                        <Pressable onPress={startDmCall} style={styles.headerBtn} hitSlop={8} disabled={!canStartCall}>
+                            <Ionicons name="call" size={20} color={canStartCall ? colors.text : colors.textMuted} />
+                        </Pressable>
+                    ) : null}
                     {isDm && isGroup ? (
                         <Pressable onPress={showGroupMenu} style={styles.headerBtn} hitSlop={8}>
                             <Ionicons name="people" size={22} color={colors.text} />
@@ -348,7 +368,7 @@ export default function ChatScreen({ route, navigation }) {
                 </View>
             ),
         });
-    }, [navigation, title, isDm, isGroup, channelId, conversationId, friendId, friendProfile, groupInfo, styles, colors, t]);
+    }, [navigation, title, isDm, isGroup, channelId, conversationId, friendId, friendProfile, groupInfo, styles, colors, t, canStartCall, user]);
 
     // Groups a flat reaction list into { [messageId]: [{ emoji, count, isMine }] }
     const groupReactions = useCallback((list) => {

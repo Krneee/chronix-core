@@ -253,6 +253,16 @@ export const translations = {
         chatGifSearchPlaceholder: "Search GIFs...",
         chatNoGifsFound: "No GIFs found.",
         chatAddGif: "Add GIF",
+
+        // ── Private/group calls (CallScreen, IncomingCallOverlay) ────────
+        callIncoming: "Incoming call",
+        callAccept: "Accept",
+        callDecline: "Decline",
+        callRinging: "Ringing…",
+        callHangUp: "Hang up",
+        callMuted: "Muted",
+        callGroupCall: "Group Call",
+        callOneOnOne: "Call",
     },
     de: {
         // ── Common ─────────────────────────────────────────────────────────
@@ -498,5 +508,15 @@ export const translations = {
         chatGifSearchPlaceholder: "GIFs suchen...",
         chatNoGifsFound: "Keine GIFs gefunden.",
         chatAddGif: "GIF hinzufügen",
+
+        // ── Private/group calls (CallScreen, IncomingCallOverlay) ────────
+        callIncoming: "Eingehender Anruf",
+        callAccept: "Annehmen",
+        callDecline: "Ablehnen",
+        callRinging: "Klingelt…",
+        callHangUp: "Auflegen",
+        callMuted: "Stumm",
+        callGroupCall: "Gruppenanruf",
+        callOneOnOne: "Anruf",
     },
 };
