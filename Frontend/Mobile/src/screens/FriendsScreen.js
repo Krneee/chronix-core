@@ -4,6 +4,8 @@ import {
     ActivityIndicator,
     Alert,
     FlatList,
+    KeyboardAvoidingView,
+    Platform,
     Pressable,
     StyleSheet,
     Text,
@@ -163,6 +165,7 @@ export default function FriendsScreen({ navigation }) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
             <ScreenHeader eyebrow={t("friendsEyebrow")} title={t("friendsTitle")} />
             <View style={styles.tabsWrap}>
                 <View style={styles.tabs}>
@@ -378,12 +381,14 @@ export default function FriendsScreen({ navigation }) {
                     )}
                 </>
             )}
+        </KeyboardAvoidingView>
         </SafeAreaView>
     );
 }
 
 const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
+    flex: { flex: 1 },
     tabsWrap: { paddingHorizontal: 20, paddingBottom: 14 },
     tabs: {
         flexDirection: "row",

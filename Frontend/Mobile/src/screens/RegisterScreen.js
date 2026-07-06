@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
@@ -28,78 +28,87 @@ export default function RegisterScreen({ navigation }) {
     };
 
     return (
-        <View style={styles.container}>
-            <View style={styles.brand}>
-                <Image
-                    source={require("../../assets/ChronixCore_V1.jpg")}
-                    style={styles.logo}
-                    resizeMode="contain"
+        <KeyboardAvoidingView
+            style={styles.flex}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+            <ScrollView
+                contentContainerStyle={styles.container}
+                keyboardShouldPersistTaps="handled"
+            >
+                <View style={styles.brand}>
+                    <Image
+                        source={require("../../assets/ChronixCore_V1.jpg")}
+                        style={styles.logo}
+                        resizeMode="contain"
+                    />
+                    <Text style={styles.title}>Create account</Text>
+                    <Text style={styles.subtitle}>Join the community</Text>
+                </View>
+
+                <TextInput
+                    style={styles.input}
+                    placeholder="Username"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    value={username}
+                    onChangeText={setUsername}
                 />
-                <Text style={styles.title}>Create account</Text>
-                <Text style={styles.subtitle}>Join the community</Text>
-            </View>
+                <TextInput
+                    style={styles.input}
+                    placeholder="Display name"
+                    placeholderTextColor={colors.textMuted}
+                    value={displayName}
+                    onChangeText={setDisplayName}
+                />
+                <TextInput
+                    style={styles.input}
+                    placeholder="Email"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    value={email}
+                    onChangeText={setEmail}
+                />
+                <TextInput
+                    style={styles.input}
+                    placeholder="Password"
+                    placeholderTextColor={colors.textMuted}
+                    secureTextEntry
+                    value={password}
+                    onChangeText={setPassword}
+                />
 
-            <TextInput
-                style={styles.input}
-                placeholder="Username"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                value={username}
-                onChangeText={setUsername}
-            />
-            <TextInput
-                style={styles.input}
-                placeholder="Display name"
-                placeholderTextColor={colors.textMuted}
-                value={displayName}
-                onChangeText={setDisplayName}
-            />
-            <TextInput
-                style={styles.input}
-                placeholder="Email"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                value={email}
-                onChangeText={setEmail}
-            />
-            <TextInput
-                style={styles.input}
-                placeholder="Password"
-                placeholderTextColor={colors.textMuted}
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-            />
+                {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+                <Pressable onPress={handleRegister} disabled={isSubmitting} style={styles.buttonWrap}>
+                    <LinearGradient
+                        colors={[colors.accentStart, colors.accentEnd]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.button}
+                    >
+                        {isSubmitting ? (
+                            <ActivityIndicator color="#fff" />
+                        ) : (
+                            <Text style={styles.buttonText}>Register</Text>
+                        )}
+                    </LinearGradient>
+                </Pressable>
 
-            <Pressable onPress={handleRegister} disabled={isSubmitting} style={styles.buttonWrap}>
-                <LinearGradient
-                    colors={[colors.accentStart, colors.accentEnd]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.button}
-                >
-                    {isSubmitting ? (
-                        <ActivityIndicator color="#fff" />
-                    ) : (
-                        <Text style={styles.buttonText}>Register</Text>
-                    )}
-                </LinearGradient>
-            </Pressable>
-
-            <Pressable onPress={() => navigation.navigate("Login")}>
-                <Text style={styles.link}>
-                    Already have an account? <Text style={styles.linkAccent}>Log in</Text>
-                </Text>
-            </Pressable>
-        </View>
+                <Pressable onPress={() => navigation.navigate("Login")}>
+                    <Text style={styles.link}>
+                        Already have an account? <Text style={styles.linkAccent}>Log in</Text>
+                    </Text>
+                </Pressable>
+            </ScrollView>
+        </KeyboardAvoidingView>
     );
 }
 
 const createStyles = (colors) => StyleSheet.create({
-    container: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#000000" },
+    flex: { flex: 1, backgroundColor: "#000000" },
+    container: { flexGrow: 1, justifyContent: "center", padding: 24, backgroundColor: "#000000" },
     brand: { alignItems: "center", marginBottom: 28 },
     logo: { width: 240, height: 160 },
     title: { fontSize: 22, fontWeight: "700", color: colors.text, letterSpacing: 0.5 },

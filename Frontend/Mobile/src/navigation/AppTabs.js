@@ -9,6 +9,9 @@ import { friendshipsApi } from "../api/friendships";
 import { invitesApi } from "../api/servers";
 import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
+import { useVoice } from "../voice/VoiceContext";
+import { useCall } from "../voice/CallContext";
+import { navigate } from "./navigationRef";
 import DirectMessagesScreen from "../screens/DirectMessagesScreen";
 import FriendsScreen from "../screens/FriendsScreen";
 import ServersScreen from "../screens/ServersScreen";
@@ -88,23 +91,84 @@ function useBadgeCounts() {
     return { ...counts, pendingInvites: counts.pendingInvites + mentions.length };
 }
 
+// Persistent call indicator, shown above the tab dock on every screen
+// (including full-screen routes like Chat) so a call stays visible and
+// controllable no matter where the user navigates — mirrors the desktop/web
+// shell-bar in Frontend/Web/app/shell.html. Shows whichever kind of call is
+// active — a server voice channel or a DM call — never both at once, since
+// CallContext/VoiceContext enforce that only one can be joined at a time.
+function ActiveCallBar() {
+    const { colors } = useTheme();
+    const voice = useVoice();
+    const call = useCall();
+
+    if (voice.currentChannelId) {
+        return (
+            <View style={[styles.voiceBar, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
+                <View style={[styles.voiceBarDot, { backgroundColor: colors.online }]} />
+                <Text style={[styles.voiceBarLabel, { color: colors.text }]} numberOfLines={1}>
+                    🔊 {voice.currentChannelName}
+                </Text>
+                <Pressable onPress={() => voice.setMuted(!voice.isMuted)} style={styles.voiceBarBtn} hitSlop={6}>
+                    <Text style={[styles.voiceBarBtnText, { color: colors.textMuted }]}>
+                        {voice.isMuted ? "Unmute" : "Mute"}
+                    </Text>
+                </Pressable>
+                <Pressable onPress={() => voice.leaveVoiceChannel()} style={styles.voiceBarBtn} hitSlop={6}>
+                    <Text style={[styles.voiceBarBtnText, { color: colors.danger }]}>Leave</Text>
+                </Pressable>
+            </View>
+        );
+    }
+
+    if (call.activeCall) {
+        return (
+            <Pressable
+                style={[styles.voiceBar, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}
+                onPress={() => navigate("Call")}
+            >
+                <View style={[styles.voiceBarDot, { backgroundColor: colors.online }]} />
+                <Text style={[styles.voiceBarLabel, { color: colors.text }]} numberOfLines={1}>
+                    📞 {call.activeCall.title || (call.activeCall.isGroup ? "Group Call" : "Call")}
+                </Text>
+                <Pressable onPress={() => call.setMuted(!call.isMuted)} style={styles.voiceBarBtn} hitSlop={6}>
+                    <Text style={[styles.voiceBarBtnText, { color: colors.textMuted }]}>
+                        {call.isMuted ? "Unmute" : "Mute"}
+                    </Text>
+                </Pressable>
+                <Pressable onPress={() => call.endCall()} style={styles.voiceBarBtn} hitSlop={6}>
+                    <Text style={[styles.voiceBarBtnText, { color: colors.danger }]}>Leave</Text>
+                </Pressable>
+            </Pressable>
+        );
+    }
+
+    return null;
+}
+
 // Our custom-drawn bottom tab bar (replaces the default one)
 function DockTabBar({ state, navigation }) {
     const { colors } = useTheme(); // current theme colors
     const { t } = useLanguage(); // translation function
     const insets = useSafeAreaInsets(); // safe area (e.g. home indicator) padding
     const badgeCounts = useBadgeCounts(); // numbers for the red dots
+    const voice = useVoice();
+    const call = useCall();
 
     // Figure out which screen is currently open, and hide the bar on full-screen ones
     const focusedRoute = state.routes[state.index];
     const nestedRouteName = getFocusedRouteNameFromRoute(focusedRoute);
     const hidden = nestedRouteName && FULLSCREEN_ROUTES.includes(nestedRouteName);
+    // A fullscreen route still hides the tab dock, but not the call bar —
+    // an active call must stay reachable from Chat/ServerDetail too.
+    const wrapHidden = hidden && !voice.currentChannelId && !call.activeCall;
 
     // Keep the bar mounted and toggle `display` so it reappears instantly when
     // returning from Chat/ServerDetail instead of paying a full remount cost.
     return (
-        <View style={[styles.wrap, { paddingBottom: insets.bottom + 10 }, hidden && styles.hidden]}>
-            <View style={[styles.dock, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
+        <View style={[styles.wrap, { paddingBottom: insets.bottom + 10 }, wrapHidden && styles.hidden]}>
+            <ActiveCallBar />
+            <View style={[styles.dock, { backgroundColor: colors.bgElevated, borderColor: colors.border }, hidden && styles.hidden]}>
                 {/* Draw one button for each tab */}
                 {state.routes.map((route, index) => {
                     const isFocused = state.index === index; // is this the active tab?
@@ -186,6 +250,20 @@ const styles = StyleSheet.create({
     // adjustsFontSizeToFit would never trigger (longer German labels like
     // "Benachrichtigungen" would just overflow instead of shrinking to fit).
     label: { fontSize: 10.5, fontWeight: "600", width: "100%", textAlign: "center" },
+    voiceBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        borderRadius: 16,
+        borderWidth: 1,
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        marginBottom: 8,
+    },
+    voiceBarDot: { width: 8, height: 8, borderRadius: 4 },
+    voiceBarLabel: { flex: 1, fontSize: 12.5, fontWeight: "700" },
+    voiceBarBtn: { paddingHorizontal: 6, paddingVertical: 2 },
+    voiceBarBtnText: { fontSize: 11.5, fontWeight: "700" },
 });
 
 // Shared header/background styling for the stack screens, based on the theme
