@@ -3,6 +3,9 @@ const HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 
 const renderedIds = new Set(); // message ids currently on screen (reset on conversation switch)
 let reactionsByMessage = {};   // messageId -> [{ id, messageId, userId, username, emoji }]
+const DM_PAGE_SIZE = 20; // messages loaded initially, and per "load more" page while scrolling up
+let hasMoreOlderDmMessages = true;
+let isLoadingOlderDmMessages = false;
 let friends = [];
 let conversations = [];        // every DM conversation (1:1 + groups) the user takes part in
 let activeConversation = null; // the DirectConversationDto currently open, or null
@@ -292,12 +295,10 @@ document.getElementById("dm-rail-icon-file").addEventListener("change", async (e
 
 // ── Message rendering ──────────────────────────────────────────────────────
 
-function appendMessage(msg) {
-    // Both the POST response and the realtime echo carry the same message, so
-    // dedupe by id to render each message exactly once.
-    if (renderedIds.has(msg.id)) return;
-    renderedIds.add(msg.id);
-
+// Builds a message row without inserting it anywhere, so callers can either
+// append (new/live messages) or insert it at a specific position (older
+// history paged in above what's currently shown).
+function buildMessageEl(msg) {
     const me = currentUser();
     const mine = me && msg.authorId === me.id;
 
@@ -318,10 +319,53 @@ function appendMessage(msg) {
     `;
     if (window.ChronixCompose) ChronixCompose.renderAttachments(el.querySelector(".attachments"), msg.attachments);
     applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
+    return el;
+}
+
+function appendMessage(msg) {
+    // Both the POST response and the realtime echo carry the same message, so
+    // dedupe by id to render each message exactly once.
+    if (renderedIds.has(msg.id)) return;
+    renderedIds.add(msg.id);
+    const el = buildMessageEl(msg);
     messagesEl.appendChild(el);
     renderMessageReactions(msg.id);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
+
+// Pages in the next-older chunk of conversation history once the user scrolls
+// near the top of what's currently loaded. Keeps the scroll position steady
+// by measuring the content height before/after prepending the older rows.
+async function loadOlderDmMessages() {
+    if (isLoadingOlderDmMessages || !hasMoreOlderDmMessages || !activeConversationId) return;
+    const oldestEl = messagesEl.querySelector(".message");
+    if (!oldestEl) return;
+
+    isLoadingOlderDmMessages = true;
+    try {
+        const older = await api.get(`/dm/conversations/${activeConversationId}/messages?before=${oldestEl.dataset.messageId}&limit=${DM_PAGE_SIZE}`);
+        hasMoreOlderDmMessages = older.length === DM_PAGE_SIZE;
+        if (older.length > 0) {
+            const prevScrollHeight = messagesEl.scrollHeight;
+            const prevScrollTop = messagesEl.scrollTop;
+            // older comes back newest-first; reverse so the oldest lands at the
+            // very top, inserting each one just before the (fixed) previous-oldest row.
+            older.slice().reverse().forEach((msg) => {
+                if (renderedIds.has(msg.id)) return;
+                renderedIds.add(msg.id);
+                const el = buildMessageEl(msg);
+                messagesEl.insertBefore(el, oldestEl);
+                renderMessageReactions(msg.id);
+            });
+            messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
+        }
+    } catch (_) { /* best-effort — the user can just scroll up again to retry */ }
+    isLoadingOlderDmMessages = false;
+}
+
+messagesEl.addEventListener("scroll", () => {
+    if (messagesEl.scrollTop < 150) loadOlderDmMessages();
+});
 
 // ── Reactions ────────────────────────────────────────────────────────────────
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🔥", "👀"];
@@ -683,6 +727,8 @@ async function selectConversation(conversationId) {
     messagesEl.innerHTML = "";
     renderedIds.clear();
     reactionsByMessage = {};
+    hasMoreOlderDmMessages = true;
+    isLoadingOlderDmMessages = false;
     closeEmojiPicker();
     dmTypingUsers.forEach((e) => clearTimeout(e.timer));
     dmTypingUsers.clear();
@@ -698,8 +744,11 @@ async function selectConversation(conversationId) {
         activeConversationId = conversationId;
         await conn.invoke("JoinConversation", String(conversationId));
 
-        // History comes back newest-first; reverse so the oldest is at the top.
-        const history = await api.get(`/dm/conversations/${conversationId}/messages`);
+        // Only load the latest page; older history pages in on demand as the
+        // user scrolls up (see loadOlderDmMessages). History comes back
+        // newest-first; reverse so the oldest is at the top.
+        const history = await api.get(`/dm/conversations/${conversationId}/messages?limit=${DM_PAGE_SIZE}`);
+        hasMoreOlderDmMessages = history.length === DM_PAGE_SIZE;
         history.reverse().forEach(appendMessage);
 
         try {
