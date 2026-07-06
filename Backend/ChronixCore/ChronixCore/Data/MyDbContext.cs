@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ChronixCore.Data;
 
 // Records compare by value, not by reference â€" ideal for read-only API responses
-// Never expose PasswordHash â€" only return what the client actually needs
+// Never expose PasswordHash" only return what the client actually needs
 public record UserDto(int Id, string Username, string DisplayName, string? AvatarUrl, UserStatus Status, string? Pronouns = null, string? AboutMe = null, string? Email = null);
 
 public record FriendshipDto(int Id, FriendshipStatus Status, UserDto Friend, DateTime CreatedAt);
