@@ -95,3 +95,44 @@
 .auth-switch a:hover {
     text-decoration: underline;
 }
+
+.auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-transform: uppercase;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+.oauth-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.btn-oauth {
+    width: 100%;
+    background: var(--surface-hover);
+    color: var(--text);
+    border: 1px solid var(--surface-soft);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-oauth:hover {
+    background: var(--surface-soft);
+}

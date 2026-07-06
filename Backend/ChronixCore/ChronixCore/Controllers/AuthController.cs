@@ -82,29 +82,38 @@ public class AuthController : ControllerBase
     }
 
     // GET /api/auth/oauth/{provider}/config
-    // Hands the Electron app the provider's client ID so it can build the
+    // Hands the client the provider's client ID so it can build the
     // authorization URL itself. Client IDs aren't secret — they're already
     // visible in that URL — the client secret never leaves this server.
+    // "platform" picks which registered OAuth client to use: the desktop
+    // (Electron) app and the browser Web app need separate client
+    // registrations (Google's Desktop client type only accepts loopback
+    // redirects, and GitHub OAuth Apps only support one fixed callback URL
+    // each — neither can point at a real web origin), see OAuth:{provider}:Web
+    // in appsettings.json.
     [HttpGet("oauth/{provider}/config")]
-    public IActionResult GetOAuthConfig(string provider)
+    public IActionResult GetOAuthConfig(string provider, [FromQuery] string platform = "desktop")
     {
-        var clientId = _config.GetSection($"OAuth:{provider}")["ClientId"] ?? "";
+        var clientId = GetOAuthConfigSection(provider, platform)["ClientId"] ?? "";
         return Ok(new { clientId });
     }
 
+    private IConfigurationSection GetOAuthConfigSection(string provider, string platform) =>
+        platform == "web" ? _config.GetSection($"OAuth:{provider}:Web") : _config.GetSection($"OAuth:{provider}");
+
     // POST /api/auth/oauth/{provider}
     // Signs in (or transparently registers) a user via Google/Microsoft. The
-    // Electron app has already run the provider's authorization-code + PKCE dance
-    // and hands us the resulting code — we do the actual token exchange and ID
-    // token verification here, server-side, so the client can never just assert
-    // "I am user X".
+    // client has already run the provider's authorization-code (+ PKCE for
+    // Google) dance and hands us the resulting code — we do the actual token
+    // exchange and ID token verification here, server-side, so the client can
+    // never just assert "I am user X".
     [HttpPost("oauth/{provider}")]
-    public async Task<IActionResult> OAuthLogin(string provider, [FromBody] OAuthLoginRequest request)
+    public async Task<IActionResult> OAuthLogin(string provider, [FromBody] OAuthLoginRequest request, [FromQuery] string platform = "desktop")
     {
         ExternalTokenResult result;
         try
         {
-            result = await _externalAuthService.ExchangeCodeAsync(provider, request.Code, request.CodeVerifier, request.RedirectUri);
+            result = await _externalAuthService.ExchangeCodeAsync(provider, request.Code, request.CodeVerifier, request.RedirectUri, platform);
         }
         catch (InvalidOperationException ex)
         {

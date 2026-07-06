@@ -22,8 +22,9 @@ public interface IExternalAuthService
     // Exchanges an authorization code for the provider's tokens, then verifies who
     // the user actually is via that provider directly (ID token signature for
     // Google, a direct API call for GitHub) — the client never gets to just
-    // assert who it is.
-    Task<ExternalTokenResult> ExchangeCodeAsync(string provider, string code, string? codeVerifier, string redirectUri);
+    // assert who it is. "platform" selects which registered OAuth client
+    // (desktop vs. web) to use — see GetCredentials.
+    Task<ExternalTokenResult> ExchangeCodeAsync(string provider, string code, string? codeVerifier, string redirectUri, string platform = "desktop");
 }
 
 public class ExternalAuthService : IExternalAuthService
@@ -37,11 +38,11 @@ public class ExternalAuthService : IExternalAuthService
         _config = config;
     }
 
-    public Task<ExternalTokenResult> ExchangeCodeAsync(string provider, string code, string? codeVerifier, string redirectUri) =>
+    public Task<ExternalTokenResult> ExchangeCodeAsync(string provider, string code, string? codeVerifier, string redirectUri, string platform = "desktop") =>
         provider.ToLowerInvariant() switch
         {
-            "google" => ExchangeGoogleAsync(code, codeVerifier, redirectUri),
-            "github" => ExchangeGitHubAsync(code, redirectUri),
+            "google" => ExchangeGoogleAsync(code, codeVerifier, redirectUri, platform),
+            "github" => ExchangeGitHubAsync(code, redirectUri, platform),
             _ => throw new InvalidOperationException($"Unsupported sign-in provider '{provider}'."),
         };
 
@@ -53,9 +54,9 @@ public class ExternalAuthService : IExternalAuthService
     private static ConfigurationManager<OpenIdConnectConfiguration>? _googleConfigManager;
     private static readonly object GoogleConfigLock = new();
 
-    private async Task<ExternalTokenResult> ExchangeGoogleAsync(string code, string? codeVerifier, string redirectUri)
+    private async Task<ExternalTokenResult> ExchangeGoogleAsync(string code, string? codeVerifier, string redirectUri, string platform)
     {
-        var (clientId, clientSecret) = GetCredentials("google");
+        var (clientId, clientSecret) = GetCredentials("google", platform);
         var http = _httpClientFactory.CreateClient();
 
         var tokenResponse = await http.PostAsync(GoogleTokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
@@ -146,9 +147,9 @@ public class ExternalAuthService : IExternalAuthService
     private const string GitHubUserEndpoint = "https://api.github.com/user";
     private const string GitHubUserEmailsEndpoint = "https://api.github.com/user/emails";
 
-    private async Task<ExternalTokenResult> ExchangeGitHubAsync(string code, string redirectUri)
+    private async Task<ExternalTokenResult> ExchangeGitHubAsync(string code, string redirectUri, string platform)
     {
-        var (clientId, clientSecret) = GetCredentials("github");
+        var (clientId, clientSecret) = GetCredentials("github", platform);
         var http = _httpClientFactory.CreateClient();
 
         var tokenRequest = new HttpRequestMessage(HttpMethod.Post, GitHubTokenEndpoint)
@@ -230,9 +231,13 @@ public class ExternalAuthService : IExternalAuthService
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("ChronixCore", "1.0"));
     }
 
-    private (string ClientId, string ClientSecret) GetCredentials(string provider)
+    // Desktop (Electron) and Web need separate OAuth client registrations —
+    // Google's Desktop client type only accepts loopback redirects and GitHub
+    // OAuth Apps only support one fixed callback URL each, so neither can
+    // point at a real web origin. "platform" picks which one to read.
+    private (string ClientId, string ClientSecret) GetCredentials(string provider, string platform)
     {
-        var section = _config.GetSection($"OAuth:{provider}");
+        var section = platform == "web" ? _config.GetSection($"OAuth:{provider}:Web") : _config.GetSection($"OAuth:{provider}");
         var clientId = section["ClientId"];
         var clientSecret = section["ClientSecret"];
         if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
