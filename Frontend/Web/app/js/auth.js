@@ -49,3 +49,7 @@ if (loginForm) loginForm.addEventListener("submit", handleLogin);
 
 const registerForm = document.getElementById("register-form");
 if (registerForm) registerForm.addEventListener("submit", handleRegister);
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { handleLogin, handleRegister };
+}

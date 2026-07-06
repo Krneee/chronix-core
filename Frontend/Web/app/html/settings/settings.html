@@ -3,6 +3,11 @@
 <head>
     <meta charset="UTF-8" />
     <title>Chronix Core – Settings</title>
+    <link rel="stylesheet" href="../../theme.css" />
+    <script>
+        // Applied before any CSS is parsed so the page never flashes the wrong theme.
+        document.documentElement.setAttribute("data-theme", localStorage.getItem("chronix_theme") || "violet");
+    </script>
     <link rel="stylesheet" href="../../style.css" />
     <link rel="stylesheet" href="settings.css" />
 </head>
@@ -12,39 +17,38 @@
 
     <nav class="settings-nav">
         <div class="settings-nav-group">
-            <div class="settings-nav-title">User Settings</div>
-            <div class="settings-nav-item active" data-panel="account">My Account</div>
-            <div class="settings-nav-item" data-panel="profile">Profile</div>
-            <div class="settings-nav-item" data-panel="privacy">Privacy &amp; Safety</div>
+            <div class="settings-nav-title" data-i18n="settings.userSettings">User Settings</div>
+            <div class="settings-nav-item active" data-panel="account" data-i18n="settings.myAccount">My Account</div>
+            <div class="settings-nav-item" data-panel="profile" data-i18n="settings.profile">Profile</div>
         </div>
 
         <div class="settings-nav-group">
-            <div class="settings-nav-title">App Settings</div>
-            <div class="settings-nav-item" data-panel="appearance">Appearance</div>
-            <div class="settings-nav-item" data-panel="notifications">Notifications</div>
-            <div class="settings-nav-item" data-panel="language">Language</div>
+            <div class="settings-nav-title" data-i18n="settings.appSettings">App Settings</div>
+            <div class="settings-nav-item" data-panel="appearance" data-i18n="settings.appearance">Appearance</div>
+            <div class="settings-nav-item" data-panel="notifications" data-i18n="nav.notifications">Notifications</div>
+            <div class="settings-nav-item" data-panel="language" data-i18n="settings.language">Language</div>
         </div>
 
         <div class="settings-nav-group settings-nav-bottom">
-            <div class="settings-nav-item danger" id="logout-btn">Log Out</div>
+            <div class="settings-nav-item danger" id="logout-btn" data-i18n="settings.logOut">Log Out</div>
         </div>
     </nav>
 
     <main class="settings-content">
 
         <section class="settings-panel active" data-panel="account">
-            <h1>My Account</h1>
+            <h1 data-i18n="settings.myAccount">My Account</h1>
 
             <div class="account-card">
                 <div class="account-banner"></div>
                 <div class="account-card-body">
-                    <div class="avatar account-avatar" id="account-avatar" data-color="1">M</div>
+                    <div class="avatar account-avatar" id="account-avatar">?</div>
                     <div class="account-card-info">
-                        <div class="account-name" id="account-name">MaxMustermann</div>
+                        <div class="account-name" id="account-name">…</div>
                         <div class="account-tag" id="account-tag"></div>
                     </div>
                     <label class="btn-primary" style="cursor:pointer;">
-                        Change picture
+                        <span data-i18n="settings.changePicture">Change picture</span>
                         <input id="avatar-file" type="file" accept="image/*" style="display:none;" />
                     </label>
                 </div>
@@ -52,132 +56,98 @@
             </div>
 
             <div class="settings-field-group">
-                <div class="settings-field">
-                    <div class="settings-field-label">Username</div>
-                    <div class="settings-field-value">MaxMustermann</div>
-                    <button class="btn-secondary">Edit</button>
+                <div class="settings-field" id="username-field">
+                    <div class="settings-field-label" data-i18n="common.username">Username</div>
+                    <div class="settings-field-value" id="username-value">…</div>
+                    <button class="btn-secondary" id="username-edit-btn" data-i18n="action.edit">Edit</button>
                 </div>
-                <div class="settings-field">
-                    <div class="settings-field-label">Email</div>
-                    <div class="settings-field-value">m••••••••••@gmail.com</div>
-                    <button class="btn-secondary">Edit</button>
+                <div class="settings-field" id="email-field">
+                    <div class="settings-field-label" data-i18n="settings.email">Email</div>
+                    <div class="settings-field-value" id="email-value">…</div>
+                    <button class="btn-secondary" id="email-edit-btn" data-i18n="action.edit">Edit</button>
                 </div>
-                <div class="settings-field">
-                    <div class="settings-field-label">Password</div>
+                <div class="settings-field" id="password-field">
+                    <div class="settings-field-label" data-i18n="settings.password">Password</div>
                     <div class="settings-field-value">••••••••</div>
-                    <button class="btn-secondary">Change</button>
+                    <button class="btn-secondary" id="password-change-btn" data-i18n="action.change">Change</button>
                 </div>
             </div>
 
             <div class="danger-zone">
-                <div class="danger-zone-title">Danger Zone</div>
+                <div class="danger-zone-title" data-i18n="settings.dangerZone">Danger Zone</div>
                 <div class="settings-field">
-                    <div class="settings-field-label">Disable Account</div>
-                    <div class="settings-field-sub">Your account will be temporarily hidden.</div>
-                    <button class="btn-danger-outline">Disable</button>
+                    <div class="settings-field-label" data-i18n="settings.disableAccount">Disable Account</div>
+                    <div class="settings-field-sub" data-i18n="settings.disableAccountHint">Your account will be temporarily hidden. Log back in anytime to re-enable it.</div>
+                    <button class="btn-danger-outline" id="disable-account-btn" data-i18n="action.disable">Disable</button>
                 </div>
                 <div class="settings-field">
-                    <div class="settings-field-label">Delete Account</div>
-                    <div class="settings-field-sub">This action cannot be undone.</div>
-                    <button class="btn-danger">Delete</button>
+                    <div class="settings-field-label" data-i18n="settings.deleteAccount">Delete Account</div>
+                    <div class="settings-field-sub" data-i18n="settings.deleteAccountHint">This action cannot be undone.</div>
+                    <button class="btn-danger" id="delete-account-btn" data-i18n="common.delete">Delete</button>
                 </div>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="profile">
-            <h1>Profile</h1>
+            <h1 data-i18n="settings.profile">Profile</h1>
 
-            <div class="settings-field-group">
-                <label class="settings-label">Display Name</label>
-                <input class="settings-input" type="text" value="MaxMustermann" />
+            <div class="settings-field-group" style="padding: 4px 16px 16px;">
+                <label class="settings-label" data-i18n="settings.displayName">Display Name</label>
+                <input class="settings-input" id="display-name-input" type="text" />
 
-                <label class="settings-label">Pronouns</label>
-                <input class="settings-input" type="text" placeholder="e.g. he/him" />
+                <label class="settings-label" data-i18n="settings.pronouns">Pronouns</label>
+                <input class="settings-input" id="pronouns-input" type="text" placeholder="e.g. he/him" />
 
-                <label class="settings-label">About Me</label>
-                <textarea class="settings-textarea" placeholder="Tell us about yourself..."></textarea>
-            </div>
-        </section>
+                <label class="settings-label" data-i18n="settings.aboutMe">About Me</label>
+                <textarea class="settings-textarea" id="about-me-input" placeholder="Tell us about yourself..." data-i18n-placeholder="settings.aboutMePlaceholder"></textarea>
 
-        <section class="settings-panel" data-panel="privacy">
-            <h1>Privacy &amp; Safety</h1>
-
-            <div class="toggle-row">
-                <div>
-                    <div class="toggle-label">Allow friend requests from anyone</div>
-                    <div class="toggle-sub">Even from users who aren't on any of your servers.</div>
+                <div style="margin-top:16px; display:flex; align-items:center; gap:12px;">
+                    <button class="btn-primary" id="profile-save-btn" data-i18n="settings.saveChanges">Save Changes</button>
+                    <span id="profile-save-status" style="font-size:12px; color:#8a93a6;"></span>
                 </div>
-                <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
-            </div>
-
-            <div class="toggle-row">
-                <div>
-                    <div class="toggle-label">Direct messages from server members</div>
-                    <div class="toggle-sub">Allows DMs from members of shared servers.</div>
-                </div>
-                <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
-            </div>
-
-            <div class="toggle-row">
-                <div>
-                    <div class="toggle-label">Two-Factor Authentication</div>
-                    <div class="toggle-sub">Extra protection for your account.</div>
-                </div>
-                <button class="btn-primary">Enable</button>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="appearance">
-            <h1>Appearance</h1>
+            <h1 data-i18n="settings.appearance">Appearance</h1>
 
-            <label class="settings-label">Theme</label>
-            <div class="theme-options">
-                <div class="theme-card active">
-                    <div class="theme-preview dark"></div>
-                    Dark
-                </div>
-                <div class="theme-card">
-                    <div class="theme-preview light"></div>
-                    Light
-                </div>
+            <label class="settings-label" data-i18n="settings.theme">Theme</label>
+            <div class="theme-options" id="theme-options">
+                <!-- Populated by settings.js from window.ChronixTheme.THEMES, same 6 themes as the mobile app -->
             </div>
 
-            <label class="settings-label">Message Display</label>
-            <div class="radio-row">
-                <label class="radio-option"><input type="radio" name="density" checked /> Standard</label>
-                <label class="radio-option"><input type="radio" name="density" /> Compact</label>
-            </div>
+
         </section>
 
         <section class="settings-panel" data-panel="notifications">
-            <h1>Notifications</h1>
+            <h1 data-i18n="nav.notifications">Notifications</h1>
 
             <div class="toggle-row">
-                <div class="toggle-label">Desktop Notifications</div>
-                <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
+                <div class="toggle-label" data-i18n="settings.desktopNotifications">Desktop Notifications</div>
+                <label class="switch"><input type="checkbox" id="notif-desktop-toggle" checked /><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
-                <div class="toggle-label">Notification Sounds</div>
-                <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
+                <div class="toggle-label" data-i18n="settings.notificationSounds">Notification Sounds</div>
+                <label class="switch"><input type="checkbox" id="notif-sound-toggle" checked /><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
-                <div class="toggle-label">Only notify on mentions</div>
-                <label class="switch"><input type="checkbox" /><span class="slider"></span></label>
+                <div class="toggle-label" data-i18n="settings.onlyMentions">Only notify on mentions</div>
+                <label class="switch"><input type="checkbox" id="notif-mentions-toggle" /><span class="slider"></span></label>
             </div>
         </section>
 
         <section class="settings-panel" data-panel="language">
-            <h1>Language</h1>
-            <label class="settings-label">App Language</label>
-            <select class="settings-select">
-                <option selected>English</option>
-                <option>Deutsch</option>
+            <h1 data-i18n="settings.language">Language</h1>
+            <label class="settings-label" data-i18n="settings.appLanguage">App Language</label>
+            <select class="settings-select" id="language-select">
+                <option value="en">English</option>
+                <option value="de">Deutsch</option>
             </select>
         </section>
 
     </main>
 
-    <button class="settings-close" id="close-settings" title="Close (ESC)">
+    <button class="settings-close" id="close-settings" title="Close (ESC)" data-i18n-title="action.close">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
@@ -187,6 +157,8 @@
 
 </div>
 
+<script src="../../js/theme.js"></script>
+<script src="../../js/i18n.js"></script>
 <script src="../../js/api.js"></script>
 <script src="/vendor/signalr.min.js"></script>
 <script src="../../js/settings.js"></script>

@@ -37,6 +37,20 @@
         return (name || "?").slice(0, 1).toUpperCase();
     }
 
+    // Notification preferences, set from the Settings → Notifications panel.
+    // Read fresh on every call (not cached) so a change in Settings takes effect
+    // immediately without needing a reload.
+    const PREFS_KEY = "chronix_notification_prefs";
+    const DEFAULT_PREFS = { desktop: true, sound: true, mentionsOnly: false };
+    function getPrefs() {
+        try {
+            return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") };
+        } catch (_) {
+            return { ...DEFAULT_PREFS };
+        }
+    }
+    window.chronixNotificationPrefs = { get: getPrefs };
+
     function injectStyles() {
         if (document.getElementById("chronix-toast-styles")) return;
         const style = document.createElement("style");
@@ -140,6 +154,9 @@
     // opts: { title, text, avatarName, avatarUrl, onClick }
     function notify(opts) {
         opts = opts || {};
+        const prefs = getPrefs();
+        if (!prefs.desktop) return null;
+
         injectStyles();
         const container = getContainer();
 
@@ -195,10 +212,14 @@
         // Next frame so the entry transition runs.
         requestAnimationFrame(() => toast.classList.add("show"));
         setTimeout(() => dismiss(toast), VISIBLE_MS);
-        playSound();
+        if (prefs.sound) playSound();
 
         return toast;
     }
 
     window.chronixNotify = notify;
+
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = { notify, getPrefs, dismiss, initials, VISIBLE_MS, MAX_TOASTS, getContainer };
+    }
 })();

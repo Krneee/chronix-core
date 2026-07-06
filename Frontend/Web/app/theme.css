@@ -1,0 +1,117 @@
+/* Theme palettes — mirrors Frontend/Mobile/src/theme/theme.js so the desktop
+   and mobile apps offer the exact same 6 themes with the exact same colors.
+   Applied via a `data-theme="<key>"` attribute on <html>, set as early as
+   possible (see the inline script in each page's <head>) to avoid a flash of
+   the wrong theme. The bare `:root` block below is both the fallback (before
+   the attribute is set) and the default theme ("violet" — this file didn't
+   introduce a new default, it documents the colors the app already shipped
+   with as explicit variables).
+
+   `--surface-soft` / `--surface-hover` are not part of the mobile palette —
+   they're derived once, here, from each theme's own tokens via color-mix() so
+   secondary surfaces (secondary buttons, popup borders, hover states) shift
+   correctly for light and dark themes alike without needing 2 more explicit
+   values per palette. */
+
+:root,
+[data-theme="violet"] {
+    --bg: #121218;
+    --bg-topbar: #15151d;
+    --bg-sidebar: #181820;
+    --bg-input: #1c1c26;
+    --bg-elevated: #1f2233;
+    --border: #232330;
+    --text: #d9dae3;
+    --text-secondary: #9a9bab;
+    --text-muted: #6f7080;
+    --text-body: #c9cad6;
+    --accent-start: #7c5cff;
+    --accent-end: #a06bff;
+}
+
+[data-theme="core"] {
+    --bg: #04060b;
+    --bg-topbar: #070a12;
+    --bg-sidebar: #090d16;
+    --bg-input: #0e131d;
+    --bg-elevated: #111726;
+    --border: #182234;
+    --text: #e6eef8;
+    --text-secondary: #93a6be;
+    --text-muted: #5c6f86;
+    --text-body: #c6d5e6;
+    --accent-start: #3bb4f5;
+    --accent-end: #1667c0;
+}
+
+[data-theme="ocean"] {
+    --bg: #0d141c;
+    --bg-topbar: #101a24;
+    --bg-sidebar: #13202c;
+    --bg-input: #172734;
+    --bg-elevated: #16242f;
+    --border: #1f3242;
+    --text: #dbe7f2;
+    --text-secondary: #8fa6ba;
+    --text-muted: #5f7488;
+    --text-body: #c3d4e2;
+    --accent-start: #2bb6ff;
+    --accent-end: #3f7bff;
+}
+
+[data-theme="emerald"] {
+    --bg: #0e1714;
+    --bg-topbar: #111d18;
+    --bg-sidebar: #13231d;
+    --bg-input: #172b23;
+    --bg-elevated: #162a22;
+    --border: #1f3a30;
+    --text: #dceae3;
+    --text-secondary: #8fb0a2;
+    --text-muted: #5f7d70;
+    --text-body: #c4dad0;
+    --accent-start: #1fc98a;
+    --accent-end: #43b86b;
+}
+
+[data-theme="rose"] {
+    --bg: #1a1216;
+    --bg-topbar: #20151b;
+    --bg-sidebar: #24171e;
+    --bg-input: #2c1c25;
+    --bg-elevated: #2a1a22;
+    --border: #3a2530;
+    --text: #f0dde5;
+    --text-secondary: #bd97a6;
+    --text-muted: #8a6675;
+    --text-body: #dcc3cd;
+    --accent-start: #ff5c8a;
+    --accent-end: #ff7c5c;
+}
+
+[data-theme="light"] {
+    --bg: #f4f5f8;
+    --bg-topbar: #ffffff;
+    --bg-sidebar: #ffffff;
+    --bg-input: #eceef3;
+    --bg-elevated: #ffffff;
+    --border: #dfe2ea;
+    --text: #1d1f29;
+    --text-secondary: #5a5e6e;
+    --text-muted: #8a8f9e;
+    --text-body: #2c2f3a;
+    --accent-start: #7c5cff;
+    --accent-end: #a06bff;
+}
+
+/* Same across every theme (mobile's `base` status colors). */
+:root {
+    --online: #3fc66e;
+    --away: #f6c343;
+    --offline: #5b5f6b;
+    --danger: #ff5c5c;
+
+    /* Derived surfaces — see file header. */
+    --surface-soft: color-mix(in srgb, var(--bg-elevated) 82%, var(--text) 18%);
+    --surface-hover: color-mix(in srgb, var(--bg-elevated) 90%, var(--text) 10%);
+}

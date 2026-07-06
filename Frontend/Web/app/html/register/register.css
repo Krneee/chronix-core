@@ -1,5 +1,5 @@
 .auth-body {
-    background: #121218;
+    background: var(--bg);
     min-height: 100vh;
     display: flex;
     align-items: center;
@@ -9,8 +9,8 @@
 
 .auth-card {
     width: 380px;
-    background: #181820;
-    border: 1px solid #232330;
+    background: var(--bg-sidebar);
+    border: 1px solid var(--border);
     border-radius: 14px;
     padding: 32px 28px;
 }
@@ -26,7 +26,7 @@
     width: 32px;
     height: 32px;
     border-radius: 9px;
-    background: linear-gradient(135deg, #7c5cff, #a06bff);
+    background: linear-gradient(135deg, var(--accent-start), var(--accent-end));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -48,7 +48,7 @@
 
 .auth-sub {
     font-size: 13px;
-    color: #9a9bab;
+    color: var(--text-secondary);
     margin-bottom: 24px;
 }
 
@@ -75,19 +75,19 @@
 .auth-status {
     margin-top: 12px;
     font-size: 13px;
-    color: #ff5c5c;
+    color: var(--danger);
     min-height: 16px;
 }
 
 .auth-switch {
     margin-top: 20px;
     font-size: 13px;
-    color: #9a9bab;
+    color: var(--text-secondary);
     text-align: center;
 }
 
 .auth-switch a {
-    color: #a06bff;
+    color: var(--accent-end);
     text-decoration: none;
     font-weight: 600;
 }

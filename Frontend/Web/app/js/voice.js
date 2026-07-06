@@ -219,7 +219,7 @@ async function joinVoiceChannel(channelId, channelName, locked) {
 
     document.getElementById("voice-status-channel").textContent = channelName;
     document.getElementById("voice-status-bar").classList.add("active");
-    document.getElementById("voice-call-title").textContent = `🔊 ${channelName}`;
+    document.getElementById("voice-call-title-text").textContent = channelName;
     document.querySelector(".chat-area").style.display = "none";
     document.getElementById("voice-call-area").classList.add("active");
     renderVoiceCallUI();
@@ -283,3 +283,17 @@ window.addEventListener('message', ({ data }) => {
     if (data.type === 'shell-set-muted') setVoiceMuted(data.muted);
     if (data.type === 'shell-set-deafened') setVoiceDeafened(data.deafened);
 });
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        refreshIceServers, getHubConnection, createPeerConnection, negotiate, closePeerConnection,
+        addRemoteParticipant, removeRemoteParticipant, renderVoiceCallUI,
+        joinVoiceChannel, leaveVoiceChannel, setVoiceMuted, setVoiceDeafened,
+        peerConnections, remoteAudioEls, voiceParticipants,
+        getCurrentVoiceChannelId: () => currentVoiceChannelId,
+        getIceServers: () => iceServers,
+        getLocalStream: () => localStream,
+        getVoiceMuted: () => voiceMuted,
+        getVoiceDeafened: () => voiceDeafened,
+    };
+}

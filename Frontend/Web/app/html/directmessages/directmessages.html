@@ -3,6 +3,11 @@
 <head>
     <meta charset="UTF-8" />
     <title>Chronix Core – Direct Messages</title>
+    <link rel="stylesheet" href="../../theme.css" />
+    <script>
+        // Applied before any CSS is parsed so the page never flashes the wrong theme.
+        document.documentElement.setAttribute("data-theme", localStorage.getItem("chronix_theme") || "violet");
+    </script>
     <link rel="stylesheet" href="../../style.css" />
     <link rel="stylesheet" href="directmessages.css" />
 </head>
@@ -18,8 +23,13 @@
         </div>
 
         <div class="search-wrap">
-            <span class="search-icon">🔍</span>
-            <input class="search" type="text" placeholder="Search..." />
+            <span class="search-icon">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+            </span>
+            <input class="search" type="text" placeholder="Search..." data-i18n-placeholder="search.placeholder" />
             <span class="search-kbd">Ctrl K</span>
         </div>
 
@@ -38,11 +48,23 @@
                     <line x1="22" y1="11" x2="16" y2="11" />
                 </svg>
             </button>
-            <div class="profile">
+            <div class="profile" id="profile-btn" style="position:relative; cursor:pointer;">
                 <div class="avatar" data-color="1">M</div>
                 <div class="profile-info">
                     <div class="profile-name">MaxMustermann <span class="caret">▾</span></div>
                     <div class="profile-status online">Online</div>
+                </div>
+                <div id="profile-menu" style="display:none; position:absolute; top:100%; right:0; margin-top:6px; min-width:180px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:1100; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+                    <div style="padding:6px 10px 4px; font-size:11px; color:#8a93a6; text-transform:uppercase;">Set status</div>
+                    <div class="profile-status-opt" data-status="1" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot online"></span> Online</div>
+                    <div class="profile-status-opt" data-status="2" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot away"></span> Away</div>
+                    <div class="profile-status-opt" data-status="3" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot busy"></span> Busy</div>
+                    <div class="profile-status-opt" data-status="0" style="padding:7px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px;"><span class="status-dot offline"></span> Offline</div>
+                    <div style="border-top:1px solid #3a3f55; margin:6px 4px;"></div>
+                    <div id="profile-settings-btn" style="padding:8px 10px; border-radius:6px; cursor:pointer; color:#fff; font-size:14px; display:flex; align-items:center; gap:8px;">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+                        <span data-i18n="nav.settings">Settings</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -51,34 +73,58 @@
     <div class="main">
 
         <nav class="icon-rail" id="dm-rail">
-            <div class="rail-icon active" id="dm-home-toggle" title="Back to servers">💬</div>
+            <div class="rail-icon active" id="dm-home-toggle" title="Back to servers">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                </svg>
+            </div>
+            <div id="dm-rail-items" style="display:contents"></div>
+            <div class="rail-spacer"></div>
+            <div class="rail-icon add" id="add-group-btn" title="Create group chat" data-i18n-title="dm.createGroup">+</div>
         </nav>
 
         <main class="chat-area">
             <div class="chat-header">
                 <div>
-                    <div class="chat-title" id="dm-chat-title">Direct Messages</div>
-                    <div class="chat-subtitle" id="dm-chat-subtitle">Select a friend to start chatting.</div>
+                    <div class="chat-title" id="dm-chat-title" data-i18n="dm.title">Direct Messages</div>
+                    <div class="chat-subtitle" id="dm-chat-subtitle" data-i18n="dm.selectFriendHint">Select a friend to start chatting.</div>
                 </div>
                 <div class="chat-header-actions">
+                    <button class="icon-btn" id="dm-add-member-btn" title="Add member" data-i18n-title="dm.addMember" style="display:none;">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                    </button>
                     <button class="icon-btn" id="dm-call-btn" title="Start voice call">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
                         </svg>
                     </button>
-                    <button class="icon-btn">⋯</button>
+                    <div style="position:relative;">
+                        <button class="icon-btn" id="dm-options-btn" title="Options">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+                        </button>
+                        <div id="dm-options-menu" style="display:none; position:absolute; top:100%; right:0; min-width:200px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:500; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+                            <div id="dm-remove-friend-btn" class="ctx-menu-item"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></svg><span data-i18n="friends.remove">Remove friend</span></div>
+                            <div id="dm-block-friend-btn" class="ctx-menu-item" style="color:#ff6b6b;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg><span data-i18n="friends.block">Block user</span></div>
+                            <div id="dm-leave-group-btn" class="ctx-menu-item" style="display:none; color:#ff6b6b;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg><span data-i18n="dm.leaveGroup">Leave group</span></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <!-- Active/ringing DM call -->
             <div class="dm-call-bar" id="dm-call-bar" style="display:none; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; background:#1f2233; color:#fff;">
                 <span id="dm-call-status">In call</span>
-                <button class="icon-btn" id="dm-hangup-btn" title="End call" style="color:#ff5c5c;">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
-                        <line x1="23" y1="1" x2="1" y2="23"/>
-                    </svg>
-                </button>
+                <div style="display:flex; gap:8px;">
+                    <button class="icon-btn" id="dm-call-invite-btn" title="Invite friend" data-i18n-title="dm.inviteFriend" style="display:none;">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                    </button>
+                    <button class="icon-btn" id="dm-hangup-btn" title="End call" style="color:#ff5c5c;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+                            <line x1="23" y1="1" x2="1" y2="23"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             <!-- Incoming DM call prompt -->
@@ -98,21 +144,32 @@
 
             <div class="typing-indicator" id="dm-typing-indicator" style="display:none;"></div>
 
+            <div class="attachment-preview" id="dm-attachment-preview"></div>
+
             <div class="chat-input-bar">
-                <button class="round-btn" id="dm-attach-btn" title="Datei anhängen">+</button>
+                <button class="round-btn" id="dm-attach-btn" title="Attach file" data-i18n-title="attach.file">+</button>
                 <input type="text" id="dm-chat-input" placeholder="Message" />
-                <button class="round-btn" id="dm-emoji-btn" title="Emoji">🙂</button>
-                <button class="send-btn" id="dm-send-btn">➤</button>
+                <button class="pill-btn" id="dm-gif-btn" title="Send GIF" data-i18n-title="attach.sendGif">GIF</button>
+                <button class="round-btn" id="dm-emoji-btn" title="Emoji">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" />
+                    </svg>
+                </button>
+                <button class="send-btn" id="dm-send-btn" title="Send">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg>
+                </button>
             </div>
         </main>
 
         <section class="friends-panel" id="friends-panel">
             <div class="friends-header">
-                <h2>Friends</h2>
+                <h2 data-i18n="friends.title">Friends</h2>
                 <div class="friends-tabs">
-                    <button class="friends-tab active" data-tab="friends">All</button>
-                    <button class="friends-tab" data-tab="pending">Pending</button>
-                    <button class="friends-tab" data-tab="add">Add</button>
+                    <button class="friends-tab active" data-tab="friends" data-i18n="friends.tabAll">All</button>
+                    <button class="friends-tab" data-tab="pending" data-i18n="friends.tabPending">Pending</button>
+                    <button class="friends-tab" data-tab="add" data-i18n="friends.tabAdd">Add</button>
                 </div>
             </div>
 
@@ -126,10 +183,10 @@
 
             <div class="friends-tab-content" data-tab="add">
                 <div class="add-friend-form">
-                    <label class="settings-label">Username</label>
+                    <label class="settings-label" data-i18n="common.username">Username</label>
                     <div class="add-friend-row">
                         <input type="text" id="add-friend-input" class="settings-input" placeholder="e.g. maxmustermann" />
-                        <button class="add-friend-submit" id="add-friend-btn">Send request</button>
+                        <button class="add-friend-submit" id="add-friend-btn" data-i18n="friends.sendRequest">Send request</button>
                     </div>
                     <div class="add-friend-status" id="add-friend-status"></div>
                 </div>
@@ -138,10 +195,48 @@
     </div>
 
     <footer class="dm-bar">
-        <div class="dm-label">Servers</div>
+        <div class="dm-label" data-i18n="nav.servers">Servers</div>
         <div class="dm-list" id="server-list"></div>
     </footer>
 
+</div>
+
+<!-- Right-click menu on a group chat in the rail -->
+<div id="dm-rail-context-menu" style="display:none; position:fixed; min-width:190px; background:#1f2233; border:1px solid #3a3f55; border-radius:8px; z-index:1100; padding:6px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+    <div id="dm-rail-ctx-change-picture" class="ctx-menu-item">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
+        <span data-i18n="dm.changePicture">Change picture</span>
+    </div>
+    <div id="dm-rail-ctx-leave-group" class="ctx-menu-item" style="color:#ff6b6b;">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
+        <span data-i18n="dm.leaveGroup">Leave group</span>
+    </div>
+</div>
+<input id="dm-rail-icon-file" type="file" accept="image/*" style="display:none;" />
+
+<!-- Reusable friend picker: create a group, add a member, or invite someone to a call -->
+<div id="friend-picker-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1300; align-items:center; justify-content:center;">
+    <div style="background:#1f2233; padding:24px; border-radius:12px; width:340px; max-height:75vh; display:flex; flex-direction:column; color:#fff;">
+        <h3 id="friend-picker-title" style="margin:0 0 6px;" data-i18n="dm.selectFriends">Select friends</h3>
+        <div id="friend-picker-hint" style="font-size:12px; color:#8a93a6; margin-bottom:10px;"></div>
+        <div id="friend-picker-icon-row" style="display:none; align-items:center; gap:10px; margin-bottom:10px;">
+            <div class="avatar" id="friend-picker-icon-preview" data-color="3" style="width:48px; height:48px; font-size:16px; flex-shrink:0;">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+            </div>
+            <label class="btn-secondary" style="cursor:pointer; font-size:12px; padding:6px 10px;">
+                <span data-i18n="dm.groupPicture">Group picture</span>
+                <input id="friend-picker-icon-file" type="file" accept="image/*" style="display:none;" />
+            </label>
+        </div>
+        <input id="friend-picker-group-name" type="text" placeholder="Group name (optional)" data-i18n-placeholder="dm.groupNameOptional" maxlength="100"
+               style="display:none; width:100%; padding:8px; border-radius:6px; border:1px solid #3a3f55; background:#2a2e44; color:#fff; box-sizing:border-box; margin-bottom:10px;" />
+        <div id="friend-picker-list" style="overflow:auto; flex:1; margin-bottom:10px; min-height:40px;"></div>
+        <div id="friend-picker-error" style="color:#ff5c5c; font-size:12px; min-height:16px; margin-bottom:6px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button id="friend-picker-cancel" style="padding:8px 14px; border-radius:6px; border:none; background:#3a3f55; color:#fff; cursor:pointer;" data-i18n="common.cancel">Cancel</button>
+            <button id="friend-picker-submit" style="padding:8px 14px; border-radius:6px; border:none; background:#5865f2; color:#fff; cursor:pointer;">OK</button>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -149,12 +244,17 @@
         window.location.href = "../login/login.html";
     }
 </script>
+<script src="../../js/theme.js"></script>
+<script src="../../js/i18n.js"></script>
+<script src="../../js/search.js"></script>
 <script src="../../js/api.js"></script>
 <script src="/vendor/signalr.min.js"></script>
+<script src="/vendor/heic2any.min.js"></script>
 <script src="../../js/notifications.js"></script>
 <script src="../../js/inbox.js"></script>
 <script src="../../js/callui.js"></script>
 <script src="../../js/compose.js"></script>
+<script src="../../js/gif.js"></script>
 <script src="../../js/friends.js"></script>
 <script src="../../js/directmessages.js"></script>
 </body>

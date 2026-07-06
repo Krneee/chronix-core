@@ -12,6 +12,9 @@ export default defineConfig({
         viteStaticCopy({
             targets: [
                 { src: "node_modules/@microsoft/signalr/dist/browser/signalr.min.js", dest: "vendor" },
+                // Same reasoning as signalr above - compose.js's HEIC->JPEG
+                // attachment conversion loads this as a plain <script src>.
+                { src: "node_modules/heic2any/dist/heic2any.min.js", dest: "vendor" },
                 // All app scripts are plain (non-module) <script src> tags for the same
                 // reason as signalr above - Vite doesn't bundle those, so without this
                 // they'd be silently missing from `dist/` (the build succeeds either way).
