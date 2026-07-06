@@ -32,6 +32,8 @@ export const serversApi = {
     // Effective permission ids for the current user in this server — used to
     // decide whether to show role-management controls at all.
     myPermissions: (serverId) => api.get(`/servers/${serverId}/members/me/permissions`),
+    // Owner-only: hands ownership to another existing member.
+    transferOwnership: (serverId, newOwnerId) => api.put(`/servers/${serverId}/owner`, { newOwnerId }),
 };
 
 export const invitesApi = {

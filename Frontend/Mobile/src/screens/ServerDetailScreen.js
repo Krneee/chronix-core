@@ -92,51 +92,44 @@ export default function ServerDetailScreen({ route, navigation }) {
     myPermissions.includes("ban_members") ||
     myPermissions.includes("administrator");
 
+  // All header actions live behind one "⋯" button instead of a row of text
+  // buttons — with German labels ("Server verlassen", "Gesperrte Nutzer",
+  // ...) a row of buttons doesn't fit the header width and gets clipped or
+  // pushed under the back button. An action sheet has no width limit.
+  const openHeaderMenu = () => {
+    const actions = [];
+    if (isOwner) {
+      actions.push({
+        text: t("serverDetailRoles"),
+        onPress: () => navigation.navigate("Roles", { serverId }),
+      });
+      actions.push({
+        text: t("serverDetailServerSettings"),
+        onPress: () => {
+          setEditName(server?.name || serverName);
+          setEditIcon(null);
+          setShowServerSettings(true);
+        },
+      });
+    }
+    if (canBan) {
+      actions.push({ text: t("serverDetailBannedUsers"), onPress: openBans });
+    }
+    actions.push({ text: t("commonInvite"), onPress: () => setShowInvite(true) });
+    actions.push({ text: t("serverDetailLeave"), style: "destructive", onPress: leaveServer });
+    actions.push({ text: t("commonCancel"), style: "cancel" });
+
+    Alert.alert(serverName, undefined, actions);
+  };
+
   useEffect(() => {
-    // Update the header bar with the server name and action buttons whenever the server data or permissions change
+    // Update the header bar with the server name and the "⋯" actions button
     navigation.setOptions({
       title: serverName,
       headerRight: () => (
-        <View style={{ flexDirection: "row" }}>
-          {isOwner ? (
-            // Only show the "Roles" button if the user is the owner. Other users can't manage roles.
-            <Pressable
-              onPress={() => navigation.navigate("Roles", { serverId })}
-              style={styles.headerBtn}
-            >
-              <Text style={styles.headerBtnText}>{t("serverDetailRoles")}</Text>
-            </Pressable>
-          ) : null}
-          {isOwner ? (
-            // Only show the "Server settings" button if the user is the owner. Other users can't change the server name/icon.
-            <Pressable
-              onPress={() => {
-                setEditName(server?.name || serverName);
-                setEditIcon(null);
-                setShowServerSettings(true);
-              }}
-              style={styles.headerBtn}
-            >
-              <Text style={styles.headerBtnText}>⚙︎</Text>
-            </Pressable>
-          ) : null}
-          {canBan ? (
-            // Only show the "Banned users" button if the user has permission to ban members. The owner can always see it, and other users need the "ban_members" or "administrator" permission.
-            <Pressable onPress={openBans} style={styles.headerBtn}>
-              <Text style={styles.headerBtnText}>
-                {t("serverDetailBanned")}
-              </Text>
-            </Pressable>
-          ) : null}
-          {/* The "Invite" button is always shown, even if you can't kick/ban,
-              because you can still invite friends to the server. */}
-          <Pressable
-            onPress={() => setShowInvite(true)}
-            style={styles.headerBtn}
-          >
-            <Text style={styles.headerBtnText}>{t("commonInvite")}</Text>
-          </Pressable>
-        </View>
+        <Pressable onPress={openHeaderMenu} style={styles.headerBtn}>
+          <Text style={styles.headerBtnText}>⋯</Text>
+        </Pressable>
       ),
     });
   }, [navigation, serverName, isOwner, canBan, server, t]);
@@ -299,6 +292,59 @@ export default function ServerDetailScreen({ route, navigation }) {
     );
   };
 
+  // Leave the server yourself. If you're the owner, the backend auto-transfers
+  // ownership to the longest-standing other member before removing you; if
+  // you're the only member, it rejects the request and you have to delete
+  // the server instead.
+  const leaveServer = () => {
+    Alert.alert(
+      t("serverDetailLeaveTitle"),
+      isOwner
+        ? t("serverDetailLeaveOwnerBody", { name: server?.name })
+        : t("serverDetailLeaveBody", { name: server?.name }),
+      [
+        { text: t("commonCancel"), style: "cancel" },
+        {
+          text: t("serverDetailLeave"),
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await serversApi.leave(serverId, user.id);
+              navigation.goBack();
+            } catch (err) {
+              Alert.alert("Could not leave server", err.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // Owner-only: hand ownership to another member. They stay a regular member afterwards.
+  const confirmMakeOwner = (userId, name) => {
+    Alert.alert(
+      t("serverDetailMakeOwnerTitle"),
+      t("serverDetailMakeOwnerBody", { name }),
+      [
+        { text: t("commonCancel"), style: "cancel" },
+        {
+          text: t("serverDetailMakeOwner"),
+          onPress: async () => {
+            setManagingMemberId(userId);
+            try {
+              const updated = await serversApi.transferOwnership(serverId, userId);
+              setServer(updated);
+            } catch (err) {
+              Alert.alert("Could not transfer ownership", err.message);
+            } finally {
+              setManagingMemberId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const openEditChannel = (channel) => {
     setEditChannel(channel);
     setEditChannelName(channel.name);
@@ -360,6 +406,12 @@ export default function ServerDetailScreen({ route, navigation }) {
       return;
 
     const actions = [];
+    if (isOwner) {
+      actions.push({
+        text: t("serverDetailMakeOwner"),
+        onPress: () => confirmMakeOwner(member.user.id, name),
+      });
+    }
     if (canKick) {
       actions.push({
         text: t("serverDetailKick"),
@@ -450,13 +502,17 @@ export default function ServerDetailScreen({ route, navigation }) {
     }
   };
 
-  const sortedMembers = members
-    .slice()
-    .sort(
-      (a, b) =>
-        (b.user.id === server?.ownerId ? 1 : 0) -
-        (a.user.id === server?.ownerId ? 1 : 0),
-    );
+  const sortedMembers = useMemo(
+    () =>
+      members
+        .slice()
+        .sort(
+          (a, b) =>
+            (b.user.id === server?.ownerId ? 1 : 0) -
+            (a.user.id === server?.ownerId ? 1 : 0),
+        ),
+    [members, server?.ownerId],
+  );
 
   return (
     <View style={styles.container}>
@@ -879,8 +935,8 @@ export default function ServerDetailScreen({ route, navigation }) {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
-    headerBtn: { paddingHorizontal: 12, paddingVertical: 6 },
-    headerBtnText: { color: colors.accentEnd, fontSize: 14, fontWeight: "700" },
+    headerBtn: { paddingHorizontal: 14, paddingVertical: 6 },
+    headerBtnText: { color: colors.accentEnd, fontSize: 22, fontWeight: "700", lineHeight: 22 },
     scrollContent: { paddingBottom: 32 },
     hero: {
       alignItems: "center",

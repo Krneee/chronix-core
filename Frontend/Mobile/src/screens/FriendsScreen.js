@@ -225,7 +225,7 @@ export default function FriendsScreen({ navigation }) {
                                 const name = item.friend.displayName || item.friend.username;
                                 const liveStatus = presence[item.friend.id] ?? item.friend.status;
                                 const isOnline = liveStatus === 1;
-                                const accentColor = isOnline ? colors.online ?? "#3fc66e" : colors.textMuted;
+                                const accentColor = isOnline ? colors.online : colors.textMuted;
                                 return (
                                     <Pressable
                                         style={({ pressed }) => [
@@ -440,7 +440,7 @@ const createStyles = (colors) => StyleSheet.create({
     },
     rowPressed: { backgroundColor: colors.bgInput, borderColor: colors.bgInput },
     rowDisabled: { opacity: 0.5 },
-    pendingRow: { borderColor: "#f6c34355" },
+    pendingRow: { borderColor: `${colors.away}55` },
     avatarRing: {
         borderRadius: 25,
         borderWidth: 2,
@@ -450,7 +450,7 @@ const createStyles = (colors) => StyleSheet.create({
     avatarRingPending: {
         borderRadius: 25,
         borderWidth: 2,
-        borderColor: "#f6c34366",
+        borderColor: `${colors.away}66`,
         padding: 2,
     },
     rowInfo: { flex: 1 },

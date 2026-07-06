@@ -201,6 +201,13 @@ export const translations = {
         serverDetailKickBody: '"{{name}}" will be removed from this server. They can rejoin with a new invite.',
         serverDetailBanTitle: "Ban member?",
         serverDetailBanBody: '"{{name}}" will be removed and won\'t be able to rejoin this server until unbanned.',
+        serverDetailMakeOwner: "Make owner",
+        serverDetailMakeOwnerTitle: "Transfer ownership?",
+        serverDetailMakeOwnerBody: '"{{name}}" will become the new owner of this server. You will remain a regular member.',
+        serverDetailLeave: "Leave Server",
+        serverDetailLeaveTitle: "Leave server?",
+        serverDetailLeaveBody: 'You will no longer be able to access "{{name}}" unless you\'re invited back.',
+        serverDetailLeaveOwnerBody: 'Ownership will transfer to the longest-standing member. You will remain a regular member of "{{name}}".',
 
         // ── Roles screen ─────────────────────────────────────────────────
         rolesTitle: "Roles",
@@ -446,6 +453,13 @@ export const translations = {
         serverDetailKickBody: '"{{name}}" wird von diesem Server entfernt. Kann mit einer neuen Einladung wieder beitreten.',
         serverDetailBanTitle: "Mitglied sperren?",
         serverDetailBanBody: '"{{name}}" wird entfernt und kann diesem Server nicht mehr beitreten, bis die Sperre aufgehoben wird.',
+        serverDetailMakeOwner: "Zum Besitzer machen",
+        serverDetailMakeOwnerTitle: "Besitz übertragen?",
+        serverDetailMakeOwnerBody: '"{{name}}" wird der neue Besitzer dieses Servers. Du bleibst ein normales Mitglied.',
+        serverDetailLeave: "Server verlassen",
+        serverDetailLeaveTitle: "Server verlassen?",
+        serverDetailLeaveBody: 'Du hast keinen Zugriff mehr auf "{{name}}", außer du wirst erneut eingeladen.',
+        serverDetailLeaveOwnerBody: 'Der Besitz wird an das dienstälteste Mitglied übertragen. Du bleibst ein normales Mitglied von "{{name}}".',
 
         // ── Roles screen ───────────────────────────────────────────────────
         rolesTitle: "Rollen",

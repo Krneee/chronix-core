@@ -37,6 +37,7 @@ import { captureImageAttachment, downloadDataUrlImage } from "../utils/pickImage
 // Matches an "@" plus whatever's been typed after it, only if it's the very
 // end of the text — that's the part we offer autocomplete suggestions for.
 const MENTION_QUERY_REGEX = /@([A-Za-z0-9_.\-]*)$/;
+const REACTION_EMOJIS = ["👍","👎","❤️","😂","😮","😢","🎉","🔥","💯","😍","🙏","👀"];
 
 const POLL_INTERVAL_MS = 3000; // How often to poll the server for new messages and reactions
 const PAGE_SIZE = 20; // How many messages to load at a time (initial load, and each "load more" while scrolling up)
@@ -368,6 +369,17 @@ export default function ChatScreen({ route, navigation }) {
         return result;
     }, [user?.id]);
 
+    // Replaces the reaction entries for exactly `ids` with `fresh`, leaving
+    // every other message's reactions (e.g. older pages already loaded) as-is.
+    const mergeReactionsForIds = useCallback((prev, fresh, ids) => {
+        const next = { ...prev };
+        for (const id of ids) {
+            if (fresh[id]) next[id] = fresh[id];
+            else delete next[id];
+        }
+        return next;
+    }, []);
+
     // Loads only the most recent page (PAGE_SIZE messages) once, then keeps it
     // in sync by re-fetching that same latest page on an interval while this
     // screen is focused — no SignalR client on the mobile side yet, so polling
@@ -379,7 +391,10 @@ export default function ChatScreen({ route, navigation }) {
         let intervalId;
 
         const fetchLatestPage = async (convo) => isDm ? dmApi.messages(convo, { limit: PAGE_SIZE }) : messagesApi.channel(channelId, { limit: PAGE_SIZE });
-        const fetchReactions = (convo) => isDm ? dmApi.reactions(convo) : messagesApi.reactions(channelId);
+        // Scoped to just the ids we currently care about — fetching every
+        // reaction ever left in the whole history on every 3s poll is what
+        // made chats with a lot of history slow to open.
+        const fetchReactions = (convo, ids) => isDm ? dmApi.reactions(convo, ids) : messagesApi.reactions(channelId, ids);
 
         const fetchOnce = async (showSpinner) => {
             if (showSpinner) setIsLoading(true);
@@ -397,7 +412,12 @@ export default function ChatScreen({ route, navigation }) {
                     }
                 }
 
-                const [history, reactionList] = await Promise.all([fetchLatestPage(convo), fetchReactions(convo)]);
+                // Reactions are scoped to this page's message ids, so the
+                // messages have to come back first.
+                const history = await fetchLatestPage(convo);
+                if (!active) return;
+                const ids = history.map((m) => m.id);
+                const reactionList = await fetchReactions(convo, ids);
                 if (!active) return;
 
                 hasMoreOlderRef.current = history.length === PAGE_SIZE;
@@ -415,7 +435,10 @@ export default function ChatScreen({ route, navigation }) {
                         return Array.from(byId.values()).sort((a, b) => a.id - b.id);
                     });
                 }
-                setReactions(groupReactions(reactionList));
+                // Only replace the reaction entries for messages this fetch
+                // actually covered — leaves reactions for older, scrolled-up
+                // pages (fetched separately by loadOlderMessages) untouched.
+                setReactions((prev) => mergeReactionsForIds(prev, groupReactions(reactionList), ids));
                 setError("");
             } catch (err) {
                 if (active) setError(err.message || "Could not load conversation");
@@ -467,6 +490,14 @@ export default function ChatScreen({ route, navigation }) {
                     for (const m of older.slice().reverse()) byId.set(m.id, m);
                     return Array.from(byId.values()).sort((a, b) => a.id - b.id);
                 });
+
+                // This older page's reactions aren't covered by the latest-page
+                // poll, so fetch them here once and merge them in.
+                const olderIds = older.map((m) => m.id);
+                const reactionList = isDm
+                    ? await dmApi.reactions(convo, olderIds)
+                    : await messagesApi.reactions(channelId, olderIds);
+                setReactions((prev) => mergeReactionsForIds(prev, groupReactions(reactionList), olderIds));
             }
         } catch {
             // best-effort — the user can just scroll up again to retry
@@ -474,7 +505,7 @@ export default function ChatScreen({ route, navigation }) {
             isLoadingOlderRef.current = false;
             setIsLoadingOlder(false);
         }
-    }, [isDm, channelId, messages]);
+    }, [isDm, channelId, messages, groupReactions, mergeReactionsForIds]);
 
     // Loads group member info (for the header title/menu) once we know the
     // conversation is a group — reuses the /dm/conversations list rather than
@@ -745,12 +776,13 @@ export default function ChatScreen({ route, navigation }) {
     // While typing, look at whatever comes after the last "@" to build the
     // mention suggestion list. Empty query (just "@") shows everyone.
     const mentionQuery = input.match(MENTION_QUERY_REGEX)?.[1] ?? null;
-    const mentionSuggestions = mentionQuery === null
-        ? []
-        : serverMembers
-              .filter((m) => m.user.id !== user?.id)
-              .filter((m) => (m.user.username || "").toLowerCase().startsWith(mentionQuery.toLowerCase()))
-              .slice(0, 6);
+    const mentionSuggestions = useMemo(() => {
+        if (mentionQuery === null) return [];
+        return serverMembers
+            .filter((m) => m.user.id !== user?.id)
+            .filter((m) => (m.user.username || "").toLowerCase().startsWith(mentionQuery.toLowerCase()))
+            .slice(0, 6);
+    }, [mentionQuery, serverMembers, user?.id]);
 
     // Replaces the "@query" the user was typing with the picked username and a trailing space.
     const pickMention = (member) => {
@@ -1056,7 +1088,7 @@ export default function ChatScreen({ route, navigation }) {
                     <View style={styles.emojiSheet}>
                         <Text style={styles.emojiTitle}>{t("chatAddReaction")}</Text>
                         <View style={styles.emojiGrid}>
-                            {["👍","👎","❤️","😂","😮","😢","🎉","🔥","💯","😍","🙏","👀"].map((emoji) => (
+                            {REACTION_EMOJIS.map((emoji) => (
                                 <Pressable
                                     key={emoji}
                                     style={styles.emojiBtn}

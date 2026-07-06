@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
 import { useTheme } from "../theme/ThemeContext";
-import { fonts } from "../theme/theme";
+import { fonts, statusColor } from "../theme/theme";
 import { usersApi } from "../api/users";
 import { captureImageAsDataUrl, downloadDataUrlImage } from "../utils/pickImage";
 
@@ -20,10 +20,10 @@ const LANGUAGES = [
 // Offline is included here as a manual "appear offline" choice — picking it
 // sends UpdatePresence(0) over the still-open connection, it does not disconnect.
 const STATUS_OPTIONS = [
-    { value: 1, labelKey: "statusOnline", color: "#3fc66e" },
-    { value: 2, labelKey: "statusAway", color: "#f6c343" },
-    { value: 3, labelKey: "statusBusy", color: "#ff5c5c" },
-    { value: 0, labelKey: "statusOffline", color: "#5b5f6b" },
+    { value: 1, labelKey: "statusOnline" },
+    { value: 2, labelKey: "statusAway" },
+    { value: 3, labelKey: "statusBusy" },
+    { value: 0, labelKey: "statusOffline" },
 ];
 
 export default function SettingsScreen() {
@@ -276,7 +276,7 @@ export default function SettingsScreen() {
                                         style={[styles.statusPill, active && styles.statusPillActive]}
                                         onPress={() => updateStatus(opt.value)}
                                     >
-                                        <View style={[styles.statusDot, { backgroundColor: opt.color }]} />
+                                        <View style={[styles.statusDot, { backgroundColor: statusColor(opt.value, colors) }]} />
                                         <Text style={[styles.statusPillText, active && styles.statusPillTextActive]}>{t(opt.labelKey)}</Text>
                                     </Pressable>
                                 );

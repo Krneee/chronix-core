@@ -42,7 +42,12 @@ export const dmApi = {
     // also frees up whatever old base64-inlined image attachments are still
     // weighing down this chat's load time (see AttachmentStorage on the backend).
     clear:            (conversationId)    => api.delete(`/dm/conversations/${conversationId}/messages`),
-    reactions:        (conversationId)    => api.get(`/dm/conversations/${conversationId}/reactions`),
+    // Pass `messageIds` (ids of the currently-loaded page) to scope the
+    // query to just those messages instead of the conversation's whole history.
+    reactions:        (conversationId, messageIds) => {
+        const qs = messageIds?.length ? `?messageIds=${messageIds.join(",")}` : "";
+        return api.get(`/dm/conversations/${conversationId}/reactions${qs}`);
+    },
     addReaction:      (messageId, emoji)  => api.post(`/dm/messages/${messageId}/reactions`, { emoji }),
     removeReaction:   (messageId)         => api.delete(`/dm/messages/${messageId}/reactions`),
 };

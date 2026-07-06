@@ -19,7 +19,12 @@ export const messagesApi = {
     // old base64-inlined image attachments are still weighing down this
     // channel's load time (see AttachmentStorage on the backend).
     clear:         (channelId)          => api.delete(`/messages/channel/${channelId}`),
-    reactions:     (channelId)          => api.get(`/messages/channel/${channelId}/reactions`),
+    // Pass `messageIds` (ids of the currently-loaded page) to scope the
+    // query to just those messages instead of the channel's whole history.
+    reactions:     (channelId, messageIds) => {
+        const qs = messageIds?.length ? `?messageIds=${messageIds.join(",")}` : "";
+        return api.get(`/messages/channel/${channelId}/reactions${qs}`);
+    },
     addReaction:   (messageId, emoji)   => api.post(`/messages/${messageId}/reactions`, { emoji }),
     removeReaction:(messageId)          => api.delete(`/messages/${messageId}/reactions`),
 };

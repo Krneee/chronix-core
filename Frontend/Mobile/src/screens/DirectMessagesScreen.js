@@ -178,7 +178,7 @@ export default function DirectMessagesScreen({ navigation }) {
                         const name = item.friend.displayName || item.friend.username;
                         const liveStatus = presence[item.friend.id] ?? item.friend.status; // live status, or last known
                         const isOnline = liveStatus === 1;
-                        const accentColor = isOnline ? colors.online ?? "#3fc66e" : colors.textMuted;
+                        const accentColor = isOnline ? colors.online : colors.textMuted;
                         return (
                             <Pressable
                                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
