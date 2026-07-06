@@ -22,12 +22,9 @@ import { navigationRef } from "./src/navigation/navigationRef";
 import RootNavigator from "./src/navigation/RootNavigator";
 import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
 
-// Make Rajdhani the app-wide default so every Text/TextInput picks up the
-// logo-matching typeface. We patch the component's render (rather than
-// defaultProps, which is ignored whenever an element passes its own `style`)
-// so the family is injected *before* any per-component style — meaning
-// explicit fontFamily/weight on individual elements still wins.
-let fontPatched = false;
+
+let fontPatched = false; // Prevents patching the font multiple times, which can cause issues with text rendering
+// This function patches the default font for Text and TextInput components to use Rajdhani_500Medium
 function applyDefaultFont() {
     if (fontPatched) return;
     fontPatched = true;
@@ -35,21 +32,23 @@ function applyDefaultFont() {
     const patch = (Component) => {
         const originalRender = Component.render;
         if (typeof originalRender !== "function") return;
-        Component.render = function (...args) {
+        Component.render = function (...args) { // 
             const element = originalRender.apply(this, args);
             return { ...element, props: { ...element.props, style: [base, element.props.style] } };
         };
     };
-    patch(Text);
-    patch(TextInput);
+    patch(Text); // Patch the Text component
+    patch(TextInput); // Patch the TextInput component
 }
 
 function ThemedStatusBar() {
+    // This component sets the status bar style based on the current theme (light or dark)
     const { colors } = useTheme();
     return <StatusBar style={colors.isDark ? "light" : "dark"} />;
 }
 
 export default function App() {
+    // Load custom fonts using the useFonts hook from expo-font. The app will wait for the fonts to load before rendering the main content.
     const [fontsLoaded] = useFonts({
         Orbitron_700Bold,
         Orbitron_800ExtraBold,
@@ -61,6 +60,7 @@ export default function App() {
     });
 
     if (!fontsLoaded) {
+        // While fonts are loading, display a loading indicator to the user
         return (
             <View style={{ flex: 1, backgroundColor: "#04060b", alignItems: "center", justifyContent: "center" }}>
                 <ActivityIndicator color="#3bb4f5" />

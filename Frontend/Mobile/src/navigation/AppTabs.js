@@ -20,9 +20,12 @@ import SettingsScreen from "../screens/SettingsScreen";
 import { useTheme } from "../theme/ThemeContext";
 import { fonts } from "../theme/theme";
 
+// The bottom tab bar (Servers, Messages, Friends, ...)
 const Tabs = createBottomTabNavigator();
+// A stack lets us push detail screens (like Chat) on top of a tab
 const Stack = createNativeStackNavigator();
 
+// Icon + translation key for each tab, looked up by the tab's name
 const TAB_META = {
     Servers: { icon: "grid", labelKey: "tabServers" },
     "Direct Messages": { icon: "chatbubbles", labelKey: "tabMessages" },
@@ -38,20 +41,27 @@ const BADGE_COUNT_KEYS = {
     Notifications: "pendingInvites",
 };
 
+// Poll the server for pending friend requests and invites every 15 seconds.
 const BADGE_POLL_MS = 15000;
 
 // Nested stack routes that take over the full screen — the tab bar hides for them
 // so it never overlaps the chat input or member list.
 const FULLSCREEN_ROUTES = ["Chat", "ServerDetail", "Roles"];
 
+// Custom hook that keeps the badge numbers (friend requests, invites, mentions) up to date
 function useBadgeCounts() {
+
+    // Live list of unseen @mentions from the realtime connection
     const { mentions } = usePresence();
+    // How many pending friend requests and server invites the user has (drives the red badge dots)
     const [counts, setCounts] = useState({ pendingFriends: 0, pendingInvites: 0 });
 
     useEffect(() => {
+        // `active` guards against updating state after the component unmounts
         let active = true;
 
         const fetchCounts = async () => {
+            // Fetch both counts in parallel, but if either fails just ignore it and keep the last known value
             try {
                 const [pending, invites] = await Promise.all([
                     friendshipsApi.pending().catch(() => []),
@@ -65,8 +75,9 @@ function useBadgeCounts() {
             }
         };
 
-        fetchCounts();
-        const intervalId = setInterval(fetchCounts, BADGE_POLL_MS);
+        fetchCounts(); // run once immediately
+        const intervalId = setInterval(fetchCounts, BADGE_POLL_MS); // then re-check every 15s
+        // Cleanup: stop the timer and ignore late responses when leaving
         return () => {
             active = false;
             clearInterval(intervalId);
@@ -77,12 +88,14 @@ function useBadgeCounts() {
     return { ...counts, pendingInvites: counts.pendingInvites + mentions.length };
 }
 
+// Our custom-drawn bottom tab bar (replaces the default one)
 function DockTabBar({ state, navigation }) {
-    const { colors } = useTheme();
-    const { t } = useLanguage();
-    const insets = useSafeAreaInsets();
-    const badgeCounts = useBadgeCounts();
+    const { colors } = useTheme(); // current theme colors
+    const { t } = useLanguage(); // translation function
+    const insets = useSafeAreaInsets(); // safe area (e.g. home indicator) padding
+    const badgeCounts = useBadgeCounts(); // numbers for the red dots
 
+    // Figure out which screen is currently open, and hide the bar on full-screen ones
     const focusedRoute = state.routes[state.index];
     const nestedRouteName = getFocusedRouteNameFromRoute(focusedRoute);
     const hidden = nestedRouteName && FULLSCREEN_ROUTES.includes(nestedRouteName);
@@ -92,12 +105,14 @@ function DockTabBar({ state, navigation }) {
     return (
         <View style={[styles.wrap, { paddingBottom: insets.bottom + 10 }, hidden && styles.hidden]}>
             <View style={[styles.dock, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
+                {/* Draw one button for each tab */}
                 {state.routes.map((route, index) => {
-                    const isFocused = state.index === index;
-                    const meta = TAB_META[route.name];
-                    const badgeKey = BADGE_COUNT_KEYS[route.name];
-                    const showBadge = badgeKey && badgeCounts[badgeKey] > 0;
+                    const isFocused = state.index === index; // is this the active tab?
+                    const meta = TAB_META[route.name]; // its icon + label
+                    const badgeKey = BADGE_COUNT_KEYS[route.name]; // which count belongs to this tab
+                    const showBadge = badgeKey && badgeCounts[badgeKey] > 0; // show red dot?
                     const onPress = () => {
+                        // Switch to this tab when tapped (unless it's already open)
                         const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                         if (!isFocused && !event.defaultPrevented) navigation.navigate(route.name);
                     };
@@ -173,6 +188,7 @@ const styles = StyleSheet.create({
     label: { fontSize: 10.5, fontWeight: "600", width: "100%", textAlign: "center" },
 });
 
+// Shared header/background styling for the stack screens, based on the theme
 function useScreenOptions() {
     const { colors } = useTheme();
     return {
@@ -184,6 +200,7 @@ function useScreenOptions() {
     };
 }
 
+// Messages tab: list of DMs -> tap one to open the Chat screen
 function DirectMessagesStack() {
     const screenOptions = useScreenOptions();
     return (
@@ -194,6 +211,7 @@ function DirectMessagesStack() {
     );
 }
 
+// Friends tab: friends list -> can also open a Chat with a friend
 function FriendsStack() {
     const screenOptions = useScreenOptions();
     return (
@@ -204,6 +222,7 @@ function FriendsStack() {
     );
 }
 
+// Servers tab: server list -> server detail -> roles or a channel chat
 function ServersStack() {
     const screenOptions = useScreenOptions();
     return (
@@ -216,10 +235,12 @@ function ServersStack() {
     );
 }
 
+// The main tab navigator shown after login — wires every tab to its stack
 export default function AppTabs() {
     const screenOptions = useScreenOptions();
     return (
         <Tabs.Navigator
+            // Use our custom bar instead of the default one
             tabBar={(props) => <DockTabBar {...props} />}
             screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: screenOptions.contentStyle.backgroundColor } }}
         >

@@ -207,7 +207,7 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
     // ── GET /api/dm/conversations/{conversationId}/messages ───────────────────
     // Newest first; pass ?before={messageId} to page backwards.
     [HttpGet("conversations/{conversationId:int}/messages")]
-    public async Task<IActionResult> GetMessages(int conversationId, [FromQuery] long? before)
+    public async Task<IActionResult> GetMessages(int conversationId, [FromQuery] long? before, [FromQuery] int? limit)
     {
         if (!await IsMemberAsync(conversationId, User.GetUserId())) return Forbid();
 
@@ -215,9 +215,13 @@ public class DirectMessagesController(MyDbContext db, IHubContext<ChatHub> hub) 
         if (before.HasValue)
             query = query.Where(m => m.Id < before.Value);
 
+        // Defaults to a small initial page (20) so opening a chat doesn't pull
+        // its entire history — callers page further back via `before`.
+        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
+
         var messages = await query
             .OrderByDescending(m => m.CreatedAt)
-            .Take(50)
+            .Take(pageSize)
             .Select(m => new DirectMessageDto(
                 m.Id, m.ConversationId, m.AuthorId, m.Author.DisplayName,
                 m.Content, m.IsEdited, m.ReplyToId, m.CreatedAt, m.UpdatedAt)
