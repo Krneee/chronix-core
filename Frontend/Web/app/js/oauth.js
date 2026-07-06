@@ -1,31 +1,38 @@
-// Browser-native Google/GitHub sign-in for the Web app. Windows'
-// js/oauth.js does the same PKCE math and backend exchange, but gets the
-// authorization code via Electron-only tricks (a loopback HTTP server for
-// Google, an intercepted BrowserWindow navigation for GitHub) that don't
-// exist in a plain browser tab. Here the whole page just redirects to the
-// provider and back instead — a standard Authorization Code (+ PKCE for
-// Google) flow. The backend endpoints/contract are unchanged; only how the
-// browser obtains the "code" differs.
+// Browser-native Google sign-in for the Web app. Windows' js/oauth.js does
+// the same PKCE math and backend exchange, but gets the authorization code
+// via an Electron-only loopback HTTP server that doesn't exist in a plain
+// browser tab. Here the whole page just redirects to the provider and back
+// instead — a standard Authorization Code + PKCE flow. The backend
+// endpoints/contract are unchanged; only how the browser obtains the "code"
+// differs.
 //
-// This needs its own registered OAuth clients, separate from desktop's —
-// see OAuth:{provider}:Web in Backend/ChronixCore/ChronixCore/appsettings.json.
-// Google's Desktop client type only accepts loopback redirects, and GitHub
-// OAuth Apps only support one fixed callback URL each, so neither of
-// desktop's existing registrations can be reused for a real web origin.
+// GitHub is intentionally NOT offered here (unlike desktop): GitHub OAuth
+// Apps need one fixed, real callback URL that the browser actually loads —
+// unlike Electron, there's no way to intercept the redirect before it
+// resolves, so the callback has to be the Web app's own real production
+// page. Since that domain isn't decided yet, GitHub sign-in is deferred
+// until either the domain is final or a domain-independent flow (e.g. a
+// backend-mediated callback on the already-stable API domain, or GitHub's
+// device-code flow) is chosen. Google works today because its Desktop client
+// type doesn't need a fixed redirect at all — the Web client type has the
+// same "needs a real registered origin" requirement as GitHub for the actual
+// production rollout, so re-verify the app.json/console registration once
+// the domain is set.
+//
+// This needs its own registered OAuth client, separate from desktop's — see
+// OAuth:google:Web in Backend/ChronixCore/ChronixCore/appsettings.json.
 // redirectUri below is computed from location.origin/pathname at runtime
 // (no hardcoded domain) — whatever domain this ends up deployed to must be
-// registered with the provider as an allowed redirect URI for sign-in to
-// actually work; until then this fails gracefully with a clear error.
+// registered with Google as an allowed redirect URI for sign-in to actually
+// work; until then this fails gracefully with a clear error.
 
 const OAUTH_SESSION_KEY = "chronix_oauth_pending";
 
 const PROVIDER_AUTHORIZE_URLS = {
     google: "https://accounts.google.com/o/oauth2/v2/auth",
-    github: "https://github.com/login/oauth/authorize",
 };
 const PROVIDER_SCOPES = {
     google: "openid email profile",
-    github: "read:user user:email",
 };
 
 function base64UrlEncode(bytes) {
