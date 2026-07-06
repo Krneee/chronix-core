@@ -272,20 +272,39 @@ public class MessagesController(MyDbContext db, IHubContext<ChatHub> hub) : Cont
     // ── Reactions ─────────────────────────────────────────────────────────────
     public record ReactRequest([Required, MinLength(1), MaxLength(32)] string Emoji);
 
-    // All reactions for a channel's messages, so the client can render them on load.
+    // Reactions for a channel's messages, so the client can render them on load.
+    // Scoped to `messageIds` (the page the client currently has loaded) when
+    // given — without it this would scan every reaction ever left in the
+    // channel's whole history on every poll tick, which is what made chats
+    // with a lot of history slow to open.
     [HttpGet("channel/{channelId:int}/reactions")]
-    public async Task<IActionResult> GetChannelReactions(int channelId)
+    public async Task<IActionResult> GetChannelReactions(int channelId, [FromQuery] string? messageIds)
     {
         var channel = await db.Channels.FindAsync(channelId);
         if (channel is null) return NotFound();
         if (!await db.IsServerMemberAsync(channel.ServerId, User.GetUserId())) return Forbid();
 
-        var reactions = await db.MessageReactions
-            .Where(r => r.Message.ChannelId == channelId)
+        var query = db.MessageReactions.Where(r => r.Message.ChannelId == channelId);
+
+        var ids = ParseIds(messageIds);
+        if (ids is not null)
+            query = query.Where(r => ids.Contains(r.MessageId));
+
+        var reactions = await query
             .Select(r => new MessageReactionDto(
                 r.Id, r.MessageId, r.UserId, r.User.DisplayName, r.Emoji, r.CreatedAt))
             .ToListAsync();
         return Ok(reactions);
+    }
+
+    // Parses a comma-separated list of message ids from a query string, or
+    // null if none was given (callers then fall back to the unscoped query).
+    private static List<long>? ParseIds(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(long.Parse)
+            .ToList();
     }
 
     // Add the current user's reaction (idempotent: re-adding the same emoji is a no-op).
