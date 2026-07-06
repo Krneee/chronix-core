@@ -4,7 +4,9 @@ import {
     ActivityIndicator,
     Alert,
     FlatList,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     Pressable,
     StyleSheet,
     Text,
@@ -232,6 +234,7 @@ export default function ServersScreen({ navigation }) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
+            <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
             <ScreenHeader
                 eyebrow={t("serversEyebrow")}
                 title={t("serversTitle")}
@@ -330,36 +333,39 @@ export default function ServersScreen({ navigation }) {
                     )}
                 />
             )}
+        </KeyboardAvoidingView>
 
             <Modal visible={!!manageServer} transparent animationType="fade" onRequestClose={() => setManageServer(null)}>
-                <Pressable style={styles.modalBackdrop} onPress={() => setManageServer(null)}>
-                    <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
-                        <Text style={styles.modalTitle}>{t("serversEditServer")}</Text>
-                        <View style={styles.editIconRow}>
-                            <Pressable onPress={pickEditIcon}>
-                                <Avatar name={editName || "?"} uri={editIcon || manageServer?.iconUrl} colorIndex={3} size={56} fontSize={20} />
+                <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+                    <Pressable style={styles.modalBackdrop} onPress={() => setManageServer(null)}>
+                        <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+                            <Text style={styles.modalTitle}>{t("serversEditServer")}</Text>
+                            <View style={styles.editIconRow}>
+                                <Pressable onPress={pickEditIcon}>
+                                    <Avatar name={editName || "?"} uri={editIcon || manageServer?.iconUrl} colorIndex={3} size={56} fontSize={20} />
+                                </Pressable>
+                                <Pressable style={styles.changeIconBtn} onPress={pickEditIcon}>
+                                    <Text style={styles.changeIconBtnText}>{t("serversChangeIcon")}</Text>
+                                </Pressable>
+                            </View>
+                            <TextInput
+                                style={styles.input}
+                                value={editName}
+                                onChangeText={setEditName}
+                                placeholderTextColor={colors.textMuted}
+                            />
+                            <Pressable style={styles.submitBtn} onPress={saveServerEdit} disabled={isSavingEdit}>
+                                {isSavingEdit ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>{t("commonSave")}</Text>}
                             </Pressable>
-                            <Pressable style={styles.changeIconBtn} onPress={pickEditIcon}>
-                                <Text style={styles.changeIconBtnText}>{t("serversChangeIcon")}</Text>
+                            <Pressable style={styles.deleteBtn} onPress={deleteServer}>
+                                <Text style={styles.deleteBtnText}>{t("serversDeleteServer")}</Text>
                             </Pressable>
-                        </View>
-                        <TextInput
-                            style={styles.input}
-                            value={editName}
-                            onChangeText={setEditName}
-                            placeholderTextColor={colors.textMuted}
-                        />
-                        <Pressable style={styles.submitBtn} onPress={saveServerEdit} disabled={isSavingEdit}>
-                            {isSavingEdit ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.submitBtnText}>{t("commonSave")}</Text>}
-                        </Pressable>
-                        <Pressable style={styles.deleteBtn} onPress={deleteServer}>
-                            <Text style={styles.deleteBtnText}>{t("serversDeleteServer")}</Text>
-                        </Pressable>
-                        <Pressable style={styles.modalCloseBtn} onPress={() => setManageServer(null)}>
-                            <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
+                            <Pressable style={styles.modalCloseBtn} onPress={() => setManageServer(null)}>
+                                <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
+                            </Pressable>
                         </Pressable>
                     </Pressable>
-                </Pressable>
+                </KeyboardAvoidingView>
             </Modal>
         </SafeAreaView>
     );
@@ -367,6 +373,7 @@ export default function ServersScreen({ navigation }) {
 
 const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
+    flex: { flex: 1 },
     header: {
         flexDirection: "row",
         alignItems: "center",

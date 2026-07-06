@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,11 +23,18 @@ import { channelsApi } from "../api/channels";
 import { friendshipsApi } from "../api/friendships";
 import { useLanguage } from "../i18n/LanguageContext";
 import { usePresence } from "../realtime/PresenceContext";
+import { useVoice } from "../voice/VoiceContext";
+import { useCall } from "../voice/CallContext";
 import { useTheme } from "../theme/ThemeContext";
 import {
   captureImageAsDataUrl,
   downloadDataUrlImage,
 } from "../utils/pickImage";
+
+// The API serializes ChannelType as a string ("Text"/"Voice"); accept the
+// numeric form too, matching Frontend/Windows/app/js/renderer.js.
+const isTextChannel = (c) => c.type === "Text" || c.type === 0;
+const isVoiceChannel = (c) => c.type === "Voice" || c.type === 1;
 
 export default function ServerDetailScreen({ route, navigation }) {
   // App-wide context: theme colors, translations, logged-in user, online status
@@ -33,6 +42,8 @@ export default function ServerDetailScreen({ route, navigation }) {
   const { t } = useLanguage();
   const { user } = useAuth();
   const { presence } = usePresence();
+  const voice = useVoice();
+  const call = useCall();
   const styles = useMemo(() => createStyles(colors), [colors]);
   // Data passed in from the previous screen when opening this server
   const { serverId, serverName, ownerId: routeOwnerId } = route.params;
@@ -51,6 +62,7 @@ export default function ServerDetailScreen({ route, navigation }) {
   // "Create channel" popup state
   const [showCreateChannel, setShowCreateChannel] = useState(false); // is the popup open?
   const [newChannelName, setNewChannelName] = useState(""); // text typed by the user
+  const [newChannelType, setNewChannelType] = useState(0); // 0 = Text, 1 = Voice
   const [isCreatingChannel, setIsCreatingChannel] = useState(false); // true while saving
 
   // "Invite friend" popup state
@@ -179,14 +191,30 @@ export default function ServerDetailScreen({ route, navigation }) {
     setIsCreatingChannel(true);
     try {
       // Create the channel via the API and update the local state to include the new channel. Close the create channel popup and reset the input field.
-      const channel = await channelsApi.create(serverId, name);
+      const channel = await channelsApi.create(serverId, name, newChannelType);
       setChannels((prev) => [...prev, channel]);
       setShowCreateChannel(false);
       setNewChannelName("");
+      setNewChannelType(0);
     } catch (err) {
       Alert.alert("Could not create channel", err.message);
     } finally {
       setIsCreatingChannel(false);
+    }
+  };
+
+  // Join or leave a voice channel — mirrors the toggle behavior of the
+  // desktop/web voice bar (Frontend/Windows, Frontend/Web).
+  const toggleVoiceChannel = async (channel) => {
+    if (voice.currentChannelId === String(channel.id)) {
+      voice.leaveVoiceChannel();
+    } else {
+      // A DM call and a server voice channel can't both be active at once —
+      // they'd otherwise fight over the microphone across two separate
+      // hidden WebView engines. See CallContext.js's mirror-image guard
+      // (it leaves a voice channel before starting/accepting a DM call).
+      if (call.activeCall) await call.endCall();
+      voice.joinVoiceChannel(channel.id, channel.name);
     }
   };
 
@@ -459,7 +487,10 @@ export default function ServerDetailScreen({ route, navigation }) {
     );
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -505,26 +536,62 @@ export default function ServerDetailScreen({ route, navigation }) {
           </View>
 
           {showCreateChannel && (
-            <View style={styles.createRow}>
-              <TextInput
-                style={styles.input}
-                placeholder={t("serverDetailChannelNamePlaceholder")}
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                value={newChannelName}
-                onChangeText={setNewChannelName}
-              />
-              <Pressable
-                style={styles.submitBtn}
-                onPress={createChannel}
-                disabled={isCreatingChannel}
-              >
-                {isCreatingChannel ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.submitBtnText}>{t("commonCreate")}</Text>
-                )}
-              </Pressable>
+            <View>
+              <View style={styles.typeToggleRow}>
+                <Pressable
+                  style={[
+                    styles.typeToggleBtn,
+                    newChannelType === 0 && styles.typeToggleBtnActive,
+                  ]}
+                  onPress={() => setNewChannelType(0)}
+                >
+                  <Text
+                    style={[
+                      styles.typeToggleText,
+                      newChannelType === 0 && styles.typeToggleTextActive,
+                    ]}
+                  >
+                    # Text
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.typeToggleBtn,
+                    newChannelType === 1 && styles.typeToggleBtnActive,
+                  ]}
+                  onPress={() => setNewChannelType(1)}
+                >
+                  <Text
+                    style={[
+                      styles.typeToggleText,
+                      newChannelType === 1 && styles.typeToggleTextActive,
+                    ]}
+                  >
+                    🔊 Voice
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.createRow}>
+                <TextInput
+                  style={styles.input}
+                  placeholder={t("serverDetailChannelNamePlaceholder")}
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="none"
+                  value={newChannelName}
+                  onChangeText={setNewChannelName}
+                />
+                <Pressable
+                  style={styles.submitBtn}
+                  onPress={createChannel}
+                  disabled={isCreatingChannel}
+                >
+                  {isCreatingChannel ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <Text style={styles.submitBtnText}>{t("commonCreate")}</Text>
+                  )}
+                </Pressable>
+              </View>
             </View>
           )}
 
@@ -532,49 +599,110 @@ export default function ServerDetailScreen({ route, navigation }) {
             {channels.length === 0 && !isLoading ? (
               <Text style={styles.empty}>{t("serverDetailNoChannels")}</Text>
             ) : (
-              channels.map((c) => (
-                <Pressable
-                  key={c.id}
-                  style={({ pressed }) => [
-                    styles.channelRow,
-                    pressed && styles.channelRowPressed,
-                  ]}
-                  onPress={() =>
-                    navigation.navigate("Chat", {
-                      mode: "channel",
-                      channelId: c.id,
-                      serverId,
-                      title: `# ${c.name}`,
-                      subtitle: c.topic,
-                    })
-                  }
-                  onLongPress={isOwner ? () => openEditChannel(c) : undefined}
-                >
-                  <View style={styles.hashBadge}>
-                    <Text style={styles.hash}>#</Text>
-                  </View>
-                  <View style={styles.channelTextCol}>
-                    <Text style={styles.channelName} numberOfLines={1}>
-                      {c.name}
-                    </Text>
-                    {c.topic ? (
-                      <Text style={styles.channelTopic} numberOfLines={1}>
-                        {c.topic}
+              <>
+                {channels.filter(isTextChannel).map((c) => (
+                  <Pressable
+                    key={c.id}
+                    style={({ pressed }) => [
+                      styles.channelRow,
+                      pressed && styles.channelRowPressed,
+                    ]}
+                    onPress={() =>
+                      navigation.navigate("Chat", {
+                        mode: "channel",
+                        channelId: c.id,
+                        serverId,
+                        title: `# ${c.name}`,
+                        subtitle: c.topic,
+                      })
+                    }
+                    onLongPress={isOwner ? () => openEditChannel(c) : undefined}
+                  >
+                    <View style={styles.hashBadge}>
+                      <Text style={styles.hash}>#</Text>
+                    </View>
+                    <View style={styles.channelTextCol}>
+                      <Text style={styles.channelName} numberOfLines={1}>
+                        {c.name}
                       </Text>
-                    ) : null}
-                  </View>
-                  {isOwner ? (
-                    <Pressable
-                      onPress={() => openEditChannel(c)}
-                      style={styles.channelEditBtn}
-                    >
-                      <Text style={styles.channelEditBtnText}>⋯</Text>
-                    </Pressable>
-                  ) : (
-                    <Text style={styles.chevron}>›</Text>
-                  )}
-                </Pressable>
-              ))
+                      {c.topic ? (
+                        <Text style={styles.channelTopic} numberOfLines={1}>
+                          {c.topic}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {isOwner ? (
+                      <Pressable
+                        onPress={() => openEditChannel(c)}
+                        style={styles.channelEditBtn}
+                      >
+                        <Text style={styles.channelEditBtnText}>⋯</Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={styles.chevron}>›</Text>
+                    )}
+                  </Pressable>
+                ))}
+
+                {channels.filter(isVoiceChannel).map((c) => {
+                  const isJoined = voice.currentChannelId === String(c.id);
+                  const isBusy = voice.isConnecting && !isJoined;
+                  const channelParticipants = isJoined
+                    ? Object.values(voice.participants)
+                    : [];
+                  return (
+                    <View key={c.id} style={styles.voiceChannelGroup}>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.channelRow,
+                          pressed && styles.channelRowPressed,
+                          isJoined && styles.channelRowConnected,
+                        ]}
+                        onPress={() => toggleVoiceChannel(c)}
+                        onLongPress={isOwner ? () => openEditChannel(c) : undefined}
+                        disabled={isBusy}
+                      >
+                        <View style={styles.hashBadge}>
+                          <Text style={styles.hash}>🔊</Text>
+                        </View>
+                        <View style={styles.channelTextCol}>
+                          <Text style={styles.channelName} numberOfLines={1}>
+                            {c.name}
+                          </Text>
+                        </View>
+                        {isBusy ? (
+                          <ActivityIndicator size="small" color={colors.accentStart} />
+                        ) : (
+                          <Text style={isJoined ? styles.voiceLeaveText : styles.voiceJoinText}>
+                            {isJoined ? "Leave" : "Join"}
+                          </Text>
+                        )}
+                        {isOwner ? (
+                          <Pressable
+                            onPress={() => openEditChannel(c)}
+                            style={styles.channelEditBtn}
+                          >
+                            <Text style={styles.channelEditBtnText}>⋯</Text>
+                          </Pressable>
+                        ) : null}
+                      </Pressable>
+                      {isJoined && channelParticipants.length > 0 ? (
+                        <View style={styles.voiceParticipantList}>
+                          {channelParticipants.map((p, idx) => (
+                            <View key={idx} style={styles.voiceParticipantRow}>
+                              <Avatar name={p.name} colorIndex={idx + 1} size={22} fontSize={10} />
+                              <Text style={styles.voiceParticipantName} numberOfLines={1}>
+                                {p.name}
+                              </Text>
+                              {p.muted ? <Text style={styles.voiceMutedTag}>Muted</Text> : null}
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </>
             )}
           </View>
         </View>
@@ -694,63 +822,68 @@ export default function ServerDetailScreen({ route, navigation }) {
         animationType="fade"
         onRequestClose={() => setShowServerSettings(false)}
       >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setShowServerSettings(false)}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <Pressable
-            style={styles.modalCard}
-            onPress={(e) => e.stopPropagation()}
+            style={styles.modalBackdrop}
+            onPress={() => setShowServerSettings(false)}
           >
-            <Text style={styles.modalTitle}>
-              {t("serverDetailServerSettings")}
-            </Text>
-            <View style={styles.editIconRow}>
-              <Pressable onPress={pickServerIcon}>
-                <Avatar
-                  name={editName || "?"}
-                  uri={editIcon || server?.iconUrl}
-                  colorIndex={3}
-                  size={56}
-                  fontSize={20}
-                />
+            <Pressable
+              style={styles.modalCard}
+              onPress={(e) => e.stopPropagation()}
+            >
+              <Text style={styles.modalTitle}>
+                {t("serverDetailServerSettings")}
+              </Text>
+              <View style={styles.editIconRow}>
+                <Pressable onPress={pickServerIcon}>
+                  <Avatar
+                    name={editName || "?"}
+                    uri={editIcon || server?.iconUrl}
+                    colorIndex={3}
+                    size={56}
+                    fontSize={20}
+                  />
+                </Pressable>
+                <Pressable style={styles.changeIconBtn} onPress={pickServerIcon}>
+                  <Text style={styles.changeIconBtnText}>
+                    {t("serversChangeIcon")}
+                  </Text>
+                </Pressable>
+              </View>
+              <TextInput
+                style={[styles.input, { flex: 0, marginBottom: 10 }]}
+                value={editName}
+                onChangeText={setEditName}
+                placeholderTextColor={colors.textMuted}
+              />
+              <Pressable
+                style={[styles.submitBtn, { paddingVertical: 11 }]}
+                onPress={saveServerSettings}
+                disabled={isSavingServer}
+              >
+                {isSavingServer ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
+                )}
               </Pressable>
-              <Pressable style={styles.changeIconBtn} onPress={pickServerIcon}>
-                <Text style={styles.changeIconBtnText}>
-                  {t("serversChangeIcon")}
+              <Pressable style={styles.deleteBtn} onPress={deleteServer}>
+                <Text style={styles.deleteBtnText}>
+                  {t("serversDeleteServer")}
                 </Text>
               </Pressable>
-            </View>
-            <TextInput
-              style={[styles.input, { flex: 0, marginBottom: 10 }]}
-              value={editName}
-              onChangeText={setEditName}
-              placeholderTextColor={colors.textMuted}
-            />
-            <Pressable
-              style={[styles.submitBtn, { paddingVertical: 11 }]}
-              onPress={saveServerSettings}
-              disabled={isSavingServer}
-            >
-              {isSavingServer ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
-              )}
-            </Pressable>
-            <Pressable style={styles.deleteBtn} onPress={deleteServer}>
-              <Text style={styles.deleteBtnText}>
-                {t("serversDeleteServer")}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={styles.modalCloseBtn}
-              onPress={() => setShowServerSettings(false)}
-            >
-              <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
+              <Pressable
+                style={styles.modalCloseBtn}
+                onPress={() => setShowServerSettings(false)}
+              >
+                <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
+              </Pressable>
             </Pressable>
           </Pressable>
-        </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal
@@ -759,48 +892,53 @@ export default function ServerDetailScreen({ route, navigation }) {
         animationType="fade"
         onRequestClose={() => setEditChannel(null)}
       >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setEditChannel(null)}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <Pressable
-            style={styles.modalCard}
-            onPress={(e) => e.stopPropagation()}
+            style={styles.modalBackdrop}
+            onPress={() => setEditChannel(null)}
           >
-            <Text style={styles.modalTitle}>
-              {t("serverDetailEditChannel")}
-            </Text>
-            <TextInput
-              style={[styles.input, { flex: 0, marginBottom: 10 }]}
-              value={editChannelName}
-              onChangeText={setEditChannelName}
-              autoCapitalize="none"
-              placeholderTextColor={colors.textMuted}
-            />
             <Pressable
-              style={[styles.submitBtn, { paddingVertical: 11 }]}
-              onPress={saveChannelEdit}
-              disabled={isSavingChannel}
+              style={styles.modalCard}
+              onPress={(e) => e.stopPropagation()}
             >
-              {isSavingChannel ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
-              )}
-            </Pressable>
-            <Pressable style={styles.deleteBtn} onPress={deleteChannel}>
-              <Text style={styles.deleteBtnText}>
-                {t("serverDetailDeleteChannel")}
+              <Text style={styles.modalTitle}>
+                {t("serverDetailEditChannel")}
               </Text>
-            </Pressable>
-            <Pressable
-              style={styles.modalCloseBtn}
-              onPress={() => setEditChannel(null)}
-            >
-              <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
+              <TextInput
+                style={[styles.input, { flex: 0, marginBottom: 10 }]}
+                value={editChannelName}
+                onChangeText={setEditChannelName}
+                autoCapitalize="none"
+                placeholderTextColor={colors.textMuted}
+              />
+              <Pressable
+                style={[styles.submitBtn, { paddingVertical: 11 }]}
+                onPress={saveChannelEdit}
+                disabled={isSavingChannel}
+              >
+                {isSavingChannel ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.submitBtnText}>{t("commonSave")}</Text>
+                )}
+              </Pressable>
+              <Pressable style={styles.deleteBtn} onPress={deleteChannel}>
+                <Text style={styles.deleteBtnText}>
+                  {t("serverDetailDeleteChannel")}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={styles.modalCloseBtn}
+                onPress={() => setEditChannel(null)}
+              >
+                <Text style={styles.modalCloseBtnText}>{t("commonCancel")}</Text>
+              </Pressable>
             </Pressable>
           </Pressable>
-        </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
 
       <ProfileModal
@@ -872,13 +1010,14 @@ export default function ServerDetailScreen({ route, navigation }) {
           </Pressable>
         </Pressable>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
+    flex: { flex: 1 },
     headerBtn: { paddingHorizontal: 12, paddingVertical: 6 },
     headerBtnText: { color: colors.accentEnd, fontSize: 14, fontWeight: "700" },
     scrollContent: { paddingBottom: 32 },
@@ -982,6 +1121,26 @@ const createStyles = (colors) =>
       fontSize: 16,
       fontWeight: "700",
     },
+    typeToggleRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
+    typeToggleBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bgInput,
+    },
+    typeToggleBtnActive: { borderColor: colors.accentStart, backgroundColor: colors.accentStart + "22" },
+    typeToggleText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
+    typeToggleTextActive: { color: colors.accentStart },
+    voiceChannelGroup: { gap: 4 },
+    channelRowConnected: { borderColor: colors.online },
+    voiceJoinText: { color: colors.accentEnd, fontSize: 12, fontWeight: "700" },
+    voiceLeaveText: { color: colors.danger, fontSize: 12, fontWeight: "700" },
+    voiceParticipantList: { paddingLeft: 28, paddingBottom: 4, gap: 6 },
+    voiceParticipantRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    voiceParticipantName: { color: colors.textSecondary, fontSize: 12, flexShrink: 1 },
+    voiceMutedTag: { color: colors.textMuted, fontSize: 10, fontStyle: "italic" },
     chevron: { color: colors.textMuted, fontSize: 20, fontWeight: "600" },
     memberGrid: {
       flexDirection: "row",
