@@ -56,6 +56,9 @@ let serverMembers = []; // members of the active server, used for @-mention auto
 let reactionsByMessage = {};     // messageId -> [{ id, messageId, userId, username, emoji }]
 let incomingRing = null;         // { conversationId, fromUserId } — pending incoming DM call ring on the server view
 const renderedMsgIds = new Set();
+const CHANNEL_PAGE_SIZE = 20; // messages loaded initially, and per "load more" page while scrolling up
+let hasMoreOlderChannelMessages = true;
+let isLoadingOlderChannelMessages = false;
 const MSG_HUB_URL = API_BASE_URL.replace(/\/api$/, "") + "/hubs/chat";
 const serverRailItems = document.getElementById("server-rail-items");
 const channelListEl = document.getElementById("channel-list");
@@ -417,9 +420,10 @@ async function ensureMsgHub() {
     return conn;
 }
 
-function appendChannelMessage(msg) {
-    if (renderedMsgIds.has(msg.id)) return;
-    renderedMsgIds.add(msg.id);
+// Builds a message row for the channel view without inserting it anywhere,
+// so callers can either append (new/live messages) or insert it at a
+// specific position (older history paged in above what's currently shown).
+function buildChannelMessageEl(msg) {
     const time = new Date(msg.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
     const el = document.createElement("div");
     el.className = "message";
@@ -442,6 +446,13 @@ function appendChannelMessage(msg) {
     else textEl.textContent = msg.content;
     if (window.ChronixCompose) ChronixCompose.renderAttachments(el.querySelector(".attachments"), msg.attachments);
     applyAvatar(el.querySelector(".avatar"), msg.authorId, msg.authorName);
+    return el;
+}
+
+function appendChannelMessage(msg) {
+    if (renderedMsgIds.has(msg.id)) return;
+    renderedMsgIds.add(msg.id);
+    const el = buildChannelMessageEl(msg);
     messagesEl.appendChild(el);
     renderMessageReactions(msg.id);
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -537,10 +548,46 @@ document.addEventListener("click", (e) => {
     if (emojiPickerEl && !emojiPickerEl.contains(e.target)) closeEmojiPicker();
 });
 
+// Pages in the next-older chunk of channel history once the user scrolls
+// near the top of what's currently loaded. Keeps the scroll position steady
+// by measuring the content height before/after prepending the older rows.
+async function loadOlderChannelMessages() {
+    if (isLoadingOlderChannelMessages || !hasMoreOlderChannelMessages || !activeChannelId) return;
+    const oldestEl = messagesEl.querySelector(".message");
+    if (!oldestEl) return;
+
+    isLoadingOlderChannelMessages = true;
+    try {
+        const older = await api.get(`/messages/channel/${activeChannelId}?before=${oldestEl.dataset.messageId}&limit=${CHANNEL_PAGE_SIZE}`);
+        hasMoreOlderChannelMessages = older.length === CHANNEL_PAGE_SIZE;
+        if (older.length > 0) {
+            const prevScrollHeight = messagesEl.scrollHeight;
+            const prevScrollTop = messagesEl.scrollTop;
+            // older comes back newest-first; reverse so the oldest lands at the
+            // very top, inserting each one just before the (fixed) previous-oldest row.
+            older.slice().reverse().forEach((msg) => {
+                if (renderedMsgIds.has(msg.id)) return;
+                renderedMsgIds.add(msg.id);
+                const el = buildChannelMessageEl(msg);
+                messagesEl.insertBefore(el, oldestEl);
+                renderMessageReactions(msg.id);
+            });
+            messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
+        }
+    } catch (_) { /* best-effort — the user can just scroll up again to retry */ }
+    isLoadingOlderChannelMessages = false;
+}
+
+messagesEl.addEventListener("scroll", () => {
+    if (messagesEl.scrollTop < 150) loadOlderChannelMessages();
+});
+
 async function loadChannelMessages(channelId) {
     messagesEl.innerHTML = "";
     renderedMsgIds.clear();
     reactionsByMessage = {};
+    hasMoreOlderChannelMessages = true;
+    isLoadingOlderChannelMessages = false;
     closeEmojiPicker();
     channelTypingUsers.forEach((e) => clearTimeout(e.timer));
     channelTypingUsers.clear();
@@ -554,7 +601,8 @@ async function loadChannelMessages(channelId) {
         await conn.invoke("JoinChannel", String(channelId));
     } catch (_) { /* realtime is best-effort */ }
     try {
-        const history = await api.get(`/messages/channel/${channelId}`);
+        const history = await api.get(`/messages/channel/${channelId}?limit=${CHANNEL_PAGE_SIZE}`);
+        hasMoreOlderChannelMessages = history.length === CHANNEL_PAGE_SIZE;
         history.reverse().forEach(appendChannelMessage); // history comes newest-first
     } catch (_) { /* empty / ignore */ }
     try {
