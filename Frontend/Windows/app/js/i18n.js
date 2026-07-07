@@ -68,6 +68,11 @@
             "chat.addReaction": "Add reaction",
             "chat.typingOne": "{name} is typing",
             "chat.typingMany": "{names} are typing",
+            "chat.loadFailed": "Could not load messages: {message}",
+
+            "dm.loadFailed": "Could not load conversation: {message}",
+            "members.loadFailed": "Could not load members: {message}",
+            "action.retry": "Retry",
 
             "empty.hint": "Select a server from the list on the left, or create a new one to get started.",
 
@@ -313,6 +318,11 @@
             "chat.addReaction": "Reaktion hinzufügen",
             "chat.typingOne": "{name} schreibt",
             "chat.typingMany": "{names} schreiben",
+            "chat.loadFailed": "Nachrichten konnten nicht geladen werden: {message}",
+
+            "dm.loadFailed": "Unterhaltung konnte nicht geladen werden: {message}",
+            "members.loadFailed": "Mitglieder konnten nicht geladen werden: {message}",
+            "action.retry": "Wiederholen",
 
             "empty.hint": "Wähle links einen Server aus der Liste, oder erstelle einen neuen, um loszulegen.",
 
