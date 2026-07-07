@@ -2,7 +2,8 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: "Segoe UI", sans-serif;
+    font-family: "Rajdhani", "Segoe UI", sans-serif;
+    font-weight: 500;
 }
 
 body {
@@ -94,6 +95,22 @@ body {
     width: 220px;
 }
 
+.brand-name {
+    font-family: "Orbitron", sans-serif;
+    letter-spacing: 0.02em;
+}
+
+/* Uppercase "eyebrow" section labels — same treatment as the mobile app's
+   fonts.brand (Orbitron) usage for its uppercase section headers. */
+.section-label,
+.settings-label,
+.about-title,
+.stat-label,
+.members-title,
+.dm-label {
+    font-family: "Orbitron", sans-serif;
+}
+
 .brand-logo {
     width: 28px;
     height: 28px;
@@ -102,6 +119,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
+    font-family: "Orbitron", sans-serif;
     font-weight: 800;
     font-size: 14px;
     color: white;
@@ -314,6 +332,8 @@ body {
     align-items: center;
     padding: 14px 0;
     gap: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .rail-icon {
@@ -327,6 +347,7 @@ body {
     font-size: 17px;
     cursor: pointer;
     transition: transform 0.1s, border-radius 0.15s;
+    flex-shrink: 0;
 }
 
 .rail-icon:hover {

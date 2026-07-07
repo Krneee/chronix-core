@@ -115,3 +115,53 @@
     --surface-soft: color-mix(in srgb, var(--bg-elevated) 82%, var(--text) 18%);
     --surface-hover: color-mix(in srgb, var(--bg-elevated) 90%, var(--text) 10%);
 }
+
+/* Typography — mirrors Frontend/Mobile/src/theme/theme.js's `fonts` export.
+   Rajdhani is the default body/UI face (style.css sets it on `*` at weight
+   500, matching mobile's default Text/TextInput patch); Orbitron is the
+   angular display face reserved for the brand wordmark and uppercase section
+   labels, echoing the "CORE" logo. Files are self-hosted (SIL OFL 1.1, see
+   fonts/LICENSE-*.txt) rather than pulled from Google Fonts' CDN, consistent
+   with vendoring signalr/heic2any locally instead of loading them remotely. */
+@font-face {
+    font-family: "Orbitron";
+    src: url("./fonts/Orbitron_700Bold.ttf") format("truetype");
+    font-weight: 700;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Orbitron";
+    src: url("./fonts/Orbitron_800ExtraBold.ttf") format("truetype");
+    font-weight: 800;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Orbitron";
+    src: url("./fonts/Orbitron_900Black.ttf") format("truetype");
+    font-weight: 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Rajdhani";
+    src: url("./fonts/Rajdhani_400Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Rajdhani";
+    src: url("./fonts/Rajdhani_500Medium.ttf") format("truetype");
+    font-weight: 500;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Rajdhani";
+    src: url("./fonts/Rajdhani_600SemiBold.ttf") format("truetype");
+    font-weight: 600;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Rajdhani";
+    src: url("./fonts/Rajdhani_700Bold.ttf") format("truetype");
+    font-weight: 700;
+    font-display: swap;
+}
