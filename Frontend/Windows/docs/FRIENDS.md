@@ -1,19 +1,18 @@
 # Friends Panel (Frontend)
 
-Documents the current state of the friends panel in the Electron app.
-File: [friends.js](../app/js/friends.js)
+Documents the friends overlay panel in the main window. File:
+[friends.js](../app/js/friends.js), talking to the backend via
+[api.js](../app/js/api.js) (Bearer token from `localStorage`, see
+[AUTHENTICATION.md](AUTHENTICATION.md)) — there is no hard-coded user id
+anywhere in this module; every request is scoped to the caller by the auth
+token, server-side.
 
 ## Structure
 
-`friends.js` is purely DOM-based (no framework) and controls a panel with
-three tabs: **All Friends**, **Pending**, **Add Friend**. It talks to the
-backend via [api.js](../app/js/api.js) (`API_BASE_URL =
-http://localhost:5278/api`).
-
-`CURRENT_USER_ID` is currently hard-coded to `1` ([friends.js:1](../app/js/friends.js#L1))
-— there is no login flow yet that sets the ID dynamically.
-
-## Opening/closing the panel
+Purely DOM-based (no framework), a panel with three tabs: **All Friends**,
+**Pending**, **Add Friend**. Opening it hides the chat area entirely rather
+than overlaying it (`openFriendsPanel`/`closeFriendsPanel`), and loads both
+lists every time it opens.
 
 ```mermaid
 flowchart LR
@@ -32,20 +31,31 @@ sequenceDiagram
     participant API as api.js
     participant Backend
 
-    UI->>API: GET /friendships/1/friends
-    API->>Backend: fetch(...)
+    UI->>API: GET /friendships
+    API->>Backend: fetch (Bearer token)
     alt Success
-        Backend-->>API: 200 [Friend...]
+        Backend-->>API: 200 [{ id, friend: { id, username, displayName, status } }, ...]
         API-->>UI: list
-        UI->>UI: re-render friendsList.innerHTML\n(avatar initial, name, online/offline)
+        UI->>UI: re-render friends-list\n(avatar initial, name, status dot via statusInfo())
     else Error
         Backend-->>API: 4xx/5xx
         API-->>UI: throw Error
-        UI->>UI: show error message in panel
+        UI->>UI: show error message in the list
     end
 ```
 
-## Accepting / declining a request
+`statusInfo()` (defined in [api.js](../app/js/api.js)) maps the numeric
+`UserStatus` (0 Offline, 1 Online, 2 Idle, 3 DoNotDisturb) to a CSS class and
+label, shared with every other place a presence dot is rendered (server
+member lists, DM conversation list).
+
+Clicking a friend row opens a 1:1 chat: if `selectFriend` is already defined
+on the page (i.e. we're on `directmessages.html`) it closes the panel and
+calls it directly; otherwise it navigates to
+`directmessages.html?friendId={id}` (i.e. we're on the main server view,
+where the friends panel is an overlay, not the DM page itself).
+
+## Pending requests — accept / decline
 
 ```mermaid
 sequenceDiagram
@@ -54,19 +64,24 @@ sequenceDiagram
     participant API as api.js
     participant Backend
 
-    User->>UI: Click ✓ or ✕ on a pending request
+    UI->>API: GET /friendships/pending
+    API-->>UI: [{ id, friend: {...} }, ...] (incoming requests only)
+    User->>UI: Click ✓ or ✕ on a row
     alt Accept
-        UI->>API: PATCH /friendships/{id}/accept {userId: 1}
+        UI->>API: PATCH /friendships/{id}/accept
     else Decline
-        UI->>API: DELETE /friendships/{id} {userId: 1}
+        UI->>API: DELETE /friendships/{id}
     end
     API->>Backend: fetch(...)
     Backend-->>API: 200/204
     API-->>UI: ok
-    UI->>UI: loadPendingRequests() + loadFriends() (refresh)
+    UI->>UI: loadPendingRequests() + loadFriends() (refresh both)
 ```
 
-## Adding a friend
+## Sending a friend request
+
+Requests are sent **by username**, not by numeric user id — there's no "find
+user by id" flow exposed in this panel:
 
 ```mermaid
 sequenceDiagram
@@ -75,29 +90,40 @@ sequenceDiagram
     participant API as api.js
     participant Backend
 
-    User->>UI: Enter user ID, click "Send request"
-    UI->>UI: validate parseInt(input)
-    alt Invalid ID
-        UI->>UI: status text "Please enter a valid user ID."
-    else Valid ID
-        UI->>API: POST /friendships {senderId: 1, receiverId}
+    User->>UI: Enter a username, click "Send request"
+    UI->>UI: validate non-empty (trimmed)
+    alt Empty
+        UI->>UI: status text "Please enter a username."
+    else Non-empty
+        UI->>API: POST /friendships/by-username { username }
         API->>Backend: fetch(...)
         Backend-->>API: 200/4xx
-        API-->>UI: ok / Error
-        UI->>UI: status text "Request sent!" or error message
+        API-->>UI: ok / Error (e.g. "User not found.")
+        UI->>UI: status text "Request sent!" or "Error: {message}"
     end
 ```
 
-## Known mismatches with the backend
+## Removing / blocking a friend
 
-These spots likely don't line up 1:1 with the current backend, but are
-documented here exactly as the code looks today:
+Both act on the **friendship row's id** (`f.id`), not the friend's user id,
+and both ask for confirmation first (`confirm()` — Electron has no native
+"are you sure" dialog otherwise):
 
-- `loadFriends()` calls `GET /friendships/1/friends` — the backend expects
-  `GET /api/friendships` without a user ID in the path (the ID comes from the
-  auth token).
-- `loadPendingRequests()` calls `GET /friendships/1/pending`, the backend
-  expects `GET /api/friendships/pending`.
-- `api.js` doesn't send an `Authorization` header, there is no login flow in
-  the frontend yet (`login.html` is empty) — `CURRENT_USER_ID` is hard-coded
-  as a placeholder for that reason.
+- **Remove** — `DELETE /friendships/{friendshipId}`. Just ends the
+  friendship; either side could re-request afterward.
+- **Block** — `PATCH /friendships/{friendshipId}/block`. Ends the
+  friendship *and* prevents the blocked user from sending a new request
+  (enforced server-side; the client just shows the confirm dialog and
+  refreshes the list).
+
+Both buttons live in each friend row's action group and call
+`e.stopPropagation()` so clicking them doesn't also trigger
+`openChatWithFriend()` on the row itself.
+
+## Known gaps
+
+- No "cancel a request I sent" action — only the *recipient's* pending tab
+  has accept/decline; the sender currently has no way to withdraw a request
+  from this panel.
+- No user search/browse — adding a friend requires knowing their exact
+  username.

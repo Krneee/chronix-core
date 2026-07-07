@@ -22,12 +22,15 @@ shows up in nearly every page's navigation and call code.
 
 Discord-style layout, backed entirely by real API/SignalR data (no mock data
 left):
-- **Topbar:** logo, search (UI only, not wired), notifications, friends button, profile (avatar, status, settings/logout dropdown)
+- **Topbar:** logo, quick search (client-side only, `Ctrl/Cmd+K` — see [SEARCH.md](SEARCH.md)), notification bell/inbox (see [INBOX.md](INBOX.md)), friends button, profile (avatar, status, settings/logout dropdown)
 - **Icon rail (left):** the user's servers + "Add server"; a dedicated Direct Messages icon navigates to `directmessages.html`
 - **Channel sidebar:** text/voice channels for the selected server, a voice-connection status bar, and a user bar (mic/headset/settings)
-- **Chat area:** messages, reactions, attachments/GIFs, typing indicator, staged-attachment preview, composer
+- **Chat area:** messages (with `@mention` highlighting/autocomplete, see [MENTIONS.md](MENTIONS.md)), reactions, attachments/GIFs, typing indicator, staged-attachment preview, composer
 - **Right sidebar:** pending server invites (always visible) + "About this server" card (name, description, banner, member list) — hidden along with the rest of the in-server layout when no server is selected, replaced by a dedicated empty-state screen (see below)
 - **Footer:** direct messages bar with recent DMs
+
+Incoming events also surface as a top-center toast — see
+[NOTIFICATIONS.md](NOTIFICATIONS.md).
 
 `renderer.js` is the largest script in the app — server/channel management,
 messaging, roles, and server voice channels all live in it. See
@@ -48,9 +51,7 @@ both are called from `selectServer()`/`deleteServer()`/`leaveServer()`.
 
 Overlay panel with three tabs (All / Pending / Add), fully wired to
 `/friendships`. Each friend row also has remove/block actions. See
-[FRIENDS.md](FRIENDS.md) — note that file documents an earlier
-implementation pass and its "known mismatches" section no longer reflects
-the current, corrected endpoints; the flow diagrams are still accurate.
+[FRIENDS.md](FRIENDS.md).
 
 ## Direct Messages Page (`html/directmessages/`, `directmessages.js`)
 
@@ -84,9 +85,13 @@ shared between the server and DM views. See [ATTACHMENTS.md](ATTACHMENTS.md).
 A dedicated page (opened in the shell's overlay iframe, not a modal), left
 nav with *User Settings* (My Account, Profile, Privacy & Safety) and *App
 Settings* (Appearance, Notifications, Language). Account/profile fields,
-avatar upload, and account disable/delete are wired to the backend; Privacy,
-Appearance, Notifications, and Language are still UI-only. Closing returns
-to whichever page opened it (server view or DM view), tracked via a
+avatar upload, and account disable/delete are wired to the backend.
+Appearance ([THEME.md](THEME.md)), Notifications
+([NOTIFICATIONS.md](NOTIFICATIONS.md)), and Language
+([I18N.md](I18N.md)) are all client-side-persisted and functional
+(`localStorage` + a `postMessage` relay through the shell so every open
+frame updates live) — only Privacy & Safety is still UI-only. Closing
+returns to whichever page opened it (server view or DM view), tracked via a
 `sessionStorage` flag rather than being hardcoded.
 
 ## Authentication (`html/login/`, `html/register/`, `auth.js`, `oauth.js`)
@@ -100,8 +105,12 @@ flow — a session just stops working once the token expires. See
 
 UI copy is a mix of English (older screens) and German (everything added
 more recently, matching the primary user's language) — not yet
-consistent across the app; the in-app "Language" settings toggle is
-decorative and doesn't actually translate anything.
+consistent across the app. The Language toggle itself works (see
+[I18N.md](I18N.md)): it re-translates every `data-i18n`-tagged element and
+every `t(key)` call live, and persists the choice across frames. The
+remaining mixed-language feel is a coverage gap — older screens simply
+haven't had their strings moved onto `data-i18n`/`t()` yet, not the switch
+failing to apply.
 
 ## Testing
 
@@ -124,5 +133,8 @@ out of that coverage gate.
 | Friends panel | Working |
 | Attachments (files, images, HEIC, GIFs) | Working |
 | Settings — account/profile | Working |
-| Settings — appearance/notifications/language | UI only, not persisted |
-| Search (topbar) | UI only, not wired |
+| Settings — appearance/notifications/language | Working (client-side persisted, see [THEME.md](THEME.md)/[NOTIFICATIONS.md](NOTIFICATIONS.md)/[I18N.md](I18N.md)) |
+| Settings — privacy & safety | UI only, not persisted |
+| Search (topbar) | Working (client-side only, no backend endpoint — see [SEARCH.md](SEARCH.md)) |
+| Notification inbox (bell icon) | Working, in-memory only (see [INBOX.md](INBOX.md)) |
+| @-mentions (server channels) | Working (see [MENTIONS.md](MENTIONS.md)) |
