@@ -78,6 +78,27 @@ function escapeHtml(value) {
     return div.innerHTML;
 }
 
+// Replaces a container's content with a centered loading label, or an error
+// label plus a Retry button (when onRetry is given) — used for the initial
+// page of chat messages / member list, where a bare empty container would
+// look like the app just froze.
+function renderChatStatus(container, { text, isError, onRetry } = {}) {
+    container.innerHTML = "";
+    const box = document.createElement("div");
+    box.style.cssText = `display:flex; flex-direction:column; align-items:center; gap:10px; padding:32px 16px; text-align:center; color:${isError ? "var(--danger)" : "var(--text-secondary)"};`;
+    const label = document.createElement("div");
+    label.textContent = text;
+    box.appendChild(label);
+    if (onRetry) {
+        const btn = document.createElement("button");
+        btn.className = "btn-secondary";
+        btn.textContent = t("action.retry");
+        btn.addEventListener("click", onRetry);
+        box.appendChild(btn);
+    }
+    container.appendChild(box);
+}
+
 // Shows the server's profile image in the "About this server" banner,
 // or falls back to the default CSS gradient when there's no image.
 function applyServerBanner(iconUrl) {
@@ -557,24 +578,35 @@ async function loadOlderChannelMessages() {
     if (!oldestEl) return;
 
     isLoadingOlderChannelMessages = true;
+    const indicator = document.createElement("div");
+    indicator.style.cssText = "text-align:center; padding:8px; font-size:12px; color:var(--text-secondary);";
+    indicator.textContent = t("common.loading");
+    messagesEl.insertBefore(indicator, oldestEl);
+    const prevScrollHeight = messagesEl.scrollHeight;
+    const prevScrollTop = messagesEl.scrollTop;
+
     try {
         const older = await api.get(`/messages/channel/${activeChannelId}?before=${oldestEl.dataset.messageId}&limit=${CHANNEL_PAGE_SIZE}`);
         hasMoreOlderChannelMessages = older.length === CHANNEL_PAGE_SIZE;
-        if (older.length > 0) {
-            const prevScrollHeight = messagesEl.scrollHeight;
-            const prevScrollTop = messagesEl.scrollTop;
-            // older comes back newest-first; reverse so the oldest lands at the
-            // very top, inserting each one just before the (fixed) previous-oldest row.
-            older.slice().reverse().forEach((msg) => {
-                if (renderedMsgIds.has(msg.id)) return;
-                renderedMsgIds.add(msg.id);
-                const el = buildChannelMessageEl(msg);
-                messagesEl.insertBefore(el, oldestEl);
-                renderMessageReactions(msg.id);
-            });
-            messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
-        }
-    } catch (_) { /* best-effort — the user can just scroll up again to retry */ }
+        // older comes back newest-first; reverse so the oldest lands at the
+        // very top, inserting each one just before the (still in place) indicator.
+        older.slice().reverse().forEach((msg) => {
+            if (renderedMsgIds.has(msg.id)) return;
+            renderedMsgIds.add(msg.id);
+            const el = buildChannelMessageEl(msg);
+            messagesEl.insertBefore(el, indicator);
+            renderMessageReactions(msg.id);
+        });
+        indicator.remove();
+        messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
+    } catch (err) {
+        indicator.textContent = t("chat.loadFailed", { message: err.message });
+        indicator.style.color = "var(--danger)";
+        indicator.style.cursor = "pointer";
+        indicator.title = t("action.retry");
+        indicator.addEventListener("click", () => { indicator.remove(); loadOlderChannelMessages(); }, { once: true });
+        messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
+    }
     isLoadingOlderChannelMessages = false;
 }
 
@@ -600,11 +632,17 @@ async function loadChannelMessages(channelId) {
         }
         await conn.invoke("JoinChannel", String(channelId));
     } catch (_) { /* realtime is best-effort */ }
+
+    renderChatStatus(messagesEl, { text: t("common.loading") });
     try {
         const history = await api.get(`/messages/channel/${channelId}?limit=${CHANNEL_PAGE_SIZE}`);
         hasMoreOlderChannelMessages = history.length === CHANNEL_PAGE_SIZE;
+        messagesEl.innerHTML = "";
         history.reverse().forEach(appendChannelMessage); // history comes newest-first
-    } catch (_) { /* empty / ignore */ }
+    } catch (err) {
+        renderChatStatus(messagesEl, { text: t("chat.loadFailed", { message: err.message }), isError: true, onRetry: () => loadChannelMessages(channelId) });
+        return;
+    }
     try {
         const reactions = await api.get(`/messages/channel/${channelId}/reactions`);
         reactions.forEach((r) => {
@@ -696,11 +734,12 @@ async function selectServer(server) {
 }
 
 async function loadServerMembers(serverId) {
+    renderChatStatus(memberListEl, { text: t("common.loading") });
     try {
         const members = await api.get(`/servers/${serverId}/members`);
         renderServerMembers(members);
     } catch (err) {
-        memberListEl.innerHTML = `<div class="member">Error: ${escapeHtml(err.message)}</div>`;
+        renderChatStatus(memberListEl, { text: t("members.loadFailed", { message: err.message }), isError: true, onRetry: () => loadServerMembers(serverId) });
     }
 }
 
@@ -885,11 +924,24 @@ async function createRole() {
 
 async function renderRolesModalMembers() {
     const listEl = document.getElementById("roles-member-list");
+    listEl.innerHTML = `<div style="color:var(--text-secondary);">${escapeHtml(t("common.loading"))}</div>`;
     let members = [];
     try {
         members = await api.get(`/servers/${activeServerId}/members`);
     } catch (err) {
-        listEl.innerHTML = `<div style="color:#ff5c5c;">${escapeHtml(err.message)}</div>`;
+        listEl.innerHTML = "";
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "display:flex; align-items:center; gap:10px; color:#ff5c5c;";
+        const label = document.createElement("span");
+        label.textContent = err.message;
+        const btn = document.createElement("button");
+        btn.className = "btn-secondary";
+        btn.style.cssText = "padding:4px 10px; font-size:12px;";
+        btn.textContent = t("action.retry");
+        btn.addEventListener("click", renderRolesModalMembers);
+        wrap.appendChild(label);
+        wrap.appendChild(btn);
+        listEl.appendChild(wrap);
         return;
     }
     const me = JSON.parse(localStorage.getItem("chronix_user") || "null");

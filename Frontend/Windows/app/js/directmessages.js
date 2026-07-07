@@ -68,6 +68,27 @@ function t(key, vars) {
 
 // Render user-supplied text as plain text, never HTML, to avoid breaking the
 // layout (or injecting markup) when a message contains "<", "&" etc.
+// Replaces a container's content with a centered loading label, or an error
+// label plus a Retry button (when onRetry is given) — used for the initial
+// page of conversation messages, where a bare empty container would look
+// like the app just froze.
+function renderChatStatus(container, { text, isError, onRetry } = {}) {
+    container.innerHTML = "";
+    const box = document.createElement("div");
+    box.style.cssText = `display:flex; flex-direction:column; align-items:center; gap:10px; padding:32px 16px; text-align:center; color:${isError ? "var(--danger)" : "var(--text-secondary)"};`;
+    const label = document.createElement("div");
+    label.textContent = text;
+    box.appendChild(label);
+    if (onRetry) {
+        const btn = document.createElement("button");
+        btn.className = "btn-secondary";
+        btn.textContent = t("action.retry");
+        btn.addEventListener("click", onRetry);
+        box.appendChild(btn);
+    }
+    container.appendChild(box);
+}
+
 function escapeHtml(value) {
     const div = document.createElement("div");
     div.textContent = value ?? "";
@@ -342,24 +363,35 @@ async function loadOlderDmMessages() {
     if (!oldestEl) return;
 
     isLoadingOlderDmMessages = true;
+    const indicator = document.createElement("div");
+    indicator.style.cssText = "text-align:center; padding:8px; font-size:12px; color:var(--text-secondary);";
+    indicator.textContent = t("common.loading");
+    messagesEl.insertBefore(indicator, oldestEl);
+    const prevScrollHeight = messagesEl.scrollHeight;
+    const prevScrollTop = messagesEl.scrollTop;
+
     try {
         const older = await api.get(`/dm/conversations/${activeConversationId}/messages?before=${oldestEl.dataset.messageId}&limit=${DM_PAGE_SIZE}`);
         hasMoreOlderDmMessages = older.length === DM_PAGE_SIZE;
-        if (older.length > 0) {
-            const prevScrollHeight = messagesEl.scrollHeight;
-            const prevScrollTop = messagesEl.scrollTop;
-            // older comes back newest-first; reverse so the oldest lands at the
-            // very top, inserting each one just before the (fixed) previous-oldest row.
-            older.slice().reverse().forEach((msg) => {
-                if (renderedIds.has(msg.id)) return;
-                renderedIds.add(msg.id);
-                const el = buildMessageEl(msg);
-                messagesEl.insertBefore(el, oldestEl);
-                renderMessageReactions(msg.id);
-            });
-            messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
-        }
-    } catch (_) { /* best-effort — the user can just scroll up again to retry */ }
+        // older comes back newest-first; reverse so the oldest lands at the
+        // very top, inserting each one just before the (still in place) indicator.
+        older.slice().reverse().forEach((msg) => {
+            if (renderedIds.has(msg.id)) return;
+            renderedIds.add(msg.id);
+            const el = buildMessageEl(msg);
+            messagesEl.insertBefore(el, indicator);
+            renderMessageReactions(msg.id);
+        });
+        indicator.remove();
+        messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
+    } catch (err) {
+        indicator.textContent = t("chat.loadFailed", { message: err.message });
+        indicator.style.color = "var(--danger)";
+        indicator.style.cursor = "pointer";
+        indicator.title = t("action.retry");
+        indicator.addEventListener("click", () => { indicator.remove(); loadOlderDmMessages(); }, { once: true });
+        messagesEl.scrollTop = prevScrollTop + (messagesEl.scrollHeight - prevScrollHeight);
+    }
     isLoadingOlderDmMessages = false;
 }
 
@@ -696,12 +728,14 @@ async function selectFriend(friendId) {
     chatSubtitleEl.textContent = statusInfo(friend.friend.status).label;
     renderDmRail();
 
+    renderChatStatus(messagesEl, { text: t("common.loading") });
     try {
         const convo = await api.post("/dm/conversations", { recipientUserId: friendId, isGroup: false });
         if (!conversations.some((c) => c.id === convo.id)) conversations.push(convo);
         await selectConversation(convo.id);
     } catch (err) {
-        chatSubtitleEl.textContent = `Error loading conversation: ${err.message}`;
+        chatSubtitleEl.textContent = t("dm.loadFailed", { message: err.message });
+        renderChatStatus(messagesEl, { text: t("dm.loadFailed", { message: err.message }), isError: true, onRetry: () => selectFriend(friendId) });
     }
 }
 
@@ -734,6 +768,7 @@ async function selectConversation(conversationId) {
     dmTypingUsers.clear();
     updateDmTypingIndicator();
 
+    renderChatStatus(messagesEl, { text: t("common.loading") });
     try {
         const conn = await ensureHubStarted();
         // Leave the previously open conversation group, join the new one.
@@ -749,6 +784,7 @@ async function selectConversation(conversationId) {
         // newest-first; reverse so the oldest is at the top.
         const history = await api.get(`/dm/conversations/${conversationId}/messages?limit=${DM_PAGE_SIZE}`);
         hasMoreOlderDmMessages = history.length === DM_PAGE_SIZE;
+        messagesEl.innerHTML = "";
         history.reverse().forEach(appendMessage);
 
         try {
@@ -759,7 +795,8 @@ async function selectConversation(conversationId) {
             Object.keys(reactionsByMessage).forEach((mid) => renderMessageReactions(mid));
         } catch (_) { /* no reactions / ignore */ }
     } catch (err) {
-        chatSubtitleEl.textContent = `Error loading conversation: ${err.message}`;
+        chatSubtitleEl.textContent = t("dm.loadFailed", { message: err.message });
+        renderChatStatus(messagesEl, { text: t("dm.loadFailed", { message: err.message }), isError: true, onRetry: () => selectConversation(conversationId) });
     }
 }
 
