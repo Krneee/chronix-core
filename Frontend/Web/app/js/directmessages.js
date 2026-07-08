@@ -1008,6 +1008,9 @@ async function acceptCall() {
     const { conversationId, fromUserId } = pendingRing;
     pendingRing = null;
     hideIncomingCall();
+    // The server-view page (main frame) has its own hub connection and may be
+    // ringing independently on the same event — tell it to stand down too.
+    window.parent.postMessage({ type: "call-ring-resolved", fromUserId }, "*");
 
     try {
         callLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -1030,7 +1033,12 @@ function signalEndCall(conversationId, targetUserId) {
 }
 
 function declineCall() {
-    if (pendingRing) signalEndCall(pendingRing.conversationId, pendingRing.fromUserId);
+    if (pendingRing) {
+        signalEndCall(pendingRing.conversationId, pendingRing.fromUserId);
+        // The server-view page (main frame) has its own hub connection and may be
+        // ringing independently on the same event — tell it to stand down too.
+        window.parent.postMessage({ type: "call-ring-resolved", fromUserId: pendingRing.fromUserId }, "*");
+    }
     pendingRing = null;
     hideIncomingCall();
 }
@@ -1169,6 +1177,15 @@ function hideIncomingCall() {
     const banner = document.getElementById("dm-incoming-call");
     if (banner) banner.style.display = "none";
 }
+
+// The server-view page resolved a ring we're also independently ringing for
+// (both frames keep their own hub connection) — stop our own card/tone too.
+window.addEventListener("message", ({ data }) => {
+    if (!data || data.type !== "call-ring-resolved") return;
+    if (!pendingRing || String(pendingRing.fromUserId) !== String(data.fromUserId)) return;
+    pendingRing = null;
+    hideIncomingCall();
+});
 
 async function init() {
     renderCurrentUser();

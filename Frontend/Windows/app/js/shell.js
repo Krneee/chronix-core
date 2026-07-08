@@ -134,6 +134,13 @@ window.addEventListener('message', ({ data }) => {
             mainFrame.contentWindow.postMessage(data, '*');
             if (overlayFrame.classList.contains('active')) overlayFrame.contentWindow.postMessage(data, '*');
             break;
+        case 'call-ring-resolved':
+            // Both frames keep their own hub connection and may ring for the same
+            // incoming call independently; relay so whichever didn't handle the
+            // accept/decline stops its own card and ringtone too.
+            mainFrame.contentWindow.postMessage(data, '*');
+            if (overlayFrame.classList.contains('active')) overlayFrame.contentWindow.postMessage(data, '*');
+            break;
     }
 });
 

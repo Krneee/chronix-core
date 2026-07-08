@@ -355,6 +355,10 @@ function acceptIncomingRing() {
     const { conversationId, fromUserId } = incomingRing;
     try { sessionStorage.setItem("chronix_incoming_call", JSON.stringify({ conversationId, fromUserId })); } catch (_) {}
     incomingRing = null;
+    // The DM overlay page (if open) has its own hub connection and may be
+    // ringing independently on the same event — tell it to stand down too,
+    // otherwise its ringtone keeps playing underneath while we navigate there.
+    window.parent.postMessage({ type: "call-ring-resolved", fromUserId }, "*");
     safeNavigate(`html/directmessages/directmessages.html?friendId=${fromUserId}`, { force: true });
 }
 
@@ -362,9 +366,22 @@ function declineIncomingRing() {
     // Tell the caller we declined so their "Calling…" UI clears.
     if (incomingRing) {
         getMsgHub().invoke("EndCall", String(incomingRing.conversationId), String(incomingRing.fromUserId)).catch(() => {});
+        // The DM overlay page (if open) has its own hub connection and may be
+        // ringing independently on the same event — tell it to stand down too,
+        // otherwise its ringtone keeps playing after we've already declined here.
+        window.parent.postMessage({ type: "call-ring-resolved", fromUserId: incomingRing.fromUserId }, "*");
     }
     incomingRing = null;
 }
+
+// The DM overlay page resolved a ring we're also independently ringing for
+// (both frames keep their own hub connection) — stop our own card/tone too.
+window.addEventListener("message", ({ data }) => {
+    if (!data || data.type !== "call-ring-resolved") return;
+    if (!incomingRing || String(incomingRing.fromUserId) !== String(data.fromUserId)) return;
+    incomingRing = null;
+    if (window.ChronixCallUI) window.ChronixCallUI.hideIncoming();
+});
 
 // Pop a top-center toast for an incoming message, unless it's our own or we're
 // already looking at that exact channel with the window focused.
