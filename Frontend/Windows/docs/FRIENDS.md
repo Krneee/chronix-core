@@ -66,7 +66,7 @@ sequenceDiagram
 
     UI->>API: GET /friendships/pending
     API-->>UI: [{ id, friend: {...} }, ...] (incoming requests only)
-    User->>UI: Click ✓ or ✕ on a row
+    User->>UI: Click accept (check) or decline (x) on a row
     alt Accept
         UI->>API: PATCH /friendships/{id}/accept
     else Decline

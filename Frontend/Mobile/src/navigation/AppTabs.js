@@ -106,8 +106,9 @@ function ActiveCallBar() {
         return (
             <View style={[styles.voiceBar, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
                 <View style={[styles.voiceBarDot, { backgroundColor: colors.online }]} />
+                <Ionicons name="volume-high" size={14} color={colors.text} />
                 <Text style={[styles.voiceBarLabel, { color: colors.text }]} numberOfLines={1}>
-                    🔊 {voice.currentChannelName}
+                    {voice.currentChannelName}
                 </Text>
                 <Pressable onPress={() => voice.setMuted(!voice.isMuted)} style={styles.voiceBarBtn} hitSlop={6}>
                     <Text style={[styles.voiceBarBtnText, { color: colors.textMuted }]}>
@@ -128,8 +129,9 @@ function ActiveCallBar() {
                 onPress={() => navigate("Call")}
             >
                 <View style={[styles.voiceBarDot, { backgroundColor: colors.online }]} />
+                <Ionicons name="call" size={14} color={colors.text} />
                 <Text style={[styles.voiceBarLabel, { color: colors.text }]} numberOfLines={1}>
-                    📞 {call.activeCall.title || (call.activeCall.isGroup ? "Group Call" : "Call")}
+                    {call.activeCall.title || (call.activeCall.isGroup ? "Group Call" : "Call")}
                 </Text>
                 <Pressable onPress={() => call.setMuted(!call.isMuted)} style={styles.voiceBarBtn} hitSlop={6}>
                     <Text style={[styles.voiceBarBtnText, { color: colors.textMuted }]}>

@@ -63,7 +63,7 @@ Three tabs, opened from the server's `⋯` menu:
   any member.
 - **Mitglieder**; per-member action buttons: "Rollen" (assign, needs
   `manage_roles`/administrator/owner), "Kick" (`kick_members`), "Bannen"
-  (`ban_members`), "👑 Owner machen" (owner only; see SERVERS.md).
+  (`ban_members`), "<img src="../../../docs/icons/crown.svg" width="14" height="14" alt="crown icon" /> Owner machen" (owner only; see SERVERS.md).
 - **Bans**; list + unban, needs `ban_members`.
 
 ```mermaid

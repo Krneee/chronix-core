@@ -27,7 +27,7 @@ flowchart LR
     C -- no --> E["Leave-server confirm"]
     B -->|tap a text channel| F["ChatScreen (mode: channel)"]
     B -->|tap a voice channel| G["join voice (VoiceContext)"]
-    B -->|owner: ⚙ → Roles| H["RolesScreen"]
+    B -->|owner: Settings gear → Roles| H["RolesScreen"]
 ```
 
 Both screens reload on focus (`useFocusEffect`) rather than only once on mount,

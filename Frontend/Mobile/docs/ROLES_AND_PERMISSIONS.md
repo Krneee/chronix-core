@@ -90,7 +90,7 @@ flowchart TD
     B -- yes --> X[no actions]
     B -- no --> C[build sheet]
     C --> D{isOwner?}
-    D -- yes --> E["👑 Make owner (PUT /servers/id/owner)"]
+    D -- yes --> E["Crown: Make owner (PUT /servers/id/owner)"]
     C --> F{canKick?}
     F -- yes --> G["Kick (DELETE /servers/id/members/userId)"]
     C --> H{canBan?}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { rolesApi } from "../api/roles";
 import { serversApi } from "../api/servers";
 import { usersApi } from "../api/users";
@@ -181,7 +182,7 @@ export default function ProfileModal({ visible, userId, fallbackName, serverId, 
                                                         onPress={() => toggleDraftRole(r.id)}
                                                     >
                                                         <View style={[styles.checkbox, active && styles.checkboxActive]}>
-                                                            {active ? <Text style={styles.checkboxMark}>✓</Text> : null}
+                                                            {active ? <Ionicons name="checkmark" size={12} color="#fff" /> : null}
                                                         </View>
                                                         <View style={[styles.chipDot, { backgroundColor: r.color }]} />
                                                         <Text style={styles.editRowText}>{r.name}</Text>

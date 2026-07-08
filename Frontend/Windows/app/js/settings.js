@@ -392,7 +392,7 @@ function wirePasswordChange() {
                     newPassword: newInput.value,
                 });
                 statusEl.style.color = "#8a93a6";
-                statusEl.textContent = "Password updated ✓";
+                statusEl.innerHTML = `Password updated<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; margin-left:4px;"><path d="M20 6 9 17l-5-5" /></svg>`;
                 setTimeout(close, 1200);
             } catch (err) {
                 statusEl.textContent = err.message || "Could not update password.";
@@ -424,7 +424,7 @@ function wireProfileSave() {
         try {
             const updated = await api.patch(`/users/${currentUser.id}`, { displayName, pronouns, aboutMe });
             applyUser({ ...currentUser, ...updated });
-            statusEl.textContent = "Saved ✓";
+            statusEl.innerHTML = `Saved<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; margin-left:4px;"><path d="M20 6 9 17l-5-5" /></svg>`;
         } catch (err) {
             statusEl.style.color = "#ff8080";
             statusEl.textContent = err.message || "Could not save.";
@@ -481,7 +481,7 @@ function wireAvatarUpload() {
             const avatarUrl = await imageFileToDataUrl(file);
             const updated = await api.patch(`/users/${currentUser.id}`, { avatarUrl });
             applyUser({ ...currentUser, ...updated });
-            statusEl.textContent = "Profile picture updated ✓";
+            statusEl.innerHTML = `Profile picture updated<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; margin-left:4px;"><path d="M20 6 9 17l-5-5" /></svg>`;
         } catch (err) {
             statusEl.textContent = `Could not update: ${err.message}`;
         }

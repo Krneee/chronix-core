@@ -23,7 +23,7 @@ flowchart LR
     B --> C["attachmentStaging.add(att)<br/>chip rendered above the input"]
     C --> D{User hits send}
     D -- yes --> E["sendMessage() reads attachmentStaging.list(),<br/>POSTs content + attachments, then .clear()"]
-    C -- "✕ on a chip" --> F[remove just that one before sending]
+    C -- "x on a chip" --> F[remove just that one before sending]
 ```
 
 `att` is always the same shape regardless of source:
@@ -61,7 +61,7 @@ leave `File.type` empty for certain images.
 ## Rendering: image vs. generic file
 
 `renderAttachments(container, attachments)` decides per-attachment whether to
-render an inline `<img>` or a "📎 filename (size)" download chip, based on
+render an inline `<img>` or a "<img src="../../../docs/icons/paperclip.svg" width="12" height="12" alt="paperclip icon" /> filename (size)" download chip, based on
 `mimeType`, falling back to the file extension if the mimetype is missing
 or wrong. Clicking an image opens a self-contained in-app lightbox
 (`openLightbox`, its own injected `<style>` tag, ESC/backdrop-click to

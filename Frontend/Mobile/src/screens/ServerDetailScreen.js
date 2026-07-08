@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import {
   ActivityIndicator,
   Alert,
@@ -617,14 +618,21 @@ export default function ServerDetailScreen({ route, navigation }) {
                   ]}
                   onPress={() => setNewChannelType(1)}
                 >
-                  <Text
-                    style={[
-                      styles.typeToggleText,
-                      newChannelType === 1 && styles.typeToggleTextActive,
-                    ]}
-                  >
-                    🔊 Voice
-                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Ionicons
+                      name="volume-high"
+                      size={12}
+                      color={newChannelType === 1 ? styles.typeToggleTextActive.color : styles.typeToggleText.color}
+                    />
+                    <Text
+                      style={[
+                        styles.typeToggleText,
+                        newChannelType === 1 && styles.typeToggleTextActive,
+                      ]}
+                    >
+                      Voice
+                    </Text>
+                  </View>
                 </Pressable>
               </View>
               <View style={styles.createRow}>
@@ -719,7 +727,7 @@ export default function ServerDetailScreen({ route, navigation }) {
                         disabled={isBusy}
                       >
                         <View style={styles.hashBadge}>
-                          <Text style={styles.hash}>🔊</Text>
+                          <Ionicons name="volume-high" size={15} color={colors.accentStart} />
                         </View>
                         <View style={styles.channelTextCol}>
                           <Text style={styles.channelName} numberOfLines={1}>
@@ -1073,14 +1081,9 @@ export default function ServerDetailScreen({ route, navigation }) {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
-<<<<<<< HEAD
+    flex: { flex: 1 },
     headerBtn: { paddingHorizontal: 14, paddingVertical: 6 },
     headerBtnText: { color: colors.accentEnd, fontSize: 22, fontWeight: "700", lineHeight: 22 },
-=======
-    flex: { flex: 1 },
-    headerBtn: { paddingHorizontal: 12, paddingVertical: 6 },
-    headerBtnText: { color: colors.accentEnd, fontSize: 14, fontWeight: "700" },
->>>>>>> 0092f6059c68613c1444905bde3a213fc2ca3d1e
     scrollContent: { paddingBottom: 32 },
     hero: {
       alignItems: "center",

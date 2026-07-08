@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../auth/AuthContext";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -256,7 +257,7 @@ export default function SettingsScreen() {
                                     {isUploadingAvatar ? (
                                         <ActivityIndicator size="small" color="#fff" />
                                     ) : (
-                                        <Text style={styles.avatarEditBadgeText}>✎</Text>
+                                        <Ionicons name="pencil" size={11} color="#fff" />
                                     )}
                                 </View>
                             </Pressable>

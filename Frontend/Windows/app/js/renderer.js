@@ -1281,7 +1281,7 @@ async function toggleInviteFriends() {
                 btn.textContent = "…";
                 try {
                     await api.post(`/servers/${activeServerId}/invites/send`, { targetUserId: f.friend.id });
-                    btn.textContent = "Invited ✓";
+                    btn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; margin-right:4px;"><path d="M20 6 9 17l-5-5" /></svg>Invited`;
                 } catch (err) {
                     btn.disabled = false;
                     btn.textContent = "Invite";

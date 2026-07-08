@@ -59,7 +59,7 @@ sequenceDiagram
     participant API as friendshipsApi
     participant Backend
 
-    User->>UI: ✓ or ✕ on a pending row
+    User->>UI: accept (check) or decline (x) on a pending row
     alt Accept
         UI->>API: PATCH /friendships/{id}/accept
     else Decline

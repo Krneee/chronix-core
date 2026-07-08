@@ -1052,7 +1052,7 @@ export default function ChatScreen({ route, navigation }) {
                         {pendingImage.fileName}
                     </Text>
                     <Pressable onPress={() => setPendingImage(null)} hitSlop={8}>
-                        <Text style={styles.pendingImageRemove}>✕</Text>
+                        <Ionicons name="close" size={16} color={colors.danger} />
                     </Pressable>
                 </View>
             ) : null}
@@ -1090,7 +1090,7 @@ export default function ChatScreen({ route, navigation }) {
                     {isSending ? (
                         <ActivityIndicator color="white" size="small" />
                     ) : (
-                        <Text style={styles.sendBtnText}>{editingMessageId ? "✓" : "➤"}</Text>
+                        <Ionicons name={editingMessageId ? "checkmark" : "send"} size={16} color="white" />
                     )}
                 </Pressable>
             </View>

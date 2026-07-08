@@ -77,7 +77,7 @@ whoever's left. The call only fully tears down once both `callPeers` and
 
 ## Escalating a 1:1 call into a group call
 
-Clicking "invite a friend" (➕) in the call bar behaves differently depending
+Clicking "invite a friend" (<img src="../../../docs/icons/plus.svg" width="14" height="14" alt="plus icon" />) in the call bar behaves differently depending
 on what you're already in:
 
 ```mermaid

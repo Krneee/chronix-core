@@ -37,13 +37,13 @@ pending image at a time on mobile.
 
 ```mermaid
 flowchart LR
-    A["📎 → Take photo / Choose from library"] --> B["captureImageAttachment(source)"]
+    A["Attach button → Take photo / Choose from library"] --> B["captureImageAttachment(source)"]
     C["GIF button → GifPickerModal"] --> D["gifToAttachment(gif)"]
     B --> E["setPendingImage(att) → preview above input"]
     D --> E
     E --> F{hit send}
     F -- yes --> G["send(content, [pendingImage], replyToId) → clear pending"]
-    E -- "✕ on preview" --> H[clear pending, keep typing]
+    E -- "x on preview" --> H[clear pending, keep typing]
 ```
 
 ## Camera / library

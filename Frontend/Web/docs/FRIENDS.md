@@ -66,7 +66,7 @@ sequenceDiagram
     participant API as api.js
     participant Backend
 
-    User->>UI: Click ✓ or ✕ on a pending request
+    User->>UI: Click accept (check) or decline (x) on a pending request
     alt Accept
         UI->>API: PATCH /friendships/{id}/accept
     else Decline

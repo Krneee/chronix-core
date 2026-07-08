@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 import {
     ActivityIndicator,
     Alert,
@@ -251,7 +252,7 @@ export default function RolesScreen({ route }) {
                                         disabled={impliedByAdmin}
                                     >
                                         <View style={[styles.checkbox, active && styles.checkboxActive]}>
-                                            {active ? <Text style={styles.checkboxMark}>✓</Text> : null}
+                                            {active ? <Ionicons name="checkmark" size={13} color="#fff" /> : null}
                                         </View>
                                         <View style={{ flex: 1 }}>
                                             <Text style={[styles.permLabel, impliedByAdmin && styles.permLabelMuted]}>
