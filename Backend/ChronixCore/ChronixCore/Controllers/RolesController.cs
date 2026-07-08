@@ -20,22 +20,7 @@ public class RolesController : ControllerBase
     {
         _dbContext = dbContext;
     }
-
-    // The fixed set of permissions a role can be granted. Kept as a small static
-    // catalog (rather than free-text PermissionId values) so the client always
-    // knows exactly which checkboxes to render and what they mean.
-    // "administrator" is the one that matters most for authorization checks
-    // elsewhere: a role that has it should be treated as having every other
-    // permission too, the same way Discord-style admin roles work.
-    //
-    // IMPORTANT: every Id here must exactly match one of the ChronixCore.Model.Permissions
-    // constants actually checked by HasPermissionAsync elsewhere (Channels/Invites/
-    // Messages/ServersController) — this catalog previously drifted out of sync
-    // ("manage_messages" / "manage_invites" / a nonexistent "mention_everyone"
-    // instead of the real "delete_messages" / "create_invite", and "send_messages"
-    // was missing entirely), so ticking those checkboxes in the Roles UI silently
-    // granted a permission id nothing ever checks — the role looked configured
-    // but the capability never actually worked.
+    
     public static readonly IReadOnlyList<PermissionCatalogEntry> PermissionCatalog = new List<PermissionCatalogEntry>
     {
         new(Permissions.Administrator,  "Administrator",   "Full access to everything in this server, bypassing all other permission checks."),
