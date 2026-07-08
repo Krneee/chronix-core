@@ -3,7 +3,7 @@
 Documents the server role system: custom roles with a name/color and a set of
 permission flags, assignable to members. Files:
 [RolesScreen.js](../src/screens/RolesScreen.js) (create/edit/delete role
-definitions — owner-only), [ServerDetailScreen.js](../src/screens/ServerDetailScreen.js)
+definitions; owner-only), [ServerDetailScreen.js](../src/screens/ServerDetailScreen.js)
 (the per-member action sheet and the permission checks that gate every button),
 API wrapper [roles.js](../src/api/roles.js).
 
@@ -14,7 +14,7 @@ See also: [SERVERS.md](SERVERS.md) for what each permission gates.
 Nine fixed permission ids, each a plain string stored per-role. The mobile app
 keeps the catalog (id + display copy) client-side in
 [roles.js](../src/api/roles.js) `PERMISSION_CATALOG`, because there's no backend
-"list all permissions" endpoint — it mirrors the backend's `Permissions.All` and
+"list all permissions" endpoint; it mirrors the backend's `Permissions.All` and
 must be kept in sync with it by hand.
 
 | id | grants |
@@ -40,7 +40,7 @@ flowchart LR
     D --> E[gates each button: kick/ban/roles/channels/...]
 ```
 
-The client never computes permissions itself — it asks the backend and caches
+The client never computes permissions itself; it asks the backend and caches
 the result in the `myPermissions` array. Every gated control checks that cache
 before rendering (e.g. `canKick = isOwner || includes("kick_members") ||
 includes("administrator")`), but the backend re-checks on every request
@@ -51,7 +51,7 @@ regardless; the client check only avoids showing buttons that would 403.
 Reached from the owner's server settings (`navigate("Roles", { serverId })`).
 Each role has a name, a hex color, a position, and an `isDefault` flag (default
 roles apply to all members automatically). Permissions are a **separate** call
-from the role itself — the backend ignores permissions passed to `create`, so
+from the role itself; the backend ignores permissions passed to `create`, so
 they're always set in a second request:
 
 ```mermaid
@@ -99,7 +99,7 @@ flowchart TD
 
 Assigning roles to a member is a separate endpoint that replaces their whole
 assigned set at once: `PUT /servers/{id}/members/{userId}/roles { roleIds }`
-(`serversApi.setMemberRoles`). It's split from role *definitions* on purpose —
+(`serversApi.setMemberRoles`). It's split from role *definitions* on purpose; 
 assigning is the lighter `manage_roles` permission, while defining what a role
 can do is owner-only in practice.
 
@@ -107,6 +107,6 @@ can do is owner-only in practice.
 
 Only the owner can transfer ownership away from themselves (`PUT /servers/{id}/owner`,
 gated to `server.ownerId === user.id`, not to any permission flag). There is no
-"demote the owner" path reachable by any permission — so an `administrator` can
+"demote the owner" path reachable by any permission; so an `administrator` can
 manage roles, channels, members, and bans, but can never remove the owner. See
 [SERVERS.md](SERVERS.md#joining--leaving).

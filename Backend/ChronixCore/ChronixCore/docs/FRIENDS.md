@@ -7,7 +7,7 @@ Documents the friend system. File:
 
 ## Data model
 
-A `Friendship` is a single directed row — a `SenderId`, a `ReceiverId`, and a
+A `Friendship` is a single directed row; a `SenderId`, a `ReceiverId`, and a
 `FriendshipStatus` (`Pending` → `Accepted`, or `Blocked`, stored as a string).
 There's only ever **one** row per pair of users, in whichever direction the first
 request went; both endpoints and queries look at both directions
@@ -16,15 +16,15 @@ request went; both endpoints and queries look at both directions
 
 ## Reading
 
-- `GET /api/friendships` — accepted friends. `GetFriendsAsync` returns the
+- `GET /api/friendships`; accepted friends. `GetFriendsAsync` returns the
   **other** person in each row (whichever of sender/receiver isn't you), so the
   client always renders "the friend".
-- `GET /api/friendships/pending` — incoming requests only
+- `GET /api/friendships/pending`; incoming requests only
   (`ReceiverId == me && Status == Pending`).
 
 ## Sending a request
 
-Two ways in — by user id (`POST /api/friendships`) or by username
+Two ways in; by user id (`POST /api/friendships`) or by username
 (`POST /api/friendships/by-username`, which the mobile app uses). Both do the
 same checks and create the same `Pending` row:
 
@@ -68,20 +68,20 @@ flowchart TD
     C1 -- yes --> C2[row removed]
 ```
 
-- **Accept** — receiver only, and only while `Pending`.
-- **Block** — either participant; flips the row to `Blocked` and **keeps** it,
+- **Accept**; receiver only, and only while `Pending`.
+- **Block**; either participant; flips the row to `Blocked` and **keeps** it,
   which is what stops the other user from re-adding you (the symmetric duplicate
-  check above then always fires). There's no dedicated unblock endpoint —
+  check above then always fires). There's no dedicated unblock endpoint; 
   removing the row (`DELETE`) is how you get back to a clean slate.
-- **Decline / remove** — the same `DELETE /api/friendships/{id}` serves both
+- **Decline / remove**; the same `DELETE /api/friendships/{id}` serves both
   (declining a pending request and un-friending an accepted one). Deleting never
   notifies the other side; the row just disappears for both.
 
 ## Known gaps
 
-- **No explicit unblock** — you delete the blocked row instead, which then also
+- **No explicit unblock**; you delete the blocked row instead, which then also
   allows a fresh request.
-- **Blocking is symmetric-by-effect, not enforced elsewhere** — it prevents new
+- **Blocking is symmetric-by-effect, not enforced elsewhere**; it prevents new
   friend requests via the duplicate check, but the backend doesn't separately
   gate DMs or mentions on block status.
 - Accept/block/remove don't emit a realtime event (only the initial request

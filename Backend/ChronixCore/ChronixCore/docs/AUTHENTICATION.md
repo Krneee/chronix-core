@@ -14,14 +14,14 @@ server-side. Files: [AuthController.cs](../Controllers/AuthController.cs),
 
 `Program.cs` installs a **fallback authorization policy** that requires an
 authenticated user on every endpoint. So a controller is protected even without
-an `[Authorize]` attribute — the only public surface is what explicitly opts out
+an `[Authorize]` attribute; the only public surface is what explicitly opts out
 with `[AllowAnonymous]`: the whole [AuthController](../Controllers/AuthController.cs)
 (login/register/oauth) and the invite **preview** (`GET /api/invites/{code}`).
 
 ## The JWT
 
 [TokenService](../Services/TokenService.cs) issues an HS256 token carrying three
-claims — `sub` (the user id), `unique_name` (username), `email` — valid for
+claims; `sub` (the user id), `unique_name` (username), `email`; valid for
 **7 days**. There is no refresh token: when it expires the client just logs in
 again.
 
@@ -51,7 +51,7 @@ WebSocket/SSE transports can't send an `Authorization` header, so the JS client
 appends the token as an `access_token` query string. `Program.cs`'s
 `OnMessageReceived` event copies that into `context.Token` for requests under
 `/hubs`. And because `sub` isn't `NameIdentifier`, SignalR's default user-id
-resolution would return null — [SubUserIdProvider](../Services/SubUserIdProvider.cs)
+resolution would return null; [SubUserIdProvider](../Services/SubUserIdProvider.cs)
 reads `sub` so `Clients.User(id)` (used for all the WebRTC signaling in
 [ChatHub](../Hubs/ChatHub.cs)) reaches the right connection. See
 [VOICE_AND_CALLS.md](VOICE_AND_CALLS.md).
@@ -65,7 +65,7 @@ sequenceDiagram
     participant DB as MyDbContext
 
     rect rgb(240,240,240)
-    note over Client,DB: Register — POST /api/auth/register
+    note over Client,DB: Register, POST /api/auth/register
     Client->>Auth: { username, displayName, email, password }
     Auth->>DB: any user with same username OR email?
     alt taken
@@ -79,11 +79,11 @@ sequenceDiagram
     end
 
     rect rgb(240,240,240)
-    note over Client,DB: Login — POST /api/auth/login
+    note over Client,DB: Login, POST /api/auth/login
     Client->>Auth: { email, password }
     Auth->>DB: FindUserByEmailAsync(email)
     Auth->>Auth: user == null OR PasswordHash == null OR !BCrypt.Verify → 401
-    note right of Auth: one generic "Invalid email or password"<br/>for all three cases — never leaks which
+    note right of Auth: one generic "Invalid email or password"<br/>for all three cases, never leaks which
     Auth->>Auth: if IsDisabled → re-enable the account
     Auth-->>Client: 200 { token, user }
     end
@@ -93,7 +93,7 @@ Passwords are hashed with BCrypt and never stored or returned in plaintext (the
 `UserDto` has no password field at all). A previously **disabled** account is
 transparently re-enabled on a successful login (same for OAuth login).
 
-## OAuth (Google / GitHub) — verified server-side
+## OAuth (Google / GitHub); verified server-side
 
 The client runs the provider's authorization-code dance (Google adds PKCE) and
 hands the API only the resulting `code`. The **server** exchanges it and proves
@@ -136,7 +136,7 @@ until they set one).
 
 **Desktop vs. Web clients** need separate OAuth registrations (Google's Desktop
 client type only accepts loopback redirects; a GitHub OAuth App has one fixed
-callback) — the `platform` query param picks `OAuth:{provider}` vs.
+callback); the `platform` query param picks `OAuth:{provider}` vs.
 `OAuth:{provider}:Web` from config. The client secret never leaves the server.
 
 ### Managing links
@@ -146,7 +146,7 @@ lists a user's linked providers (`GET /linked`), links one after your own
 callback exchange (`POST /callback`), or unlinks (`DELETE /{id}`).
 `HandleOAuthCallbackAsync` refuses to link a provider account that already
 belongs to a **different** user (409). Linked-provider responses never include
-the stored access/refresh tokens — only which providers are linked and when.
+the stored access/refresh tokens; only which providers are linked and when.
 
 ## Errors
 
@@ -158,10 +158,10 @@ server-side only, never leaked to the client).
 
 ## Known gaps
 
-- **No token refresh** — a 7-day JWT simply stops working at expiry; the client
+- **No token refresh**; a 7-day JWT simply stops working at expiry; the client
   re-authenticates.
-- **No password reset / email verification flow** — `IsVerified` exists on the
+- **No password reset / email verification flow**; `IsVerified` exists on the
   model and is set for OAuth users, but there's no email-confirmation endpoint.
 - **No 2FA.**
-- **Logout is client-side only** — tokens aren't revocable server-side; the
+- **Logout is client-side only**; tokens aren't revocable server-side; the
   client just discards it.

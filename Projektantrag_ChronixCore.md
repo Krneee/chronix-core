@@ -1,8 +1,8 @@
-# Projektantrag – Chronix Core
+# Projektantrag: Chronix Core
 
 ## Projekttitel
 
-**Chronix Core – Community at the Core**
+**Chronix Core: Community at the Core**
 
 ## Projektbeschreibung
 
@@ -42,7 +42,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ## Funktionale Anforderungen (User Stories)
 
-### User Story 1 – Registrierung
+### User Story 1: Registrierung
 
 **Als neuer Benutzer möchte ich ein Konto erstellen können, damit ich die Plattform nutzen kann.**
 
@@ -54,7 +54,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 2 – OAuth-Anmeldung
+### User Story 2: OAuth-Anmeldung
 
 **Als Benutzer möchte ich mich mit Google, GitHub oder Discord anmelden können, damit ich kein neues Passwort erstellen muss.**
 
@@ -66,7 +66,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 3 – Server erstellen
+### User Story 3: Server erstellen
 
 **Als Benutzer möchte ich einen eigenen Server erstellen können, damit ich meine Community verwalten kann.**
 
@@ -78,7 +78,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 4 – Mitglieder einladen
+### User Story 4: Mitglieder einladen
 
 **Als Serverbesitzer möchte ich andere Benutzer einladen können, damit meine Community wachsen kann.**
 
@@ -90,7 +90,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 5 – Textkanäle erstellen
+### User Story 5: Textkanäle erstellen
 
 **Als Serveradministrator möchte ich Textkanäle erstellen können, damit Diskussionen organisiert werden können.**
 
@@ -102,7 +102,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 6 – Nachrichten senden
+### User Story 6: Nachrichten senden
 
 **Als Benutzer möchte ich Nachrichten in Textkanälen senden können, damit ich mit anderen kommunizieren kann.**
 
@@ -114,7 +114,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 7 – Direktnachrichten
+### User Story 7: Direktnachrichten
 
 **Als Benutzer möchte ich anderen Benutzern Direktnachrichten senden können, damit ich privat kommunizieren kann.**
 
@@ -126,7 +126,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 8 – Rollenverwaltung
+### User Story 8: Rollenverwaltung
 
 **Als Administrator möchte ich Rollen erstellen und verwalten können, damit ich Berechtigungen vergeben kann.**
 
@@ -138,7 +138,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 9 – Sprachkanäle
+### User Story 9: Sprachkanäle
 
 **Als Benutzer möchte ich Sprachkanälen beitreten können, damit ich mit anderen sprechen kann.**
 
@@ -150,7 +150,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 10 – Benachrichtigungen
+### User Story 10: Benachrichtigungen
 
 **Als Benutzer möchte ich Benachrichtigungen erhalten, wenn neue Nachrichten eingehen, damit ich keine wichtigen Informationen verpasse.**
 
@@ -162,7 +162,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 11 – Freundesliste
+### User Story 11: Freundesliste
 
 **Als Benutzer möchte ich Freunde hinzufügen können, damit ich schnell mit bekannten Personen kommunizieren kann.**
 
@@ -174,7 +174,7 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 ---
 
-### User Story 12 – Profilverwaltung
+### User Story 12: Profilverwaltung
 
 **Als Benutzer möchte ich mein Profil bearbeiten können, damit ich persönliche Informationen anpassen kann.**
 
@@ -198,4 +198,4 @@ Das System wird als Webanwendung mit einem **React-Frontend** und einem **C# (.N
 
 Am Ende des Projekts steht eine funktionsfähige erste Version von **Chronix Core**, die grundlegende Funktionen einer modernen Community- und Kommunikationsplattform bereitstellt und als Basis für zukünftige Erweiterungen wie Videoanrufe, Screen Sharing, Bots, Foren, Events und mobile Apps dient.
 
-**Slogan:** _Chronix Core – Community at the Core._
+**Slogan:** _Chronix Core: Community at the Core._

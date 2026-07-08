@@ -2,7 +2,7 @@
 
 Documents the server role system: custom roles with a name/color and a set of
 permission flags, assignable to members. File:
-[renderer.js](../app/js/renderer.js) — the "Rollen & Mitglieder" modal
+[renderer.js](../app/js/renderer.js); the "Rollen & Mitglieder" modal
 (`#server-roles-modal`) and the `canManageRoles()`/`canKickMembers()`/etc.
 helper functions.
 
@@ -26,11 +26,11 @@ string stored per-role in a `RolePermission` join row:
 | `administrator` | implies every permission above |
 
 The **owner** always has every permission implicitly (`Server.OwnerId`
-check), regardless of roles — see
+check), regardless of roles; see
 [SERVERS.md](SERVERS.md#joining-leaving-invites) for how ownership itself
 can move between members. Everyone else's effective permissions are the
 union of every role assigned to them *plus* every role marked `IsDefault`
-(which applies to all members automatically, with no explicit assignment —
+(which applies to all members automatically, with no explicit assignment; 
 every server gets one such role, "Mitglied", when it's created).
 
 ```mermaid
@@ -40,15 +40,15 @@ flowchart LR
     B --> C["Union of:\n• roles explicitly assigned to me\n• every role with IsDefault=true"]
     C --> D{"administrator\nin that set?"}
     D -- yes --> Z
-    D -- no --> E["myPermissions Set — checked by\ncanManageRoles/canKickMembers/canBanMembers/canAssignRoles"]
+    D -- no --> E["myPermissions Set, checked by\ncanManageRoles/canKickMembers/canBanMembers/canAssignRoles"]
 ```
 
-The client never computes permissions itself — it always asks the backend
+The client never computes permissions itself; it always asks the backend
 (`GET /servers/{id}/members/me/permissions`, called once per `selectServer`)
 and caches the result in the `myPermissions` Set for the rest of that
 session. Every button that depends on a permission
 (kick/ban/role-assign/create-role/...) checks this cache before rendering,
-but the backend re-checks independently on every request regardless — the
+but the backend re-checks independently on every request regardless; the
 client-side check is only there to avoid showing buttons that would just
 403.
 
@@ -56,15 +56,15 @@ client-side check is only there to avoid showing buttons that would just
 
 Three tabs, opened from the server's `⋯` menu:
 
-- **Rollen** — create/edit/delete roles (name, hex color, permission
-  checkboxes). Gated to the owner or `administrator` — regular
+- **Rollen**; create/edit/delete roles (name, hex color, permission
+  checkboxes). Gated to the owner or `administrator`; regular
   `manage_roles` is *not* enough to edit role definitions, only to assign
   existing roles to members (see below). Read-only role viewing is open to
   any member.
-- **Mitglieder** — per-member action buttons: "Rollen" (assign, needs
+- **Mitglieder**; per-member action buttons: "Rollen" (assign, needs
   `manage_roles`/administrator/owner), "Kick" (`kick_members`), "Bannen"
-  (`ban_members`), "👑 Owner machen" (owner only — see SERVERS.md).
-- **Bans** — list + unban, needs `ban_members`.
+  (`ban_members`), "👑 Owner machen" (owner only; see SERVERS.md).
+- **Bans**; list + unban, needs `ban_members`.
 
 ```mermaid
 sequenceDiagram
@@ -87,7 +87,7 @@ sequenceDiagram
 ```
 
 Assigning a role to a member (`PUT /servers/{id}/members/{userId}/roles`,
-body: full replacement list of role ids) works the same way — it's a
+body: full replacement list of role ids) works the same way; it's a
 separate endpoint from role *definitions* on purpose, since assigning is a
 lighter-weight permission (`manage_roles`) than defining what a role can do
 (owner/administrator only).
@@ -96,9 +96,9 @@ lighter-weight permission (`manage_roles`) than defining what a role can do
 
 The user's original request was explicit: an admin role should be able to do
 everything the owner can *except* remove the owner's ownership. In practice
-this falls out of the model for free — there's no "demote the owner"
+this falls out of the model for free; there's no "demote the owner"
 endpoint reachable via any permission at all; only the owner can transfer
 ownership away from themselves (`PUT /servers/{id}/owner`, gated to
 `server.OwnerId == currentUserId`, not to any permission flag). An
-`administrator` role can do everything else — manage roles, channels,
+`administrator` role can do everything else; manage roles, channels,
 members, bans, server settings.

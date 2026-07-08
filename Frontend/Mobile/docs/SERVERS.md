@@ -3,7 +3,7 @@
 Documents server and channel management. Files:
 [ServersScreen.js](../src/screens/ServersScreen.js) (the grid of servers you're
 in + pending invites), [ServerDetailScreen.js](../src/screens/ServerDetailScreen.js)
-(a single server: channels, members, settings — the largest screen in the app),
+(a single server: channels, members, settings; the largest screen in the app),
 API wrappers [servers.js](../src/api/servers.js) and [channels.js](../src/api/channels.js).
 
 See also: [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md) for who's allowed
@@ -14,7 +14,7 @@ to do what, [VOICE_AND_CALLS.md](VOICE_AND_CALLS.md) for voice channels.
 A server has exactly one **owner** (`Server.OwnerId`) plus any number of
 **members** (one row per user including the owner). Elevated access comes from
 either being the owner or holding a role with the right permission (see
-ROLES_AND_PERMISSIONS.md) — there is no separate "admin" concept at the data
+ROLES_AND_PERMISSIONS.md); there is no separate "admin" concept at the data
 level. Every server is created with a default text channel and a default role.
 
 ## The two screens
@@ -38,7 +38,7 @@ of leaving a stale one that would error when tapped.
 
 ## Creating, editing, deleting a server
 
-Server icons are stored as base64 `data:` URLs, not uploaded files — the OS image
+Server icons are stored as base64 `data:` URLs, not uploaded files; the OS image
 picker returns the image already base64-encoded and square-cropped
 (`captureImageAsDataUrl`, see [ATTACHMENTS.md](ATTACHMENTS.md)), and that string
 is sent verbatim as `iconUrl`.
@@ -66,15 +66,15 @@ name of at least 2 characters (checked client-side before the request).
 
 ## Joining & leaving
 
-- **Invite (received)** — the only join path surfaced in the mobile UI is
+- **Invite (received)**; the only join path surfaced in the mobile UI is
   accepting a **direct invite**: it shows up as a banner on `ServersScreen`
   (`GET /invites/received`) with Accept (`POST /invites/{id}/accept`) / Decline
   (`DELETE /invites/{id}/decline`). Public-join-by-link isn't wired into a mobile
   screen.
-- **Sending an invite** — from `ServerDetailScreen`, an owner/member with
+- **Sending an invite**; from `ServerDetailScreen`, an owner/member with
   `create_invite` picks a friend and calls `POST /servers/{id}/invites/send
   { targetUserId }`; the recipient sees the banner above.
-- **Leaving** — `DELETE /servers/{id}/members/{myUserId}`. The same endpoint
+- **Leaving**; `DELETE /servers/{id}/members/{myUserId}`. The same endpoint
   serves "leave" (pass your own id) and "kick" (pass someone else's), which is
   why [servers.js](../src/api/servers.js) aliases it as both `leave` and `kick`.
 
@@ -86,15 +86,15 @@ flowchart TD
     D -- yes --> E["notify them (ReceiveNotification: server_removed)"]
     D -- no --> F[normal self-leave]
     B -- yes --> G{caller == the owner?}
-    G -- no --> H[403 — nobody can force the owner out]
+    G -- no --> H[403, nobody can force the owner out]
     G -- yes --> I{another member exists?}
-    I -- no --> J[400 — delete the server instead]
+    I -- no --> J[400, delete the server instead]
     I -- yes --> K[ownership auto-transfers to earliest-joined member]
 ```
 
 The owner can also hand ownership to a *specific* member without leaving, from
 the members list in `ServerDetailScreen` (`PUT /servers/{id}/owner
-{ newOwnerId }`) — see [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
+{ newOwnerId }`); see [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
 
 ## Channels
 
@@ -105,9 +105,9 @@ way). Creating/renaming/deleting requires `manage_channels` or being the owner;
 the channel list re-renders via `channelsApi.list(serverId)` after each change.
 
 - **Text channel tap** → `navigate("Chat", { mode: channel, channelId, serverId })`,
-  which joins the channel's SignalR group and loads the latest page of messages —
+  which joins the channel's SignalR group and loads the latest page of messages; 
   see [DIRECT_MESSAGES.md](DIRECT_MESSAGES.md) (ChatScreen is shared).
-- **Voice channel tap** → `voice.joinVoiceChannel(channel.id, channel.name)` — a
+- **Voice channel tap** → `voice.joinVoiceChannel(channel.id, channel.name)`; a
   completely separate flow, see [VOICE_AND_CALLS.md](VOICE_AND_CALLS.md#server-voice-channels).
 
 ## Members: kicking & banning
@@ -115,9 +115,9 @@ the channel list re-renders via `channelsApi.list(serverId)` after each change.
 From the members list in `ServerDetailScreen`, gated by permission
 (see [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md)):
 
-- **Kick** — `DELETE /servers/{id}/members/{userId}` (`kick_members`/owner) —
+- **Kick**; `DELETE /servers/{id}/members/{userId}` (`kick_members`/owner); 
   same endpoint as leaving, called for someone else.
-- **Ban** — `POST /servers/{id}/bans/{userId}` (`ban_members`/owner) removes the
+- **Ban**; `POST /servers/{id}/bans/{userId}` (`ban_members`/owner) removes the
   membership *and* records a ban so they can't rejoin until
   `DELETE /servers/{id}/bans/{userId}` (unban). The bans list is loaded on demand
   (`GET /servers/{id}/bans`).

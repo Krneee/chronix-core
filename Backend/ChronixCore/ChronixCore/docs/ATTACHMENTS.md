@@ -21,7 +21,7 @@ static validation in [MessagesController](../Controllers/MessagesController.cs):
 
 Attachments used to be stored as the raw base64 data URL directly in the
 `FileUrl` column. That meant every message-history fetch shipped the full image
-bytes for every attachment on the page — several extra megabytes on *every* chat
+bytes for every attachment on the page; several extra megabytes on *every* chat
 open, which is exactly why chats with photos loaded noticeably slower than
 text-only ones.
 
@@ -33,7 +33,7 @@ it actually renders.
 
 ```mermaid
 flowchart LR
-    A["POST message { attachments: [{ dataUrl: 'data:image/png;base64,...' }] }"] --> B["ValidateAttachments (≤10MB, has content)"]
+    A["POST message { attachments: [{ dataUrl: 'data:image/png,base64,...' }] }"] --> B["ValidateAttachments (≤10MB, has content)"]
     B --> C["insert Message / DirectMessage"]
     C --> D["AttachmentStorage.Save per attachment"]
     D --> E["decode base64 → wwwroot/uploads/{guid}.ext"]
@@ -50,7 +50,7 @@ old/new data keeps working.
 
 [Program.cs](../Program.cs) calls `app.UseStaticFiles()` and pre-creates
 `wwwroot/uploads` at startup (otherwise it's created lazily on the first upload).
-The uploads path has **no auth** — attachment URLs act as unguessable bearer
+The uploads path has **no auth**; attachment URLs act as unguessable bearer
 links (a random GUID filename), the same trust model as most chat apps' CDN
 links.
 
@@ -65,10 +65,10 @@ via `ExecuteDeleteAsync`). See
 
 ## Notes / gaps
 
-- **Images only in practice** — the pipeline stores whatever bytes it's given,
+- **Images only in practice**; the pipeline stores whatever bytes it's given,
   but the clients only send images/GIFs; there's no MIME allow-list or virus
   scanning server-side beyond the size cap.
-- **Local disk storage** — files live on the app's own `wwwroot/uploads`, not an
+- **Local disk storage**; files live on the app's own `wwwroot/uploads`, not an
   external object store/CDN, so they're tied to that host's filesystem.
-- **No cleanup on delete** — deleting a message removes the DB row but the file
+- **No cleanup on delete**; deleting a message removes the DB row but the file
   on disk under `wwwroot/uploads` isn't garbage-collected.

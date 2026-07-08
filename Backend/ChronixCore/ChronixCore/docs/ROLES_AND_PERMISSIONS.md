@@ -54,7 +54,7 @@ Two implicit grants fall out of this:
 
 - **Owner** always has every permission, with no roles needed.
 - **Default roles** (`IsDefault = true`) apply to *all* members with no
-  `MemberRole` row — every server gets one ("Mitglied", granting `send_messages`
+  `MemberRole` row; every server gets one ("Mitglied", granting `send_messages`
   + `create_invite`) at creation.
 - **`administrator`** collapses to the full set, so an admin-role holder passes
   every individual check.
@@ -73,7 +73,7 @@ Two implicit grants fall out of this:
 | DELETE | `/api/roles/{id}` | **owner only** |
 
 Defining what a role *is* (create/edit/delete a role and its permission set) is
-**owner-only**, deliberately stricter than the `manage_roles` permission — which
+**owner-only**, deliberately stricter than the `manage_roles` permission; which
 only lets you *assign* existing roles to members (below). Permissions are set as
 a full replacement list (`ReplaceRolePermissionsAsync` clears + re-inserts rather
 than diffing), and `SetRolePermissions` rejects any id not in the catalog.
@@ -97,12 +97,12 @@ sequenceDiagram
 
 Separate endpoints, gated by the lighter `manage_roles`:
 
-- `GET /api/servers/{id}/members/{userId}/roles` — the role ids explicitly
+- `GET /api/servers/{id}/members/{userId}/roles`; the role ids explicitly
   assigned to a member (excludes implicit default roles).
-- `PUT /api/servers/{id}/members/{userId}/roles { roleIds }` — replaces a
+- `PUT /api/servers/{id}/members/{userId}/roles { roleIds }`; replaces a
   member's full assigned set (owner or `manage_roles`). Validates every id
   belongs to this server, and refuses to touch the owner's roles.
-- `GET /api/servers/{id}/members/me/permissions` — the caller's effective
+- `GET /api/servers/{id}/members/me/permissions`; the caller's effective
   permission set, so the client can show/hide management UI without duplicating
   the logic. The backend re-checks independently on every mutating request
   regardless.
@@ -110,7 +110,7 @@ Separate endpoints, gated by the lighter `manage_roles`:
 ## Why `administrator` still isn't "owner"
 
 An admin role can do everything a permission gates, but ownership itself moves
-only through `PUT /api/servers/{id}/owner`, gated on `server.OwnerId == userId` —
+only through `PUT /api/servers/{id}/owner`, gated on `server.OwnerId == userId`; 
 **not** on any permission flag. There is no "demote the owner" path reachable by
 any permission, so an `administrator` can never remove the owner. See
 [SERVERS.md](SERVERS.md#membership-join-leave-kick).
@@ -122,4 +122,4 @@ checks (`manage_messages`/`manage_invites`/a dead `mention_everyone` instead of
 `delete_messages`/`create_invite`), so ticking those boxes silently granted
 nothing. [Program.cs](../Program.cs) `FixStalePermissionIds` remaps or deletes
 those rows once at boot, and `SeedDefaultRoles` back-fills a default role for any
-pre-roles server — both idempotent.
+pre-roles server; both idempotent.

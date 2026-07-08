@@ -1,7 +1,7 @@
 # Voice Channels & Calls (Mobile)
 
 Documents real-time audio: server voice channels and DM calls (1:1 and group).
-Both are plain **WebRTC mesh** — every participant opens a direct peer connection
+Both are plain **WebRTC mesh**; every participant opens a direct peer connection
 to every other participant, with the backend only relaying signaling
 (offers/answers/ICE candidates) over the shared SignalR hub. No media server
 (SFU); this only scales to small groups, which is fine here.
@@ -17,7 +17,7 @@ Files: [VoiceContext.js](../src/voice/VoiceContext.js) (server voice channels),
 
 React Native has **no `getUserMedia`/`RTCPeerConnection`**, and
 `react-native-webrtc` would require ejecting from managed Expo. So instead the
-actual WebRTC runs inside a **hidden 1×1px `WebView`** — a plain browser engine
+actual WebRTC runs inside a **hidden 1×1px `WebView`**; a plain browser engine
 that already implements full WebRTC. The native side keeps all the signaling
 (SignalR, on the *same* connection PresenceContext already holds) and drives the
 engine with small JSON command/event messages over `postMessage`.
@@ -37,9 +37,9 @@ flowchart LR
 ```
 
 The engine is loaded with an `https://` `baseUrl` purely so the browser treats it
-as a secure context and allows `getUserMedia` — no request is ever made to that
+as a secure context and allows `getUserMedia`; no request is ever made to that
 host. The WebView is kept **permanently mounted** (hidden via `opacity:0`, placed
-on-screen not off-screen — off-screen WebViews unreliably run their content on
+on-screen not off-screen; off-screen WebViews unreliably run their content on
 Android) so peer connections survive navigation while a call is active.
 
 > **Android caveat:** inline HTML loads via `loadDataWithBaseURL`, which Chromium
@@ -50,7 +50,7 @@ Android) so peer connections survive navigation while a call is active.
 > is hosted). iOS/WKWebView has no such split and works with inline HTML.
 
 `VoiceContext` and `CallContext` each mount their **own** engine WebView, mirroring
-how the desktop keeps `voice.js` and `directmessages.js` separate — they only
+how the desktop keeps `voice.js` and `directmessages.js` separate; they only
 share the generic `SendOffer`/`SendAnswer`/`SendIceCandidate` relay and the
 [rtcUtils.js](../src/voice/rtcUtils.js) helpers (mic permission +
 `GET /voice/turn-credentials`, falling back to Google STUN if TURN can't be
@@ -58,7 +58,7 @@ fetched).
 
 ## Server voice channels
 
-Joining is direct and un-ringed — tap a voice channel in
+Joining is direct and un-ringed; tap a voice channel in
 [ServerDetailScreen](../src/screens/ServerDetailScreen.js) and you're in. Whoever
 is *already* in the channel offers to the newcomer (matching what `ChatHub.cs`
 broadcasts):
@@ -85,19 +85,19 @@ sequenceDiagram
 `UpdateVoiceState(channelId, muted, deafened)` broadcasts mute/deafen so every
 participant tile reflects it. `leaveVoiceChannel()` invokes `LeaveVoiceChannel`
 and tells the engine to drop its peers. Only one voice channel or DM call can be
-active at a time — joining voice while in a DM call (or vice-versa) leaves the
+active at a time; joining voice while in a DM call (or vice-versa) leaves the
 other first.
 
-## DM calls (1:1 and group) — the ring-then-mesh pattern
+## DM calls (1:1 and group); the ring-then-mesh pattern
 
 DM calls reuse the exact same offer/answer/ICE relay, but you can't silently
-connect someone's mic — so a **ring** precedes the mesh join. Started from the
+connect someone's mic; so a **ring** precedes the mesh join. Started from the
 [ChatScreen](../src/screens/ChatScreen.js) header via
 `call.startCall(conversationId, isGroup, memberUserIds, title)`:
 
 ```mermaid
 flowchart TD
-    A["startCall() — caller"] --> B["prepareEngine: mic + init + start-local"]
+    A["startCall(), caller"] --> B["prepareEngine: mic + init + start-local"]
     B --> C["JoinDmCall(conversationId)"]
     C --> D["RingForCall(targetUserId, conversationId) for each other member"]
     C --> E["navigate('Call') → CallScreen"]
@@ -108,14 +108,14 @@ flowchart TD
 ```
 
 Once a ring is accepted, `JoinDmCall`/`UserJoinedDmCall`/`ReceiveOffer` behave
-identically to the voice-channel flow — a 1:1 call is just a mesh of one peer, so
+identically to the voice-channel flow; a 1:1 call is just a mesh of one peer, so
 there's a single code path for both 1:1 and group.
 
 - An **incoming ring** shows the app-wide `IncomingCallOverlay` (mounted in
   [App.js](../App.js)) no matter which screen is open, and auto-clears after 30s
   (`RING_TIMEOUT_MS`) if unanswered.
 - `CallEnded` means "this specific person won't be joining / is leaving", not
-  "the call is over" — a group call continues for whoever's left. The call fully
+  "the call is over"; a group call continues for whoever's left. The call fully
   tears down only once no participants **and** no pending rings remain
   (`teardownIfEmpty`).
 - The persistent `ActiveCallBar` above the dock (see
@@ -127,7 +127,7 @@ there's a single code path for both 1:1 and group.
 
 `setMuted`/`setDeafened` update local state + a ref (so async engine callbacks
 read the current value), forward a `set-muted`/`set-deafened` command to the
-engine, update the self tile, and — for voice channels — broadcast the new state
+engine, update the self tile, and; for voice channels; broadcast the new state
 via `UpdateVoiceState`. DM calls don't broadcast mute state (there's no shared
 "channel" roster to update).
 

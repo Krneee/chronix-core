@@ -1,4 +1,4 @@
-# ChronixCore – Backend Overview
+# ChronixCore: Backend Overview
 
 The ASP.NET Core API that every ChronixCore client (Windows, Web, Mobile) talks
 to. REST for everything request/response, plus one SignalR hub for everything
@@ -16,7 +16,7 @@ real-time.
 | Docs | Swagger / Swashbuckle (Development only) |
 | Tests | xUnit + EF InMemory + Moq ([../tests/](../../tests/)) |
 
-Entry point: [Program.cs](../Program.cs) — configures DI, the auth/authorization
+Entry point: [Program.cs](../Program.cs); configures DI, the auth/authorization
 pipeline, CORS, SignalR, and Swagger, then runs migrations on startup.
 
 ## Project structure
@@ -56,12 +56,12 @@ clean JSON body; `UseAuthentication` must precede `UseAuthorization`.
 ## Authorization model
 
 A **fallback policy** (`RequireAuthenticatedUser`) makes **every** endpoint
-require a valid JWT by default — public endpoints must explicitly opt out with
+require a valid JWT by default; public endpoints must explicitly opt out with
 `[AllowAnonymous]` (only [AuthController](../Controllers/AuthController.cs) and
 the public invite-preview do). See [AUTHENTICATION.md](AUTHENTICATION.md).
 
 Beyond "is this a valid user", per-server capabilities are checked with
-`db.HasPermissionAsync(serverId, userId, permission)` on top of an owner check —
+`db.HasPermissionAsync(serverId, userId, permission)` on top of an owner check; 
 see [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
 
 ## Controllers → docs map
@@ -80,7 +80,7 @@ see [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
 ## Data layer
 
 [MyDbContext.cs](../Data/MyDbContext.cs) is unusually central: it holds the
-`DbSet`s, **every DTO `record`** (so the API never serializes an EF entity —
+`DbSet`s, **every DTO `record`** (so the API never serializes an EF entity; 
 `PasswordHash`/OAuth tokens can't leak), and the shared query/permission helper
 methods (`GetFriendsAsync`, `GetEffectivePermissionIdsAsync`, `HasPermissionAsync`,
 `IsServerMemberAsync`, …). Notable `OnModelCreating` details:
@@ -103,18 +103,18 @@ permission ids that an earlier catalog drift had left silently non-functional
 
 ## Account & notifications (no dedicated doc)
 
-- [UsersController](../Controllers/UsersController.cs) — `GET /users`,
+- [UsersController](../Controllers/UsersController.cs); `GET /users`,
   `GET/PATCH /users/{id}`, `PATCH /users/{id}/email`,
   `POST /users/{id}/change-password`, `POST /users/{id}/disable`,
   `DELETE /users/{id}`. All self-only (`id == User.GetUserId()`), no
   `POST /users` (registration goes through auth so the password is hashed).
   Disable is a soft-deactivate that a later login auto-reverses.
-- [NotificationsController](../Controllers/NotificationsController.cs) — persisted
+- [NotificationsController](../Controllers/NotificationsController.cs); persisted
   unread notifications (list, mark-read, mark-all, delete) and per-server
   notification settings (mute all/mentions/DMs). Note this is separate from the
   **live** `ReceiveNotification` hub pushes, which aren't persisted here.
 
-## Summary – Completion Status
+## Summary: Completion Status
 
 | Area | Status |
 |---|---|

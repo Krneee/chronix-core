@@ -11,15 +11,15 @@ in. Files: [api.js](../src/api/api.js), [AuthContext.js](../src/auth/AuthContext
 ## Overview
 
 There is exactly one way in: email/password. Unlike the Electron app there is
-**no OAuth on mobile** — Google/GitHub sign-in was Electron-only (it needs a
+**no OAuth on mobile**; Google/GitHub sign-in was Electron-only (it needs a
 loopback HTTP server / embedded browser window that a React Native runtime
 can't provide), so it was intentionally left out here.
 
-Both login and register end the same way — a JWT and a user object are written
+Both login and register end the same way; a JWT and a user object are written
 to `AsyncStorage`, and `AuthContext` flips `user` from `null` to the signed-in
 user, which makes [RootNavigator](../src/navigation/RootNavigator.js) swap the
 login stack for the app. There is no refresh token or silent renewal: the JWT
-is long-lived and the user simply logs in again once it expires — except here a
+is long-lived and the user simply logs in again once it expires; except here a
 401 auto-logs-them-out (see [Session persistence](#session-persistence--route-guards)).
 
 The equivalent of the Electron app's `localStorage` is `AsyncStorage`, wrapped
@@ -89,20 +89,20 @@ flowchart TD
     E -- "ok" --> I["return res.json()"]
 ```
 
-- **Base URL** — `DEFAULT_API_BASE_URL` points at the deployed backend so the
+- **Base URL**; `DEFAULT_API_BASE_URL` points at the deployed backend so the
   app works out of the box. `setApiBaseUrl(url)` overrides it for local dev
   (Android emulators can't reach `localhost`, so a LAN IP is used).
-- **Timeout** — `fetch` has no default timeout; an `AbortController` aborts
+- **Timeout**; `fetch` has no default timeout; an `AbortController` aborts
   after 10s so a stuck server surfaces as an error instead of an infinite spinner.
-- **401 handling** — on any 401 the session is cleared and a registered
+- **401 handling**; on any 401 the session is cleared and a registered
   `_unauthorizedCallback` fires. This is the mobile app's global auto-logout,
   which the Electron app does *not* have.
 
 ## Session persistence & route guards
 
 There is no per-screen guard like the Electron app's inline
-`if (!localStorage.getItem(...))` checks. Instead a single source of truth —
-`AuthContext.user` — decides the whole navigation tree.
+`if (!localStorage.getItem(...))` checks. Instead a single source of truth; 
+`AuthContext.user`; decides the whole navigation tree.
 
 On startup `AuthProvider` restores the session from `AsyncStorage`, then
 refreshes the user from the backend in the background so changes made elsewhere
@@ -130,8 +130,8 @@ return user
     : <AuthStack />;                         // Login + Register
 ```
 
-Because the whole tree keys off `user`, calling `setUser(null)` — from logout
-*or* from the 401 callback — instantly returns the user to the login screen; no
+Because the whole tree keys off `user`, calling `setUser(null)`; from logout
+*or* from the 401 callback; instantly returns the user to the login screen; no
 screen has to guard itself.
 
 Identity for realtime is read from the stored user, not decoded from the JWT.
@@ -151,7 +151,7 @@ flowchart LR
     E --> F["PresenceContext effect cleanup:<br/>UpdatePresence(0) → hub.stop()"]
 ```
 
-Logout never calls a backend endpoint — the JWT isn't revoked server-side, the
+Logout never calls a backend endpoint; the JWT isn't revoked server-side, the
 session is just erased from `AsyncStorage` and `user` is set to `null`. Unlike
 the Electron app (which leaves the token in `localStorage` until overwritten),
 here `clearSession()` removes both keys outright. Because `user` is now `null`,
@@ -165,24 +165,24 @@ These live in [SettingsScreen.js](../src/screens/SettingsScreen.js) and go
 through [users.js](../src/api/users.js), reusing the same authenticated request
 layer:
 
-- **Change email** — `PATCH /users/{id}/email { email }`, then a no-op
+- **Change email**; `PATCH /users/{id}/email { email }`, then a no-op
   `updateUser({})` to pull the refreshed `UserDto` (now including the new email)
   back into local state and `AsyncStorage`.
-- **Change password** — `POST /users/{id}/change-password { currentPassword,
+- **Change password**; `POST /users/{id}/change-password { currentPassword,
   newPassword }`. The current password must be confirmed server-side; it lives
   on the *users* controller (not auth) so it stays behind the `[Authorize]` gate.
-- **Delete account** — the user must type the literal word `DELETE` into the
-  modal as confirmation (the backend has no separate confirm step — it just
+- **Delete account**; the user must type the literal word `DELETE` into the
+  modal as confirmation (the backend has no separate confirm step; it just
   deletes on `DELETE /users/{id}`). On success the local session is cleared via
   the same `logout()` path, since the account and its token no longer exist.
 
 ## Known gaps
 
-- No token refresh/expiry handling — an expired JWT surfaces as a 401, which
+- No token refresh/expiry handling; an expired JWT surfaces as a 401, which
   now force-logs-out the user via the global `_unauthorizedCallback` (an
   improvement over the Electron app, which just shows inline errors).
-- No OAuth (Google/GitHub) — email/password only, by design.
-- No "remember me" distinction — `AsyncStorage` is always persistent, so every
+- No OAuth (Google/GitHub); email/password only, by design.
+- No "remember me" distinction; `AsyncStorage` is always persistent, so every
   login is effectively remembered until logout or a 401 clears it.
 - 2FA, password reset, and email verification exist as backend concepts
   (`IsVerified` on the user model) but have no mobile flow.

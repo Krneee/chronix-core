@@ -4,7 +4,7 @@ Documents the Friends tab. Files: [FriendsScreen.js](../src/screens/FriendsScree
 API wrapper [friendships.js](../src/api/friendships.js).
 
 Unlike the earlier Windows implementation, the mobile app has a real login flow,
-so there is **no hard-coded current-user id** — every endpoint derives the caller
+so there is **no hard-coded current-user id**; every endpoint derives the caller
 from the JWT (see [AUTHENTIFICATION.md](AUTHENTIFICATION.md)), and requests carry
 no user id in the path.
 
@@ -25,7 +25,7 @@ The Friends tab's badge dot (in the dock, see
 [OVERVIEW.md](OVERVIEW.md#navigation--the-dock-tab-bar)) reflects the pending
 count, polled independently every 15s.
 
-## Adding a friend — by username
+## Adding a friend; by username
 
 The mobile app adds friends by **username**, not by numeric user id (the Windows
 app used a raw id):
@@ -38,7 +38,7 @@ sequenceDiagram
     participant Backend
 
     User->>UI: Add tab → type a username → send
-    UI->>UI: trim; empty → inline "enter a username"
+    UI->>UI: trim, empty → inline "enter a username"
     UI->>API: POST /friendships/by-username { username }
     API->>Backend: fetch(...)
     alt Success
@@ -74,14 +74,14 @@ so a double-tap can't fire two mutations.
 
 ## Removing / blocking a friend
 
-Long-pressing a friend row opens a confirm sheet with two destructive actions —
+Long-pressing a friend row opens a confirm sheet with two destructive actions; 
 both drop the row from local state immediately (optimistic) rather than waiting
 for the next refocus:
 
-- **Remove** — `DELETE /friendships/{id}` (same endpoint as declining). The
+- **Remove**; `DELETE /friendships/{id}` (same endpoint as declining). The
   backend only checks the caller is a participant, so either side can remove;
   the other user is **not** notified, the row is just deleted for both.
-- **Block** — `PATCH /friendships/{id}/block`. Unlike removing, this keeps the
+- **Block**; `PATCH /friendships/{id}/block`. Unlike removing, this keeps the
   row but flips its status to `Blocked`, which is what stops the other user from
   re-adding you.
 
@@ -97,7 +97,7 @@ flowchart LR
 
 ## Starting a chat with a friend
 
-A friend row can also open a 1:1 conversation —
+A friend row can also open a 1:1 conversation; 
 `navigate("Chat", { mode:dm, friendId, title })`. The conversation itself is
 resolved/created lazily by `ChatScreen` (see
 [DIRECT_MESSAGES.md](DIRECT_MESSAGES.md#the-dm-list)). The same remove/block

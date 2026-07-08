@@ -2,7 +2,7 @@
 
 Unit tests for the controllers, in the [tests/](../../tests/) project
 (`ChronixCore.Tests`). **xUnit** + the **EF Core InMemory** provider + **Moq**
-for the SignalR hub. No live MySQL, no HTTP host — each test news up a controller
+for the SignalR hub. No live MySQL, no HTTP host; each test news up a controller
 directly against an in-memory `MyDbContext` and asserts on the returned
 `IActionResult`.
 
@@ -38,7 +38,7 @@ tests/
 Everything hinges on two tiny helpers that stand in for the parts of the
 framework a unit test can't spin up:
 
-### `DbHelper.CreateInMemory` — a throwaway database
+### `DbHelper.CreateInMemory`; a throwaway database
 
 ```csharp
 var options = new DbContextOptionsBuilder<MyDbContext>()
@@ -47,11 +47,11 @@ var options = new DbContextOptionsBuilder<MyDbContext>()
 return new MyDbContext(options);
 ```
 
-A unique database name per call means tests are fully isolated — no shared state,
+A unique database name per call means tests are fully isolated; no shared state,
 no cleanup, no ordering dependencies. Each test seeds exactly the users/servers/
 messages it needs, then exercises one controller action.
 
-### `AuthHelper.CreateUser` — faking the authenticated caller
+### `AuthHelper.CreateUser`; faking the authenticated caller
 
 Controllers read the caller via `User.GetUserId()`, which reads the `sub` claim
 (see [AUTHENTICATION.md](AUTHENTICATION.md)). Tests build a `ClaimsPrincipal` with
@@ -65,7 +65,7 @@ controller.ControllerContext = new ControllerContext {
 ```
 
 This is what lets a test say "user 3 tries to read user 1's conversation" and
-assert a `ForbidResult` — impersonation is a one-line claim change, no real JWT
+assert a `ForbidResult`; impersonation is a one-line claim change, no real JWT
 needed.
 
 ## Mocking the SignalR hub
@@ -84,7 +84,7 @@ new DirectMessagesController(db, _hub.Object);
 ```
 
 The tests care about the **HTTP-shaped outcome** (status code + returned DTO +
-DB state), not the realtime side effects — so the hub is stubbed rather than
+DB state), not the realtime side effects; so the hub is stubbed rather than
 verified in most cases.
 
 ## What the tests assert
@@ -93,22 +93,22 @@ Typical shape: seed → call the action → `Assert.IsType<...Result>(result)` o
 `IActionResult`, then check the DTO and/or the resulting DB rows. The suites
 concentrate on the branch logic that's easy to get wrong:
 
-- **Authorization branches** — member vs non-member vs owner (`Forbid` vs `Ok`),
+- **Authorization branches**; member vs non-member vs owner (`Forbid` vs `Ok`),
   self-only rules (`user 3` can't read `user 1`'s DM).
-- **Not-found / conflict** — missing ids (404), duplicates like an existing
+- **Not-found / conflict**; missing ids (404), duplicates like an existing
   friendship or membership (409).
-- **State transitions** — friend request → accepted/blocked, ownership
+- **State transitions**; friend request → accepted/blocked, ownership
   auto-transfer on owner-leave, membership added on create.
-- **Pagination** — `before`/`limit` returning the right slice.
+- **Pagination**; `before`/`limit` returning the right slice.
 
 ## What's not covered
 
-- **The SignalR hub itself** ([ChatHub](../Hubs/ChatHub.cs)) — presence/voice/call
+- **The SignalR hub itself** ([ChatHub](../Hubs/ChatHub.cs)); presence/voice/call
   signaling isn't unit-tested; it needs a real hub caller context and is better
   exercised end-to-end from a client.
-- **External auth** ([ExternalAuthService](../Services/ExternalAuthService.cs)) —
+- **External auth** ([ExternalAuthService](../Services/ExternalAuthService.cs)); 
   the Google/GitHub HTTP exchanges aren't mocked out in a suite here.
-- **EF InMemory caveat** — it doesn't enforce relational constraints or run real
+- **EF InMemory caveat**; it doesn't enforce relational constraints or run real
   SQL, so anything relying on true DB behavior (cascade deletes,
   `ExecuteDeleteAsync`/`ExecuteUpdateAsync` semantics, unique indexes) is only
   partially represented; those paths lean on manual/integration testing against

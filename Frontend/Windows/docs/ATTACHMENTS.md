@@ -11,7 +11,7 @@ Documents how files, pasted images, HEIC photos, and Giphy GIFs get from
 ## Staging: nothing sends immediately
 
 Picking, dropping, or GIF-picking an attachment never sends a message by
-itself — it lands in a **staging area** above the input
+itself; it lands in a **staging area** above the input
 (`createAttachmentStaging`), shown as a removable chip, and is only actually
 sent (bundled with whatever text was typed) when the user hits send. This
 was a deliberate change from the earlier behavior where attaching a file
@@ -28,7 +28,7 @@ flowchart LR
 
 `att` is always the same shape regardless of source:
 `{ fileName, mimeType, fileSize, dataUrl }`. The backend just stores
-`dataUrl` verbatim as the attachment's `FileUrl` — it doesn't care whether
+`dataUrl` verbatim as the attachment's `FileUrl`. It doesn't care whether
 that string is a base64 `data:` URL or a plain `https://` URL (see
 [GIFs](#gifs-no-file-at-all) below for why that matters).
 
@@ -47,7 +47,7 @@ flowchart TD
     H --> I[attachmentStaging.add]
 ```
 
-`window.heic2any` exists because Chromium has **no built-in HEIC decoder** —
+`window.heic2any` exists because Chromium has **no built-in HEIC decoder**.
 iPhones default to HEIC for photos, so without this step a photo sent from
 an iPhone would silently fail to render for the recipient (it would just
 show as a generic file chip, or as visual noise if a decoder attempted to
@@ -59,14 +59,14 @@ dialog sometimes leaves `File.type` empty for some images.
 
 `renderAttachments(container, attachments)` decides per-attachment whether to
 render an inline `<img>` or a "📎 filename (size)" download chip, based on
-`mimeType` — falling back to the file extension if the mimetype is missing
+`mimeType`, falling back to the file extension if the mimetype is missing
 or wrong (covers attachments sent before the HEIC/extension-fallback fixes
 existed). Clicking an image opens a self-contained in-app lightbox
 (`openLightbox`, its own injected `<style>` tag, ESC/backdrop-click to
 close) instead of `window.open()`, since Electron blocks unhandled
 `window.open()` calls by default.
 
-Right-click → "Save image as..." is **not** a browser default in Electron —
+Right-click → "Save image as..." is **not** a browser default in Electron;
 it shows nothing at all unless the app builds a context menu itself.
 [main.js](../app/main.js) listens for `webContents.on("context-menu")` and,
 only when `params.mediaType === "image"`, offers a native save dialog via
@@ -76,7 +76,7 @@ only when `params.mediaType === "image"`, offers a native save dialog via
 
 [gif.js](../app/js/gif.js) is a self-contained Giphy client (own trending
 cache, debounced search, its own injected panel styles) that never touches
-`processAttachedFile` — a picked GIF is turned straight into an attachment
+`processAttachedFile`. A picked GIF is turned straight into an attachment
 object whose `dataUrl` is Giphy's own CDN URL (`images.fixed_height.url`),
 not a locally-encoded data URL:
 
@@ -98,8 +98,8 @@ sequenceDiagram
 ```
 
 The debounce and trending cache exist because the free/beta Giphy API key
-has a low hourly rate limit — search-as-you-type would exhaust it almost
+has a low hourly rate limit; search-as-you-type would exhaust it almost
 immediately without them. Reusing the attachment pipeline for GIFs (instead
 of a separate "GIF message" type) means the whole staging/preview/lightbox
-system works for them with zero extra code — the backend has no idea a GIF
+system works for them with zero extra code. The backend has no idea a GIF
 was sent via Giphy rather than uploaded.

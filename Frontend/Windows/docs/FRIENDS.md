@@ -3,7 +3,7 @@
 Documents the friends overlay panel in the main window. File:
 [friends.js](../app/js/friends.js), talking to the backend via
 [api.js](../app/js/api.js) (Bearer token from `localStorage`, see
-[AUTHENTICATION.md](AUTHENTICATION.md)) — there is no hard-coded user id
+[AUTHENTICATION.md](AUTHENTICATION.md)); there is no hard-coded user id
 anywhere in this module; every request is scoped to the caller by the auth
 token, server-side.
 
@@ -55,7 +55,7 @@ calls it directly; otherwise it navigates to
 `directmessages.html?friendId={id}` (i.e. we're on the main server view,
 where the friends panel is an overlay, not the DM page itself).
 
-## Pending requests — accept / decline
+## Pending requests; accept / decline
 
 ```mermaid
 sequenceDiagram
@@ -80,7 +80,7 @@ sequenceDiagram
 
 ## Sending a friend request
 
-Requests are sent **by username**, not by numeric user id — there's no "find
+Requests are sent **by username**, not by numeric user id; there's no "find
 user by id" flow exposed in this panel:
 
 ```mermaid
@@ -106,12 +106,12 @@ sequenceDiagram
 ## Removing / blocking a friend
 
 Both act on the **friendship row's id** (`f.id`), not the friend's user id,
-and both ask for confirmation first (`confirm()` — Electron has no native
+and both ask for confirmation first (`confirm()`; Electron has no native
 "are you sure" dialog otherwise):
 
-- **Remove** — `DELETE /friendships/{friendshipId}`. Just ends the
+- **Remove**; `DELETE /friendships/{friendshipId}`. Just ends the
   friendship; either side could re-request afterward.
-- **Block** — `PATCH /friendships/{friendshipId}/block`. Ends the
+- **Block**; `PATCH /friendships/{friendshipId}/block`. Ends the
   friendship *and* prevents the blocked user from sending a new request
   (enforced server-side; the client just shows the confirm dialog and
   refreshes the list).
@@ -122,8 +122,8 @@ Both buttons live in each friend row's action group and call
 
 ## Known gaps
 
-- No "cancel a request I sent" action — only the *recipient's* pending tab
+- No "cancel a request I sent" action; only the *recipient's* pending tab
   has accept/decline; the sender currently has no way to withdraw a request
   from this panel.
-- No user search/browse — adding a friend requires knowing their exact
+- No user search/browse; adding a friend requires knowing their exact
   username.

@@ -1,6 +1,6 @@
 # Notification Inbox (Frontend)
 
-Documents the bell-icon dropdown in the topbar — a running, in-memory list of
+Documents the bell-icon dropdown in the topbar; a running, in-memory list of
 things that happened while you weren't looking (channel/DM messages, friend
 requests, server invites, kicks/bans, ownership transfers). File:
 [inbox.js](../app/js/inbox.js) (`window.ChronixInbox`), wired up from
@@ -11,7 +11,7 @@ fires alongside an inbox item for the same event.
 
 ## Not backed by the server
 
-There is no `/inbox` or `/notifications` endpoint — `ChronixInbox` is a pure
+There is no `/inbox` or `/notifications` endpoint; `ChronixInbox` is a pure
 client-side module with an in-memory `items` array (capped at 50, oldest
 dropped first). It only ever knows about events that arrive over the live
 SignalR connection while the page is open; reloading the page empties it,
@@ -34,7 +34,7 @@ translate them into inbox items with a `label` and an `onClick`:
 | `FriendRequestReceived` | "Friend Request" | open the Friends panel on the Pending tab |
 | `ServerInviteReceived` | "Server Invite: {server}" | no-op (the invite already shows in the always-visible pending-invites sidebar) |
 
-Every one of these first checks `n.authorId === me.id` and bails — you never
+Every one of these first checks `n.authorId === me.id` and bails; you never
 get an inbox item (or a toast) for your own action.
 
 ```mermaid
@@ -44,10 +44,10 @@ sequenceDiagram
     participant Inbox as inbox.js
 
     Hub-->>Page: ReceiveNotification / FriendRequestReceived / ServerInviteReceived
-    Page->>Page: maybeNotify(n) — top-center toast (see NOTIFICATIONS.md)
+    Page->>Page: maybeNotify(n), top-center toast (see NOTIFICATIONS.md)
     Page->>Page: build { authorName, label, onClick } for this event kind
     Page->>Inbox: ChronixInbox.addItem({ authorName, label, time, onClick })
-    Inbox->>Inbox: items.unshift(item); items.length > 50 → pop() the oldest
+    Inbox->>Inbox: items.unshift(item), items.length > 50 → pop() the oldest
     Inbox->>Inbox: unread++ → badge text/visibility updated
 ```
 
@@ -75,13 +75,13 @@ a same-day clock time / a `DD.MM` date, localized via
 `renderList()` builds each row's inner HTML via a template string, but
 runs `authorName`/`label` through a local `esc()` helper (sets
 `textContent` on a scratch `<div>` and reads back `innerHTML`) before
-interpolating them — the same "never trust content that ultimately comes
+interpolating them; the same "never trust content that ultimately comes
 from another user" rule the rest of the app follows for message
 content/display names (see [TESTING.md](TESTING.md#notable-per-module-testing-techniques)
 for how this is asserted in tests).
 
 ## Known gaps
 
-- Nothing survives a page reload — the badge count and list both start
+- Nothing survives a page reload; the badge count and list both start
   empty again every time `index.html`/`directmessages.html` loads.
-- No per-item dismiss — `clearAll()` is all-or-nothing.
+- No per-item dismiss; `clearAll()` is all-or-nothing.

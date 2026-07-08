@@ -1,13 +1,13 @@
 # Realtime Hub: Presence, Voice & Calls (Backend)
 
-Documents [ChatHub.cs](../Hubs/ChatHub.cs) — the single SignalR hub that carries
-*everything* real-time — plus [VoiceController.cs](../Controllers/VoiceController.cs)
+Documents [ChatHub.cs](../Hubs/ChatHub.cs); the single SignalR hub that carries
+*everything* real-time; plus [VoiceController.cs](../Controllers/VoiceController.cs)
 (TURN credentials). Messaging/typing pushes are covered in
 [DIRECT_MESSAGES.md](DIRECT_MESSAGES.md); this file focuses on presence and the
 voice/call signaling.
 
 The backend is **only a signaling relay** for voice and calls. It never touches
-audio — WebRTC media flows peer-to-peer (a mesh: every participant connects
+audio; WebRTC media flows peer-to-peer (a mesh: every participant connects
 directly to every other). The hub just forwards SDP offers/answers and ICE
 candidates between clients, and tracks who's in what so it can clean up on
 disconnect.
@@ -19,7 +19,7 @@ mapping, the user id lives in the `sub` claim, surfaced two ways (both set up in
 [Program.cs](../Program.cs), see [AUTHENTICATION.md](AUTHENTICATION.md)):
 
 - `Context.UserIdentifier` ← [SubUserIdProvider](../Services/SubUserIdProvider.cs)
-  reads `sub`, so `Clients.User(id)` targets the right person — this is what
+  reads `sub`, so `Clients.User(id)` targets the right person; this is what
   makes all the per-user signaling below actually reach its target.
 - `access_token` query-string handling, since WebSockets can't send an auth
   header.
@@ -58,7 +58,7 @@ and a conversation could both be "5"):
 Every join verifies the caller is actually a server member / conversation member
 before adding them to the group.
 
-## Voice channels — join is un-ringed
+## Voice channels; join is un-ringed
 
 Whoever is **already** in the channel offers to the newcomer (this matches what
 the hub broadcasts, even though some older code comments describe it the other
@@ -71,7 +71,7 @@ sequenceDiagram
     participant B as User B (joining)
 
     B->>Hub: JoinVoiceChannel(channelId)
-    Hub->>Hub: _voiceConnections[connId] = channelId; add to voice_ group
+    Hub->>Hub: _voiceConnections[connId] = channelId, add to voice_ group
     Hub-->>A: UserJoinedVoice { channelId, userId: B }
     A->>Hub: SendOffer(channelId, B, sdpOffer)
     Hub-->>B: ReceiveOffer { fromUserId: A, sdpOffer }
@@ -85,7 +85,7 @@ group (`VoiceStateUpdated`). `LeaveVoiceChannel` and, as a safety net,
 `OnDisconnectedAsync` both emit `UserLeftVoice` so the UI stays in sync on a
 crash/tab-close.
 
-## DM calls — ring, then mesh
+## DM calls; ring, then mesh
 
 A voice channel auto-connects; a DM call can't silently connect someone's mic, so
 there's an explicit **ring** before anyone joins the signaling group:
@@ -109,7 +109,7 @@ sequenceDiagram
     end
 ```
 
-Once accepted, the mesh setup is byte-for-byte the same relay as voice channels —
+Once accepted, the mesh setup is byte-for-byte the same relay as voice channels; 
 `SendOffer`/`SendAnswer`/`SendIceCandidate` are shared by both. A 1:1 call is
 just a one-peer mesh, so there's no special-casing by participant count.
 
@@ -119,7 +119,7 @@ just a one-peer mesh, so there's no special-casing by participant count.
   participants (`CallRelocated`) to leave the old call group and rejoin under the
   new `conversationId`.
 - **`EndCall`** is generic ("this person won't be joining / is leaving"), not
-  "the call is over" — a group call continues for whoever remains.
+  "the call is over"; a group call continues for whoever remains.
 - `LeaveDmCall` + `OnDisconnectedAsync` emit `UserLeftDmCall` so departures
   (including crashes) propagate.
 
@@ -133,16 +133,16 @@ offline when their last connection closes.
 ## TURN credentials ([VoiceController](../Controllers/VoiceController.cs))
 
 `GET /api/voice/turn-credentials` (authenticated) mints **short-lived** TURN
-credentials using coturn's `use-auth-secret` scheme — an expiry timestamp as the
-username and `HMAC-SHA1(secret, username)` as the password — so the shared TURN
+credentials using coturn's `use-auth-secret` scheme; an expiry timestamp as the
+username and `HMAC-SHA1(secret, username)` as the password; so the shared TURN
 secret never ships to the client. It returns both UDP and `?transport=tcp` URLs
 so a client behind a UDP-blocking carrier/CGNAT can still relay over TCP. Returns
 503 if `Turn:Secret` isn't configured, and clients fall back to public STUN.
 
 ## Known gaps / notes
 
-- **Mesh only, no SFU** — fine for small groups; audio scales O(n²) in
+- **Mesh only, no SFU**; fine for small groups; audio scales O(n²) in
   connections, so this isn't meant for large rooms.
-- The hub doesn't persist any call/voice state — it's all in-memory
+- The hub doesn't persist any call/voice state; it's all in-memory
   (`ConcurrentDictionary`), so a server restart drops the tracking (clients
   re-establish on reconnect).

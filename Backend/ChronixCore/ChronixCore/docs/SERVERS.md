@@ -15,7 +15,7 @@ channels.
 
 A `Server` has one **owner** (`OwnerId`) and many **members** (`ServerMember`,
 one row per user including the owner, unique on `(ServerId, UserId)`). There is
-no "admin" flag at the data level — elevated access is either being the owner or
+no "admin" flag at the data level; elevated access is either being the owner or
 holding a role with the right permission.
 
 ```mermaid
@@ -33,26 +33,26 @@ and invite immediately.
 
 ## Reading servers
 
-- `GET /api/servers` — public servers only (`GetPublicServersAsync`).
-- `GET /api/servers/mine` — every server the caller is a member of. The literal
+- `GET /api/servers`; public servers only (`GetPublicServersAsync`).
+- `GET /api/servers/mine`; every server the caller is a member of. The literal
   `mine` never collides with the `{id:int}` route.
-- `GET /api/servers/{id}` — a single server; private servers are visible only to
+- `GET /api/servers/{id}`; a single server; private servers are visible only to
   members.
 
 ## Create / update / delete
 
-- **Create** `POST /api/servers` — any authenticated user; the creator becomes
+- **Create** `POST /api/servers`; any authenticated user; the creator becomes
   owner + first member (see diagram).
-- **Update** `PUT /api/servers/{id}` — owner **or** `manage_server`. Only the
+- **Update** `PUT /api/servers/{id}`; owner **or** `manage_server`. Only the
   provided fields (name/description/icon) are changed.
-- **Delete** `DELETE /api/servers/{id}` — **owner only**; EF cascades remove
+- **Delete** `DELETE /api/servers/{id}`; **owner only**; EF cascades remove
   channels, roles, members, messages, etc.
 
 ## Membership: join, leave, kick
 
 Three ways to become a member: a public self-join, an invite link, or accepting
 a direct invite (see [Invites](#invites)). Leaving and kicking share one
-endpoint — `DELETE /api/servers/{id}/members/{userId}` — where passing your own
+endpoint; `DELETE /api/servers/{id}/members/{userId}`; where passing your own
 id is a "leave" and passing someone else's is a "kick".
 
 ```mermaid
@@ -67,7 +67,7 @@ flowchart TD
     B -- yes --> I{caller == the owner?}
     I -- no --> H
     I -- yes --> J{another member exists?}
-    J -- no --> K["400 — delete the server instead"]
+    J -- no --> K["400, delete the server instead"]
     J -- yes --> L["OwnerId = earliest-joined member (ORDER BY JoinedAt)"]
     L --> M[remove old owner's membership]
     M --> N["NotifyNewOwnerAsync → ReceiveNotification 'server_owner_transferred'"]
@@ -109,7 +109,7 @@ a client opens a channel (join its SignalR group, load a page of messages) is in
 ## Invites
 
 [InvitesController](../Controllers/InvitesController.cs) handles two distinct
-kinds, both `Invite` rows — a **link invite** (`TargetUserId == null`, has a
+kinds, both `Invite` rows; a **link invite** (`TargetUserId == null`, has a
 `MaxUses`/`UsesCount`) and a **direct invite** (`TargetUserId` set, has a
 `Status`).
 
@@ -119,7 +119,7 @@ flowchart TD
         A["POST /servers/id/invites (owner/create_invite)\n→ code, MaxUses, ExpiresAt"] --> B["GET /invites/code (AllowAnonymous preview)"]
         B --> C["POST /invites/code/join"]
         C --> D{expired? maxed? banned? already member?}
-        D -- ok --> E["add ServerMember; atomic UsesCount++"]
+        D -- ok --> E["add ServerMember, atomic UsesCount++"]
     end
     subgraph Direct
         F["POST /servers/id/invites/send { targetUserId }\n(owner/create_invite)"] --> G["ServerInviteReceived pushed live"]
@@ -146,4 +146,4 @@ Notable details:
 `GET/PUT /api/servers/{id}/members/{userId}/roles` and
 `GET /api/servers/{id}/members/me/permissions` also live in
 [ServersController](../Controllers/ServersController.cs) but belong to the roles
-story — see [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
+story; see [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
